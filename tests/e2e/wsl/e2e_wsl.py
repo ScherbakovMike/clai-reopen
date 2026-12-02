@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -98,6 +99,8 @@ def main() -> int:
     ap.add_argument("--user", default="tester")
     ap.add_argument("--with-hook", action="store_true", help="install the tracking hook in the test distro first")
     ap.add_argument("--keep", action="store_true", help="leave the reopened sessions running")
+    ap.add_argument("--agents", action="store_true",
+                    help="also run Codex and Antigravity sessions in the distro (install-agents.sh + logins first)")
     args = ap.parse_args()
 
     state = OUT / "state"
@@ -142,6 +145,21 @@ def main() -> int:
                    capture_output=True)  # the slash-command menu may need a second Enter
     time.sleep(6)
 
+    agent_ids: list[str] = []
+    if args.agents:
+        print("starting Codex and Antigravity sessions in WSL (tmux)…", flush=True)
+        r = subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "bash",
+                            to_wsl(HERE / "start-agent-sessions.sh"), f"/home/{args.user}/cx1",
+                            f"/home/{args.user}/ag 1"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=400, env=env)
+        ids = dict(re.findall(r"(CODEX_ID|AGY_ID)=(\S+)", r.stdout))
+        if not check("Codex and Antigravity sessions started in WSL",
+                     "AGENTS_STARTED" in r.stdout and len(ids) == 2, (r.stdout + r.stderr).strip()[-600:]):
+            return report()
+        agent_ids = [ids["CODEX_ID"], ids["AGY_ID"]]
+    all_wsl = wsl_ids + agent_ids
+    n_all = len(win_ids) + len(all_wsl)
+
     print("starting 2 Windows sessions (Windows Terminal)…", flush=True)
     wt = [shutil.which("wt.exe") or "wt.exe", "-w", "clai-reopen-e2e"]
     for i, (sid, d) in enumerate(zip(win_ids, win_dirs, strict=True)):
@@ -161,8 +179,12 @@ def main() -> int:
     check("one scan covers Windows and the WSL distro",
           any(e.startswith("win:") for e in env_ids) and f"wsl:{args.distro}:{args.user}" in env_ids, str(env_ids))
     check("distros without Claude are skipped", not any(e.startswith("wsl:guac") for e in env_ids))
-    states = {sid: (find(scans, sid, "sessions") or {}).get("state") for sid in win_ids + wsl_ids}
-    check("all 5 test sessions are reported running", all(v == "running" for v in states.values()), str(states))
+    states = {sid: (find(scans, sid, "sessions") or {}).get("state") for sid in win_ids + all_wsl}
+    check(f"all {n_all} test sessions are reported running", all(v == "running" for v in states.values()), str(states))
+    if agent_ids:
+        tools_seen = {sid[:8]: (find(scans, sid, "sessions") or {}).get("tool") for sid in agent_ids}
+        check("WSL Codex/Antigravity sessions carry their tool", list(tools_seen.values()) == ["codex", "agy"],
+              str(tools_seen))
     ex = find(scans, exited_id, "sessions") or {}
     check("the /exit-ed session is not running", ex.get("state") not in (None, "running"), str(ex.get("state")))
 
@@ -175,9 +197,9 @@ def main() -> int:
 
     # 4. detection -----------------------------------------------------------------------------
     scans = scan(env, all_=False)
-    found = {sid: find(scans, sid, "candidates") for sid in win_ids + wsl_ids}
+    found = {sid: find(scans, sid, "candidates") for sid in win_ids + all_wsl}
     detail = {sid[:8]: (c or {}).get("tier", "-") + "/" + (c or {}).get("state", "missing") for sid, c in found.items()}
-    check("all 5 offered as tier A after the restart",
+    check(f"all {n_all} offered as tier A after the restart",
           all(c and c["tier"] == "A" and c["state"] == "interrupted" and c["preselect"] for c in found.values()), str(detail))
     for sid, c in found.items():
         if c:
@@ -193,21 +215,21 @@ def main() -> int:
         check("tracking hook evidence is used", "tracking hook" in wsl_reasons, wsl_reasons[:200])
 
     # 5. reopen --------------------------------------------------------------------------------
-    r = app("open", *win_ids, *wsl_ids, env=env)
+    r = app("open", *win_ids, *all_wsl, env=env)
     print(r.stdout.strip())
     check("open command succeeded", r.returncode == 0, r.stderr.strip()[-300:])
 
     def all_running():
         sc = scan(env)
-        st = {sid: (find(sc, sid, "sessions") or {}).get("state") for sid in win_ids + wsl_ids}
+        st = {sid: (find(sc, sid, "sessions") or {}).get("state") for sid in win_ids + all_wsl}
         all_running.last = st
         return all(v == "running" for v in st.values())
 
     all_running.last = {}
-    ok = wait_for(all_running, timeout=120, step=5)
-    check("all 5 sessions are running again after reopen", ok, str(all_running.last))
+    ok = wait_for(all_running, timeout=180, step=5)
+    check(f"all {n_all} sessions are running again after reopen", ok, str(all_running.last))
     sc = scan(env, all_=False)
-    offered = [sid for sid in win_ids + wsl_ids if (find(sc, sid, "candidates") or {}).get("state") == "interrupted"]
+    offered = [sid for sid in win_ids + all_wsl if (find(sc, sid, "candidates") or {}).get("state") == "interrupted"]
     check("reopened sessions are no longer offered", not offered, str(offered))
     reg = windows_registry()
     check("Windows sessions resumed in their original folders",

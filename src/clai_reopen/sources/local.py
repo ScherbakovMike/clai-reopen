@@ -68,6 +68,10 @@ def local_env(claude_dir: Path | None = None, suffix: str = "") -> Env:
 
 class LocalSource(Source):
     def epoch_ms(self) -> int:
+        # Test hook: pretend the machine restarted at this moment (end-to-end tests can't reboot the host).
+        fake = os.environ.get("CLAI_REOPEN_FAKE_EPOCH_MS")
+        if fake and fake.isdigit():
+            return int(fake)
         return boot.local_epoch_ms()
 
     def liveness(self, entries: list[RegistryEntry], epoch_ms: int) -> dict[int, bool]:

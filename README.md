@@ -2,8 +2,24 @@
 
 Restore the AI coding CLI sessions that were open before your PC restarted.
 
-Today clai-reopen supports **Claude Code**. **Codex** and **Antigravity** are planned; the app is
-built to carry more than one CLI in the same list.
+## Supported CLIs
+
+| CLI | Sessions read from | Live check | Reopened with |
+|---|---|---|---|
+| Claude Code | `~/.claude/sessions/*.json` (live registry), `~/.claude/projects/**/*.jsonl` | Process id + start time | `claude --resume <id>` |
+| Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`$CODEX_HOME`) | `thread-writer-locks/<id>.lock` is held | `codex resume <id>` |
+| Antigravity | `~/.gemini/antigravity-cli/conversation_summaries.db` | `presence/<id>.lock` is held | `agy --conversation <id>` |
+
+All three show up in one list, each with a small agent tile (CC / CX / AG). Detection works the same
+way for all of them, and the filter toolbar can switch any agent or environment off.
+
+**Non-interactive runs are skipped:** `claude -p`, `codex exec`, and Antigravity print runs whose only
+workspace is a temp folder.
+
+**Codex runs a background service.** When a Codex terminal is closed without `/exit`, the Codex
+app-server keeps the session alive, so clai-reopen shows it as *running*. Use `codex resume <id>`, or
+`clai-reopen open --force <id>`, to attach a terminal again. A restart ends that service, and the
+session is then offered like any other.
 
 If you keep many `claude` sessions open (on Windows, inside WSL distros, on Linux or macOS), a reboot
 wipes out the terminals, and with them your memory of which sessions were open. **clai-reopen**
