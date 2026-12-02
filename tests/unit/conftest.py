@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from claude_reopen.model import Env
-from claude_reopen.sources.base import Source
+from clai_reopen.model import Env
+from clai_reopen.sources.base import Source
 
 HOUR = 3600 * 1000
 
@@ -68,7 +68,7 @@ class FakeClaudeHome:
         return p
 
     def event(self, session_id: str, event: str, at_ms: int, reason: str = "", source: str = "startup") -> Path:
-        d = self.home / ".claude-reopen" / "events"
+        d = self.home / ".clai-reopen" / "events"
         d.mkdir(parents=True, exist_ok=True)
         p = d / f"{at_ms}-{abs(hash((session_id, event, at_ms))) % 100000}.json"
         data = {"session_id": session_id, "hook_event_name": event, "cwd": "/x"}
@@ -103,6 +103,6 @@ def fake_home(tmp_path) -> FakeClaudeHome:
 
 @pytest.fixture
 def store(tmp_path):
-    from claude_reopen.detect.store import Store
+    from clai_reopen.detect.store import Store
 
     return Store(tmp_path / "state")

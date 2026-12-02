@@ -2,10 +2,10 @@
 
   1. start real interactive Claude sessions: 2 on Windows (Windows Terminal tabs) and 3 in a WSL
      test distro (tmux), each with one prompt so a transcript exists
-  2. `claude-reopen list --all` must show all 5 running, in one list, under win: and wsl:
+  2. `clai-reopen list --all` must show all 5 running, in one list, under win: and wsl:
   3. simulate a hard restart: kill the Windows test processes, `wsl --terminate` the distro
-  4. `claude-reopen list` must offer all 5 as tier A (certainly open)
-  5. `claude-reopen open <ids>` must bring all 5 back (one WT window), and a new `list` must show
+  4. `clai-reopen list` must offer all 5 as tier A (certainly open)
+  5. `clai-reopen open <ids>` must bring all 5 back (one WT window), and a new `list` must show
      them running again
 
 Run on the Windows host from the repo root (Claude must be logged in on Windows and in the distro):
@@ -44,7 +44,7 @@ def to_wsl(p: Path) -> str:
 
 
 def app(*args: str, env: dict) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "claude_reopen", *args], capture_output=True, text=True,
+    return subprocess.run([sys.executable, "-m", "clai_reopen", *args], capture_output=True, text=True,
                           env=env, encoding="utf-8", timeout=300)
 
 
@@ -103,11 +103,11 @@ def main() -> int:
     state = OUT / "state"
     shutil.rmtree(state, ignore_errors=True)
     sys.path.insert(0, str(REPO / "src"))
-    from claude_reopen.launch.envclean import clean_env
+    from clai_reopen.launch.envclean import clean_env
 
     # If this test itself runs inside a Claude Code session, test sessions must not inherit its markers
     # (they would stop saving transcripts and not register).
-    env = dict(clean_env(), CLAUDE_REOPEN_STATE_DIR=str(state), CLAUDE_REOPEN_CONFIG_DIR=str(OUT / "config"),
+    env = dict(clean_env(), CLAI_REOPEN_STATE_DIR=str(state), CLAI_REOPEN_CONFIG_DIR=str(OUT / "config"),
                PYTHONPATH=str(REPO / "src"), WSL_UTF8="1")
     win_ids = [str(uuid.uuid4()) for _ in range(2)]
     wsl_ids = [str(uuid.uuid4()) for _ in range(3)]
@@ -122,7 +122,7 @@ def main() -> int:
         check("hook installed in the test distro", r.returncode == 0 and "installed" in r.stdout, r.stdout.strip())
     else:  # a previous --with-hook run may have left it installed
         app("hook", "uninstall", "--env", f"wsl:{args.distro}", env=env)
-        subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "sh", "-c", "rm -rf ~/.claude-reopen/events"],
+        subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "sh", "-c", "rm -rf ~/.clai-reopen/events"],
                        capture_output=True)
 
     # 1. start sessions ------------------------------------------------------------------------
@@ -143,7 +143,7 @@ def main() -> int:
     time.sleep(6)
 
     print("starting 2 Windows sessions (Windows Terminal)…", flush=True)
-    wt = [shutil.which("wt.exe") or "wt.exe", "-w", "claude-reopen-e2e"]
+    wt = [shutil.which("wt.exe") or "wt.exe", "-w", "clai-reopen-e2e"]
     for i, (sid, d) in enumerate(zip(win_ids, win_dirs, strict=True)):
         if i:
             wt.append(";")
@@ -219,7 +219,7 @@ def main() -> int:
             if sid in reg:
                 subprocess.run(["taskkill", "/F", "/PID", str(reg[sid]["pid"])], capture_output=True)
         subprocess.run(["wsl.exe", "--terminate", args.distro], capture_output=True)
-        print("cleaned up (test sessions stopped; you can close the 'claude-reopen' test tabs)")
+        print("cleaned up (test sessions stopped; you can close the 'clai-reopen' test tabs)")
     return report()
 
 

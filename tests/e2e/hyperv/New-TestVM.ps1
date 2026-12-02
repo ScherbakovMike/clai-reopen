@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Create an Ubuntu 24.04 desktop VM in Hyper-V for the claude-reopen Linux end-to-end test.
+  Create an Ubuntu 24.04 desktop VM in Hyper-V for the clai-reopen Linux end-to-end test.
 
 .DESCRIPTION
   - downloads the Ubuntu 24.04 cloud image and converts it to VHDX with qemu-img
@@ -47,7 +47,7 @@ function Wait-VmReady {
     Start-Sleep -Seconds 20
     $ip = Get-VmIp
     if (-not $ip) { continue }
-    $r = cmd /c "ssh -i `"$Key`" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=QUIET tester@$ip `"test -f /var/lib/cloud/instance/claude-reopen-ready && cloud-init status | grep -q done && systemctl is-active gdm`" 2>nul"
+    $r = cmd /c "ssh -i `"$Key`" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=QUIET tester@$ip `"test -f /var/lib/cloud/instance/clai-reopen-ready && cloud-init status | grep -q done && systemctl is-active gdm`" 2>nul"
     if ($r -eq "active") { $ready = $true; break }
   }
   $ip = Get-VmIp
@@ -101,7 +101,7 @@ $UserData = @"
 hostname: $Name
 users:
   - name: tester
-    gecos: claude-reopen tester
+    gecos: clai-reopen tester
     groups: [sudo]
     shell: /bin/bash
     sudo: ALL=(ALL) NOPASSWD:ALL
@@ -134,7 +134,7 @@ runcmd:
   - [sh, -c, "systemctl enable --now hv-kvp-daemon.service || true"]
   - [sh, -c, "su - tester -c 'curl -fsSL https://claude.ai/install.sh | bash' > /var/log/claude-install.log 2>&1 || true"]
   - [sh, -c, "su - tester -c 'gsettings set org.gnome.desktop.session idle-delay 0' || true"]
-  - touch /var/lib/cloud/instance/claude-reopen-ready
+  - touch /var/lib/cloud/instance/clai-reopen-ready
 power_state:
   mode: reboot
   message: rebooting into the desktop

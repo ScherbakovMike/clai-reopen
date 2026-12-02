@@ -1,4 +1,4 @@
-from claude_reopen.launch.envclean import clean_env, is_session_marker
+from clai_reopen.launch.envclean import clean_env, is_session_marker
 
 
 def test_strips_only_session_markers():

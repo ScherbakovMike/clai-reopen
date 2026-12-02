@@ -1,0 +1,46 @@
+"""What to launch: one LaunchItem per session, independent of the terminal used."""
+
+from __future__ import annotations
+
+import shlex
+from dataclasses import dataclass
+
+from clai_reopen.model import Candidate, Env, is_session_id
+
+
+@dataclass
+class LaunchItem:
+    env: Env
+    session_id: str
+    cwd: str  # native path inside env
+    title: str
+    claude: str = "claude"  # command / absolute path inside env
+
+    def __post_init__(self):
+        if not is_session_id(self.session_id):
+            raise ValueError(f"refusing to launch: invalid session id {self.session_id!r}")
+
+    @property
+    def shell(self) -> str:
+        return self.env.login_shell or "/bin/bash"
+
+    def posix_command(self, keep_open: bool) -> str:
+        """Shell command run inside a POSIX login shell (bash/zsh/fish compatible).
+
+        Uses `|| true &&` instead of `;` because Windows Terminal splits on `;`.
+        """
+        cmd = f"{shlex.quote(self.claude)} --resume {self.session_id}"
+        if keep_open:
+            cmd += f" || true && exec {shlex.quote(self.shell)} -l"
+        return cmd
+
+    def posix_argv(self, keep_open: bool) -> list[str]:
+        """argv that runs the session in an interactive login shell (so PATH from rc files applies)."""
+        return [self.shell, "-l", "-i", "-c", self.posix_command(keep_open)]
+
+
+def item_from_candidate(c: Candidate, claude: str = "claude") -> LaunchItem:
+    title = c.title or c.session_id[:8]
+    if len(title) > 40:
+        title = title[:39] + "…"
+    return LaunchItem(env=c.env, session_id=c.session_id, cwd=c.cwd, title=title, claude=claude)

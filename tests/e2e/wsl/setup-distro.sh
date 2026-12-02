@@ -1,5 +1,5 @@
 #!/bin/sh
-# Prepare a fresh WSL distro for the claude-reopen end-to-end test. Run as root:
+# Prepare a fresh WSL distro for the clai-reopen end-to-end test. Run as root:
 #   wsl -d claude-reopen-test -u root -e sh /mnt/<path>/setup-distro.sh [user]
 set -eu
 USER_NAME="${1:-tester}"

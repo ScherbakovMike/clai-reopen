@@ -29,9 +29,9 @@ jobs:
         run: python -m pytest
       - name: CLI smoke test (empty machine)
         run: |
-          python -m claude_reopen --version
-          python -m claude_reopen list --no-wsl
-          python -m claude_reopen doctor --no-wsl
+          python -m clai_reopen --version
+          python -m clai_reopen list --no-wsl
+          python -m clai_reopen doctor --no-wsl
 
   build:
     needs: test
@@ -47,9 +47,9 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install pyinstaller -e .
       - run: python packaging/build.py
-      - run: ./dist/claude-reopen --version
+      - run: ./dist/clai-reopen --version
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
-          name: claude-reopen-${{ runner.os }}
+          name: clai-reopen-${{ runner.os }}
           path: dist/*

@@ -2,8 +2,8 @@
 
     uv run --with pyinstaller python packaging/build.py
 
-Windows: dist/claude-reopen.exe (console, CLI) + dist/claude-reopen-gui.exe (windowed, GUI/agent)
-Linux/macOS: dist/claude-reopen (run `claude-reopen` for the window, `claude-reopen list` etc. for the CLI)
+Windows: dist/clai-reopen.exe (console, CLI) + dist/clai-reopen-gui.exe (windowed, GUI/agent)
+Linux/macOS: dist/clai-reopen (run `clai-reopen` for the window, `clai-reopen list` etc. for the CLI)
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ PKG = Path(__file__).resolve().parent
 
 def pyinstaller(entry: str, name: str, windowed: bool) -> None:
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile", "--name", name,
-           "--paths", str(ROOT / "src"), "--collect-submodules", "claude_reopen",
+           "--paths", str(ROOT / "src"), "--collect-submodules", "clai_reopen",
            "--distpath", str(ROOT / "dist"), "--workpath", str(ROOT / "build"), "--specpath", str(ROOT / "build")]
     if windowed:
         cmd.append("--windowed")
@@ -29,10 +29,10 @@ def pyinstaller(entry: str, name: str, windowed: bool) -> None:
 
 def main() -> int:
     if sys.platform == "win32":
-        pyinstaller("entry_cli.py", "claude-reopen", windowed=False)
-        pyinstaller("entry_gui.py", "claude-reopen-gui", windowed=True)
+        pyinstaller("entry_cli.py", "clai-reopen", windowed=False)
+        pyinstaller("entry_gui.py", "clai-reopen-gui", windowed=True)
     else:
-        pyinstaller("entry_cli.py", "claude-reopen", windowed=False)
+        pyinstaller("entry_cli.py", "clai-reopen", windowed=False)
     print("built into", ROOT / "dist")
     return 0
 

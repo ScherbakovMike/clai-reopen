@@ -6,7 +6,7 @@
      cut) or --mode graceful (sudo reboot, processes get SIGTERM/SIGHUP)
   4. after the automatic desktop login, the autostart window must appear with the 3 sessions
      pre-checked; Ctrl+Enter in the window must reopen them in gnome-terminal
-  5. `claude-reopen list --all` must show all 3 running again
+  5. `clai-reopen list --all` must show all 3 running again
 
 Screenshots before/after are saved to tests/e2e/hyperv/out/. Claude must be logged in inside the
 VM (run `--login` once to open an SSH terminal for that).
@@ -92,7 +92,7 @@ class VM:
         return p
 
     def app_json(self, *args) -> list[dict]:
-        r = self.sh(f"export PATH=$HOME/.local/bin:$PATH; claude-reopen list --json {' '.join(args)}", timeout=120)
+        r = self.sh(f"export PATH=$HOME/.local/bin:$PATH; clai-reopen list --json {' '.join(args)}", timeout=120)
         return json.loads(r.stdout)
 
 
@@ -111,7 +111,7 @@ def source_tarball() -> Path:
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for rel in ("pyproject.toml", "README.md", "src"):
             tar.add(REPO / rel, arcname=rel, filter=_normalize)
-    p = OUT / "claude-reopen-src.tgz"
+    p = OUT / "clai-reopen-src.tgz"
     p.write_bytes(buf.getvalue())
     return p
 
@@ -135,14 +135,14 @@ def main() -> int:
         return report()
 
     if not args.skip_provision:
-        vm.put(source_tarball(), "claude-reopen-src.tgz")
+        vm.put(source_tarball(), "clai-reopen-src.tgz")
         vm.put(HERE / "provision.sh", "provision.sh")
         r = vm.sh("bash provision.sh", timeout=600)
         if not check("app installed in the VM, autostart enabled", "PROVISIONED" in r.stdout, (r.stdout + r.stderr)[-400:]):
             return report()
 
     if args.login:
-        subprocess.Popen(["wt.exe", "-w", "claude-reopen-login", "nt", "--title", "Claude login - Hyper-V VM",
+        subprocess.Popen(["wt.exe", "-w", "clai-reopen-login", "nt", "--title", "Claude login - Hyper-V VM",
                           *vm.base(tty=True), "bash -lic claude"])
         print("Log in to Claude in the new terminal tab, then rerun without --login.")
         return 0
@@ -178,9 +178,9 @@ def main() -> int:
     end = time.time() + 180
     while time.time() < end and not win:
         time.sleep(5)
-        win = vm.sh(GUI_ENV + " xdotool search --name '^claude-reopen' 2>/dev/null | head -1").stdout.strip()
+        win = vm.sh(GUI_ENV + " xdotool search --name '^clai-reopen' 2>/dev/null | head -1").stdout.strip()
     shot = vm.screenshot(f"autostart-{args.mode}")
-    log = vm.sh("tail -n 20 ~/.local/state/claude-reopen/claude-reopen.log").stdout
+    log = vm.sh("tail -n 20 ~/.local/state/clai-reopen/clai-reopen.log").stdout
     check("autostart window appeared after login", bool(win), f"screenshot: {shot}")
     print("app log:\n" + log)
 

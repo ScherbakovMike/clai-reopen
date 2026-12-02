@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from claude_reopen.launch import linux, macos, template, tmux, windows
-from claude_reopen.launch.spec import LaunchItem
-from claude_reopen.model import Env
+from clai_reopen.launch import linux, macos, template, tmux, windows
+from clai_reopen.launch.spec import LaunchItem
+from clai_reopen.model import Env
 
 SID = "0f5b9d6e-1111-4c4c-9a9a-123456789abc"
 WIN = Env("win:pc", "windows", "Windows", Path("C:/x"), Path("C:/h"))
@@ -46,8 +46,8 @@ def test_wt_argv_mixed_windows_and_wsl():
         LaunchItem(WIN, SID, "F:\\Dev\\my proj", "Fix; things"),
         LaunchItem(WSL, SID, "/home/alice/p 2", "wsl one"),
     ]
-    argv = windows.build_wt_argv(items, keep_open=True, shell="pwsh", window="claude-reopen", wt="wt.exe")
-    assert argv[:3] == ["wt.exe", "-w", "claude-reopen"]
+    argv = windows.build_wt_argv(items, keep_open=True, shell="pwsh", window="clai-reopen", wt="wt.exe")
+    assert argv[:3] == ["wt.exe", "-w", "clai-reopen"]
     assert argv.count(";") == 1  # exactly one separator, between the two tabs
     first = argv[3:argv.index(";")]
     second = argv[argv.index(";") + 1:]
@@ -89,9 +89,9 @@ def test_linux_terminals_carry_cwd_and_command(term):
 def test_tmux_commands():
     items = [LaunchItem(LNX, SID, "/a b", "one"), LaunchItem(LNX, SID, "/c", "two")]
     cmds = tmux.build_commands(items, keep_open=False, session_exists=False)
-    assert cmds[0][:6] == ["tmux", "new-session", "-d", "-s", "claude-reopen", "-n"]
+    assert cmds[0][:6] == ["tmux", "new-session", "-d", "-s", "clai-reopen", "-n"]
     assert ["-c", "/a b"] == cmds[0][7:9]
-    assert cmds[1][:4] == ["tmux", "new-window", "-t", "claude-reopen:"]
+    assert cmds[1][:4] == ["tmux", "new-window", "-t", "clai-reopen:"]
     assert cmds[0][-1] == f"/bin/bash -l -i -c 'claude --resume {SID}'"
 
 

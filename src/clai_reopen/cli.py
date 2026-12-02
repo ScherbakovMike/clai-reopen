@@ -1,0 +1,283 @@
+"""Command line interface: `clai-reopen <command>`."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+
+from clai_reopen import __version__, config, paths
+from clai_reopen.model import (
+    ST_INTERRUPTED,
+    ST_RUNNING,
+    Candidate,
+    EnvScan,
+    now_ms,
+)
+from clai_reopen.util import fmt_time
+
+
+def _setup_logging(verbose: bool) -> None:
+    handlers: list[logging.Handler] = []
+    try:
+        paths.state_dir().mkdir(parents=True, exist_ok=True)
+        fh = logging.FileHandler(paths.log_file(), encoding="utf-8")
+        fh.setLevel(logging.INFO)
+        handlers.append(fh)
+    except OSError:
+        pass
+    if verbose and sys.stderr is not None:
+        sh = logging.StreamHandler()
+        sh.setLevel(logging.DEBUG)
+        handlers.append(sh)
+    logging.basicConfig(level=logging.DEBUG if verbose else logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+
+def do_scan(args, want_all: bool = True, progress=None) -> tuple[dict, list[EnvScan]]:
+    from clai_reopen.detect.scan import scan_all
+    from clai_reopen.detect.store import Store
+    from clai_reopen.sources import discover
+
+    cfg = config.load()
+    store = Store()
+    sources = discover(cfg, store, include_wsl=not getattr(args, "no_wsl", False))
+    env_filter = getattr(args, "env", None)
+    if env_filter:
+        sources = [s for s in sources if env_filter.lower() in s.env.env_id.lower()]
+    return cfg, scan_all(cfg, store, sources, want_all=want_all, progress=progress)
+
+
+def _cand_json(c: Candidate) -> dict:
+    return {
+        "env_id": c.env.env_id,
+        "env": c.env.label,
+        "session_id": c.session_id,
+        "state": c.state,
+        "tier": c.tier,
+        "title": c.title,
+        "cwd": c.cwd,
+        "git_branch": c.git_branch,
+        "last_active_ms": c.last_active_ms,
+        "status_at_end": c.status_at_end,
+        "reasons": c.reasons,
+        "preselect": c.preselect,
+    }
+
+
+def cmd_list(args) -> int:
+    _, scans = do_scan(args, want_all=args.all)
+    now = now_ms()
+    if args.json:
+        out = []
+        for s in scans:
+            out.append({
+                "env_id": s.env.env_id,
+                "env": s.env.label,
+                "epoch_ms": s.epoch_ms,
+                "prev_epoch_end_ms": s.prev_epoch_end_ms,
+                "was_stopped": s.was_stopped,
+                "errors": s.errors,
+                "candidates": [_cand_json(c) for c in s.candidates],
+                "sessions": [_cand_json(c) for c in s.sessions] if args.all else [],
+            })
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
+    any_found = False
+    for s in scans:
+        print(f"\n{s.env.label}  [{s.env.env_id}]")
+        print(f"  current epoch since {fmt_time(s.epoch_ms, now)}; previous activity ended {fmt_time(s.prev_epoch_end_ms, now)}"
+              + ("  (distro was stopped)" if s.was_stopped else ""))
+        for e in s.errors:
+            print(f"  ! {e}")
+        rows = s.sessions if args.all else [c for c in s.candidates if args.verbose or c.state == ST_INTERRUPTED]
+        if not rows:
+            print("  (nothing to reopen)" if not args.all else "  (no sessions)")
+        for c in rows:
+            any_found = any_found or c.state == ST_INTERRUPTED
+            tier = c.tier or "-"
+            branch = f" [{c.git_branch}]" if c.git_branch else ""
+            print(f"  {tier} {c.state:<11} {c.session_id[:8]}  {c.title[:60]:<60}  {c.cwd}{branch}  "
+                  f"(last {fmt_time(c.last_active_ms, now)}{', was ' + c.status_at_end if c.status_at_end else ''})")
+            if args.verbose:
+                for r in c.reasons:
+                    print(f"        - {r}")
+    if not args.all and not any_found:
+        print("\nNo interrupted sessions found.")
+    return 0
+
+
+def _select(scans: list[EnvScan], ids: list[str], tiers: set[str], include_all_states: bool) -> list[Candidate]:
+    if not ids:
+        return [c for s in scans for c in s.candidates
+                if c.tier in tiers and (include_all_states or c.state == ST_INTERRUPTED)]
+    pool: dict[tuple[str, str], Candidate] = {}
+    for s in scans:
+        for c in [*s.candidates, *s.sessions]:
+            pool.setdefault(c.key, c)
+    chosen = []
+    for i in ids:
+        env_part, _, sid_part = i.rpartition("/")
+        matches = [c for c in pool.values() if c.session_id.startswith(sid_part.lower())
+                   and (not env_part or env_part.lower() in c.env.env_id.lower())]
+        if len(matches) != 1:
+            raise SystemExit(f"'{i}' matches {len(matches)} sessions; use more characters or ENV/ID")
+        chosen.append(matches[0])
+    return chosen
+
+
+def cmd_open(args) -> int:
+    from clai_reopen.launch import claude_commands, open_sessions
+
+    cfg, scans = do_scan(args, want_all=bool(args.ids))
+    tiers = set((args.tier or "A,B").upper().split(","))
+    chosen = _select(scans, args.ids, tiers, include_all_states=False)
+    running = [c for c in chosen if c.state == ST_RUNNING]
+    if running and not args.force:
+        for c in running:
+            print(f"skipping {c.session_id[:8]} ({c.title}): already running (use --force to open a second copy)")
+        chosen = [c for c in chosen if c.state != ST_RUNNING]
+    if not chosen:
+        print("Nothing to open.")
+        return 0
+    results = open_sessions(chosen, cfg, claude_commands(scans), dry_run=args.dry_run)
+    for r in results:
+        print(r)
+    return 0 if all(not r.startswith("ERROR") for r in results) else 1
+
+
+def cmd_dismiss(args) -> int:
+    from clai_reopen.detect.store import Store
+
+    _, scans = do_scan(args, want_all=True)
+    chosen = _select(scans, args.ids, {"A", "B", "C"}, include_all_states=True)
+    Store().mark_dismissed([c.key for c in chosen], now_ms())
+    print(f"Dismissed {len(chosen)} session(s).")
+    return 0
+
+
+def cmd_snapshot(args) -> int:
+    from clai_reopen.detect.scan import snapshot_all
+    from clai_reopen.detect.store import Store
+    from clai_reopen.sources import discover
+
+    cfg = config.load()
+    store = Store()
+    n = snapshot_all(discover(cfg, store, boot_stopped=False), store)
+    print(f"Snapshot saved: {n} live session(s).")
+    return 0
+
+
+def cmd_gui(args) -> int:
+    from clai_reopen.gui.app import run_gui
+
+    return run_gui(autostart=args.autostart)
+
+
+def cmd_agent(args) -> int:
+    from clai_reopen.agent import run_agent
+
+    return run_agent(autostart=args.autostart, show_window=not args.no_window)
+
+
+def cmd_hook(args) -> int:
+    from clai_reopen.hook import hook_cli
+
+    return hook_cli(args)
+
+
+def cmd_autostart(args) -> int:
+    from clai_reopen import autostart
+
+    if args.action == "enable":
+        print(autostart.enable())
+    elif args.action == "disable":
+        print(autostart.disable())
+    else:
+        print(autostart.status())
+    return 0
+
+
+def cmd_doctor(args) -> int:
+    from clai_reopen.doctor import run_doctor
+
+    return run_doctor(args)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="clai-reopen",
+                                description="Find the Claude Code sessions that were open before a restart and reopen them.")
+    p.add_argument("--version", action="version", version=f"clai-reopen {__version__}")
+    p.add_argument("-v", "--verbose", action="store_true", help="show reasons and debug logging")
+    sub = p.add_subparsers(dest="command")
+
+    def scan_opts(sp):
+        sp.add_argument("--no-wsl", action="store_true", help="skip WSL distros / the Windows host")
+        sp.add_argument("--env", help="only environments whose id contains this text")
+
+    sp = sub.add_parser("list", help="list interrupted (or all) sessions")
+    sp.add_argument("--all", action="store_true", help="all recent sessions, not just interrupted ones")
+    sp.add_argument("--json", action="store_true")
+    scan_opts(sp)
+    sp.set_defaults(func=cmd_list)
+
+    sp = sub.add_parser("open", help="reopen interrupted sessions (default: tiers A,B) or the given ids")
+    sp.add_argument("ids", nargs="*", help="session id prefixes, optionally ENV/ID")
+    sp.add_argument("--tier", help="comma-separated tiers to open when no ids are given (default A,B)")
+    sp.add_argument("--dry-run", action="store_true", help="print the commands instead of running them")
+    sp.add_argument("--force", action="store_true", help="also open sessions that are already running")
+    scan_opts(sp)
+    sp.set_defaults(func=cmd_open)
+
+    sp = sub.add_parser("dismiss", help="stop offering the given sessions")
+    sp.add_argument("ids", nargs="+")
+    scan_opts(sp)
+    sp.set_defaults(func=cmd_dismiss)
+
+    sp = sub.add_parser("snapshot", help="record which sessions are live right now")
+    sp.set_defaults(func=cmd_snapshot)
+
+    sp = sub.add_parser("gui", help="open the window (default when no command is given)")
+    sp.add_argument("--autostart", action="store_true", help="only show the window if there is something to reopen")
+    sp.set_defaults(func=cmd_gui)
+
+    sp = sub.add_parser("agent", help="login agent: offer to reopen, then keep snapshotting in the background")
+    sp.add_argument("--autostart", action="store_true")
+    sp.add_argument("--no-window", action="store_true", help="never show the window")
+    sp.set_defaults(func=cmd_agent)
+
+    sp = sub.add_parser("hook", help="optional Claude Code tracking hook (SessionStart/SessionEnd)")
+    sp.add_argument("action", choices=["install", "uninstall", "status"])
+    sp.add_argument("--env", help="environment id (default: all reachable environments for status, local for install)")
+    sp.set_defaults(func=cmd_hook)
+
+    sp = sub.add_parser("autostart", help="run the agent at login")
+    sp.add_argument("action", choices=["enable", "disable", "status"])
+    sp.set_defaults(func=cmd_autostart)
+
+    sp = sub.add_parser("doctor", help="diagnose discovery, terminals and hooks")
+    scan_opts(sp)
+    sp.set_defaults(func=cmd_doctor)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    args = parser.parse_args(argv)
+    if not getattr(args, "command", None):
+        args = parser.parse_args([*argv, "gui"])
+    _setup_logging(args.verbose)
+    return int(args.func(args) or 0)
+
+
+def gui_main() -> int:
+    """Entry point of the windowed executable (no console)."""
+    argv = sys.argv[1:]
+    if not argv:
+        argv = ["gui"]
+    try:
+        return main(argv)
+    except SystemExit as e:
+        return int(e.code or 0) if isinstance(e.code, int) else 1

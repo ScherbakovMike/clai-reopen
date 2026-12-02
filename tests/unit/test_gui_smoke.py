@@ -23,20 +23,20 @@ def root():
 
 
 def test_window_lists_and_preselects(root, fake_home, tmp_path, monkeypatch):
-    monkeypatch.setenv("CLAUDE_REOPEN_STATE_DIR", str(tmp_path / "state"))
-    monkeypatch.setenv("CLAUDE_REOPEN_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv("CLAI_REOPEN_CONFIG_DIR", str(tmp_path / "cfg"))
     a, b = sid(), sid()
     end = B - 60_000
     fake_home.registry(11, a, "/proj/a", B - 3 * HOUR, end, status="busy")
     fake_home.transcript(a, "/proj/a", end, title="Session A")
     fake_home.transcript(b, "/proj/b", end - HOUR, title="Session B")
 
-    import claude_reopen.sources as sources_mod
-    from claude_reopen.gui import app as app_mod
+    import clai_reopen.sources as sources_mod
+    from clai_reopen.gui import app as app_mod
 
     monkeypatch.setattr(sources_mod, "discover", lambda cfg, store=None, **kw: [FakeSource(fake_home, epoch=B)])
     opened = []
-    monkeypatch.setattr("claude_reopen.launch.open_sessions",
+    monkeypatch.setattr("clai_reopen.launch.open_sessions",
                         lambda cands, cfg, cmds=None, **kw: opened.extend(cands) or ["ok"])
 
     app = app_mod.App(root, autostart=False)

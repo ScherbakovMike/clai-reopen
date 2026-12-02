@@ -2,8 +2,8 @@ from pathlib import Path
 
 from conftest import HOUR, sid
 
-from claude_reopen.detect.scoring import ScoreInput, score
-from claude_reopen.model import (
+from clai_reopen.detect.scoring import ScoreInput, score
+from clai_reopen.model import (
     ST_CLOSED,
     ST_DISMISSED,
     ST_INTERRUPTED,

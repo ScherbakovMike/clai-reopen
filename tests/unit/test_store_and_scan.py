@@ -1,8 +1,8 @@
 from conftest import HOUR, FakeSource, sid
 
-from claude_reopen.detect.scan import scan_source, snapshot_all
-from claude_reopen.detect.store import Store
-from claude_reopen.model import ST_INTERRUPTED, ST_RUNNING, TIER_A, TIER_C
+from clai_reopen.detect.scan import scan_source, snapshot_all
+from clai_reopen.detect.store import Store
+from clai_reopen.model import ST_INTERRUPTED, ST_RUNNING, TIER_A, TIER_C
 
 B = 1_796_200_000_000
 

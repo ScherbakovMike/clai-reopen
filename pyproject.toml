@@ -3,14 +3,14 @@ requires = ["hatchling>=1.21"]
 build-backend = "hatchling.build"
 
 [project]
-name = "claude-reopen"
+name = "clai-reopen"
 version = "0.1.0"
-description = "Find the Claude Code sessions that were open before a restart (Windows, WSL, Linux, macOS) and reopen them in a terminal."
+description = "Restore the AI coding CLI sessions (Claude Code today; Codex and Antigravity planned) that were open before a restart, on Windows, WSL, Linux and macOS."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Mikhail Shcherbakov" }]
-keywords = ["claude", "claude-code", "sessions", "restore", "wsl", "terminal"]
+keywords = ["claude", "claude-code", "codex", "antigravity", "cli", "sessions", "restore", "wsl", "terminal"]
 classifiers = [
   "Environment :: Console",
   "Environment :: X11 Applications",
@@ -28,13 +28,13 @@ dependencies = []
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.scripts]
-claude-reopen = "claude_reopen.cli:main"
+clai-reopen = "clai_reopen.cli:main"
 
 [project.gui-scripts]
-claude-reopen-gui = "claude_reopen.cli:gui_main"
+clai-reopen-gui = "clai_reopen.cli:gui_main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/claude_reopen"]
+packages = ["src/clai_reopen"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]

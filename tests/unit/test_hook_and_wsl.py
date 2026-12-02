@@ -2,10 +2,10 @@ import json
 
 import pytest
 
-from claude_reopen import hook
-from claude_reopen.model import RegistryEntry
-from claude_reopen.sources import wsl
-from claude_reopen.sysinfo import proc
+from clai_reopen import hook
+from clai_reopen.model import RegistryEntry
+from clai_reopen.sources import wsl
+from clai_reopen.sysinfo import proc
 
 
 def test_hook_install_into_missing_file(tmp_path):
@@ -33,7 +33,7 @@ def test_hook_install_preserves_other_settings_and_is_idempotent(tmp_path):
     assert len(ours) == 1 and ours[0]["shell"] == "powershell"
     assert data["hooks"]["SessionStart"][0]["hooks"] == [other]
     assert data["hooks"]["PreToolUse"][0]["hooks"] == [other]
-    assert list(tmp_path.glob("settings.json.claude-reopen-*.bak"))
+    assert list(tmp_path.glob("settings.json.clai-reopen-*.bak"))
 
     hook.uninstall(p)
     data = json.loads(p.read_text())
@@ -59,7 +59,7 @@ def test_hook_refuses_invalid_json(tmp_path):
 
 
 def test_posix_hook_command_shape():
-    assert hook.POSIX_CMD.startswith('d="$HOME/.claude-reopen/events"')
+    assert hook.POSIX_CMD.startswith('d="$HOME/.clai-reopen/events"')
     assert "cat >" in hook.POSIX_CMD
 
 

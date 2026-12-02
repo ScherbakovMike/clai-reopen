@@ -1,0 +1,86 @@
+"""User settings, stored as JSON. Unknown keys are preserved; missing keys fall back to defaults."""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+from clai_reopen import paths
+
+DEFAULTS: dict[str, Any] = {
+    # Tier C ("recently active") looks this far back from the end of the previous epoch.
+    "lookback_hours": 12,
+    # "All sessions" view: how far back, and at most how many per environment.
+    "all_days": 30,
+    "all_max_per_env": 300,
+    # Resident agent snapshot interval.
+    "agent_interval_sec": 60,
+    # After autostart shows (or skips) the window, keep watching in the background.
+    "agent_resident": True,
+    # Keep a shell open in the tab after claude exits.
+    "keep_shell_open": True,
+    # Window theme: "auto" (follow the OS) | "light" | "dark"
+    "theme": "auto",
+    "terminal": {
+        # windows: "auto" (Windows Terminal if present) | "wt" | "console"
+        "windows": "auto",
+        # Shell used for Windows-native tabs: "auto" (pwsh, then powershell) | "pwsh" | "powershell" | "cmd"
+        "windows_shell": "auto",
+        # linux: "auto" | "gnome-terminal" | "ptyxis" | "konsole" | "xfce4-terminal" | "kitty" | "wezterm"
+        #        | "alacritty" | "foot" | "tilix" | "ghostty" | "x-terminal-emulator" | "tmux"
+        "linux": "auto",
+        # macos: "auto" (iTerm2 if installed, else Terminal) | "terminal" | "iterm"
+        "macos": "auto",
+        # Optional argv template, e.g. ["kitty", "--directory", "{cwd}", "sh", "-c", "{cmd}"].
+        # Placeholders: {cwd} {cmd} {title} {shell} {session_id}
+        "template": None,
+        # Windows Terminal window name used to group reopened tabs.
+        "wt_window": "clai-reopen",
+    },
+    "wsl": {
+        "enabled": True,
+        # fnmatch patterns of distros never to scan.
+        "exclude": ["docker-desktop*", "rancher-desktop*", "podman-machine*"],
+        # Distros found without Claude are not booted again for this many days.
+        "recheck_empty_days": 7,
+    },
+    # Extra Claude config dirs on the local machine (e.g. a second CLAUDE_CONFIG_DIR).
+    "extra_claude_dirs": [],
+    # Also show the Windows host's sessions when running inside WSL.
+    "include_windows_host_from_wsl": True,
+}
+
+
+def _merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+def config_path() -> Path:
+    return paths.config_dir() / "config.json"
+
+
+def load() -> dict[str, Any]:
+    p = config_path()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    return _merge(DEFAULTS, data)
+
+
+def save(cfg: dict[str, Any]) -> None:
+    p = config_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    tmp.replace(p)

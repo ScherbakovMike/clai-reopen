@@ -2,10 +2,10 @@ import json
 
 from conftest import HOUR, sid
 
-from claude_reopen.parsing import events as ev_mod
-from claude_reopen.parsing import history as hist_mod
-from claude_reopen.parsing import registry as reg_mod
-from claude_reopen.parsing import transcript as tr_mod
+from clai_reopen.parsing import events as ev_mod
+from clai_reopen.parsing import history as hist_mod
+from clai_reopen.parsing import registry as reg_mod
+from clai_reopen.parsing import transcript as tr_mod
 
 NOW = 1_796_200_000_000
 
@@ -92,7 +92,7 @@ def test_events_order_and_filter(fake_home):
     s = sid()
     fake_home.event(s, "SessionEnd", 2000, reason="other")
     fake_home.event(s, "SessionStart", 1000)
-    (fake_home.home / ".claude-reopen" / "events" / "3000-1.json").write_text('{"session_id":"bad"}')
+    (fake_home.home / ".clai-reopen" / "events" / "3000-1.json").write_text('{"session_id":"bad"}')
     evs = ev_mod.read_events(fake_home.home)
     assert [e.event for e in evs] == ["SessionStart", "SessionEnd"]
     last = ev_mod.last_event_per_session(evs)
@@ -101,7 +101,7 @@ def test_events_order_and_filter(fake_home):
 
 def test_events_same_second_start_before_end(fake_home):
     s = sid()
-    d = fake_home.home / ".claude-reopen" / "events"
+    d = fake_home.home / ".clai-reopen" / "events"
     d.mkdir(parents=True)
     (d / "1700000000-2.json").write_text(json.dumps({"session_id": s, "hook_event_name": "SessionEnd", "reason": "other"}))
     (d / "1700000000-1.json").write_text(json.dumps({"session_id": s, "hook_event_name": "SessionStart"}))
@@ -112,7 +112,7 @@ def test_events_same_second_start_before_end(fake_home):
 
 def test_events_utf8_bom(fake_home):
     s = sid()
-    d = fake_home.home / ".claude-reopen" / "events"
+    d = fake_home.home / ".clai-reopen" / "events"
     d.mkdir(parents=True)
     (d / "1700000000000-1.json").write_bytes(
         b"\xef\xbb\xbf" + json.dumps({"session_id": s, "hook_event_name": "SessionStart", "cwd": "C:\\Рабочий"},
