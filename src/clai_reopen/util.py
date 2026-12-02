@@ -25,7 +25,7 @@ def fmt_delta(ms: int) -> str:
     if s < 90:
         return f"{s}s"
     m = s // 60
-    if m < 90:
+    if m < 60:
         return f"{m} min"
     h = m // 60
     if h < 48:

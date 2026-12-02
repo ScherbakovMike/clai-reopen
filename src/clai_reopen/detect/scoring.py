@@ -112,39 +112,44 @@ def score(inp: ScoreInput) -> ScoreResult:
         if reg is not None:
             tier = TIER_A
             if reg.started_at and reg.started_at >= b:
-                reasons.append("its process ended unexpectedly (left in Claude's session registry)")
+                reasons.append("Its process ended unexpectedly")
             else:
-                reasons.append("left in Claude's session registry; its process did not survive the restart")
+                reasons.append("Claude still listed it as running at the restart")
 
         snap = prev_sessions.get(sid)
         if snap is not None:
             when = fmt_time(prev_taken, inp.now_ms)
             if prev_taken >= end - SNAPSHOT_FRESH_MS:
                 tier = tier or TIER_A
-                reasons.append(f"open at the last snapshot before the restart ({when})")
+                reasons.append(f"Seen open at {when}, just before the restart")
             else:
                 tier = tier or TIER_B
-                reasons.append(f"open at an earlier snapshot ({when})")
+                reasons.append(f"Seen open at {when}")
 
         ev = last_ev.get(sid)
         if ev is not None:
+            ev_when = fmt_time(ev.at_ms, inp.now_ms)
             if ev.event == "SessionStart":
                 if sid not in live:
                     tier = TIER_A
-                    reasons.append(f"tracking hook: started {fmt_time(ev.at_ms, inp.now_ms)}, never ended")
+                    reasons.append(f"Started {ev_when} and never closed (tracking hook)")
             elif ev.reason in USER_CLOSE_REASONS:
                 closed = True
-                reasons.append(f"closed by the user ({ev.reason}) at {fmt_time(ev.at_ms, inp.now_ms)}")
+                how = {"prompt_input_exit": "with /exit", "clear": "with /clear", "logout": "by logging out",
+                       "resume": "by switching with /resume"}.get(ev.reason, f"({ev.reason})")
+                reasons.append(f"You closed it {how} at {ev_when}")
             elif ev.at_ms >= end - SHUTDOWN_END_WINDOW_MS:
                 tier = tier or TIER_B
-                reasons.append(f"tracking hook: ended at shutdown time ({fmt_time(ev.at_ms, inp.now_ms)})")
+                reasons.append(f"Ended at shutdown, {ev_when} (tracking hook)")
             elif reg is None and snap is None:
                 closed = True
-                reasons.append(f"ended at {fmt_time(ev.at_ms, inp.now_ms)}, well before the restart")
+                reasons.append(f"Ended at {ev_when}, well before the restart")
 
         if tier is None and tf is not None and lookback_from <= tf.mtime_ms <= end and tf.mtime_ms < b:
             tier = TIER_C
-            reasons.append(f"active {fmt_time(tf.mtime_ms, inp.now_ms)}, {fmt_delta(end - tf.mtime_ms)} before the restart")
+            delta = end - tf.mtime_ms
+            reasons.append("The last session active before the restart" if delta < 60_000 else
+                           f"Last active {fmt_time(tf.mtime_ms, inp.now_ms)}, {fmt_delta(delta)} before the restart")
 
         if tier is None and not closed:
             continue

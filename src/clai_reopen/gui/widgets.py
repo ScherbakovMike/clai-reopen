@@ -1,0 +1,365 @@
+"""Small canvas-drawn widgets so the window looks the same on Windows, macOS and Linux."""
+
+from __future__ import annotations
+
+import tkinter as tk
+from collections.abc import Callable
+from tkinter import font as tkfont
+
+from clai_reopen.gui.theme import Theme
+
+
+def round_rect(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
+    """A rounded rectangle as one smoothed polygon (fill and outline both work)."""
+    r = max(0.0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    if r < 1:
+        return c.create_rectangle(x1, y1, x2, y2, **kw)
+    pts = [x1 + r, y1, x1 + r, y1, x2 - r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y1 + r, x2, y2 - r,
+           x2, y2 - r, x2, y2, x2 - r, y2, x2 - r, y2, x1 + r, y2, x1 + r, y2, x1, y2, x1, y2 - r, x1, y2 - r,
+           x1, y1 + r, x1, y1 + r, x1, y1]
+    return c.create_polygon(pts, smooth=True, **kw)
+
+
+_FIT_CACHE: dict = {}
+
+
+def fit_text(text: str, font: tkfont.Font, width: int) -> str:
+    """Truncate with an ellipsis so the text fits `width` pixels."""
+    if width <= 0:
+        return ""
+    key = (text, str(font), width)
+    hit = _FIT_CACHE.get(key)
+    if hit is not None:
+        return hit
+    if font.measure(text) <= width:
+        out = text
+    else:
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if font.measure(text[:mid].rstrip() + "…") <= width:
+                lo = mid
+            else:
+                hi = mid - 1
+        out = (text[:lo].rstrip() + "…") if lo > 0 else ""
+    if len(_FIT_CACHE) > 20000:
+        _FIT_CACHE.clear()
+    _FIT_CACHE[key] = out
+    return out
+
+
+def fit_middle(text: str, font: tkfont.Font, width: int) -> str:
+    """Truncate in the middle (good for paths: keeps the drive/root and the last folder)."""
+    if width <= 0:
+        return ""
+    if font.measure(text) <= width:
+        return text
+    keep_tail = max(8, len(text) // 3)
+    tail = text[-keep_tail:]
+    head = text[: len(text) - keep_tail]
+    while head and font.measure(head + "…" + tail) > width:
+        head = head[:-1]
+    if not head:
+        return fit_text(text, font, width)
+    return head + "…" + tail
+
+
+# -- icons (stroke drawings in a size x size box at x, y) -----------------------------------------
+def icon(c: tk.Canvas, name: str, x: float, y: float, size: float, color: str, width: float = 1.6, tags=()):
+    s = size / 24.0
+    kw = {"fill": color, "width": max(1.0, width), "capstyle": "round", "joinstyle": "round", "tags": tags}
+
+    def P(*pts):
+        return [x + p * s if i % 2 == 0 else y + p * s for i, p in enumerate(pts)]
+
+    if name == "refresh":
+        c.create_arc(x + 3 * s, y + 3 * s, x + 21 * s, y + 21 * s, start=40, extent=290, style="arc",
+                     outline=color, width=kw["width"], tags=tags)
+        c.create_line(*P(21, 3, 21, 9, 15, 9), **kw)
+    elif name == "gear":  # drawn as "sliders": reads as settings at small sizes on every platform
+        for ly, kx in ((6, 15), (12, 8), (18, 13)):
+            c.create_line(*P(3, ly, 21, ly), **kw)
+            r = 2.6 * s
+            c.create_oval(x + kx * s - r, y + ly * s - r, x + kx * s + r, y + ly * s + r, fill=color,
+                          outline=color, tags=tags)
+    elif name == "terminal":
+        c.create_line(*P(4, 17, 10, 12, 4, 7), **kw)
+        c.create_line(*P(12, 19, 20, 19), **kw)
+    elif name == "search":
+        c.create_oval(x + 4 * s, y + 4 * s, x + 18 * s, y + 18 * s, outline=color, width=kw["width"], tags=tags)
+        c.create_line(*P(16.5, 16.5, 21, 21), **kw)
+    elif name == "folder":
+        c.create_line(*P(3, 7, 3, 18, 21, 18, 21, 9, 11, 9, 9, 6, 4, 6, 3, 7), **kw)
+    elif name == "branch":
+        r = 2 * s
+        for cx, cy in ((6, 6), (6, 18), (18, 8)):
+            c.create_oval(x + cx * s - r, y + cy * s - r, x + cx * s + r, y + cy * s + r, outline=color,
+                          width=kw["width"], tags=tags)
+        c.create_line(*P(6, 8, 6, 16), **kw)
+        c.create_line(*P(18, 10, 18, 12, 9, 16, 8, 16), smooth=True, **kw)
+    elif name == "info":
+        c.create_oval(x + 3 * s, y + 3 * s, x + 21 * s, y + 21 * s, outline=color, width=kw["width"], tags=tags)
+        c.create_line(*P(12, 11, 12, 16.5), **kw)
+        c.create_line(*P(12, 7.6, 12, 7.8), **kw)
+    elif name == "monitor":
+        c.create_line(*P(4, 4, 20, 4, 20, 15, 4, 15, 4, 4), **kw)
+        c.create_line(*P(9, 20, 15, 20), **kw)
+        c.create_line(*P(12, 15, 12, 20), **kw)
+    elif name == "check":
+        c.create_line(*P(5, 12.5, 10, 17, 19, 7), **kw)
+
+
+class RoundButton(tk.Canvas):
+    """Button drawn on a canvas. kinds: primary | secondary | link | chip | chip_on | ghost."""
+
+    def __init__(self, master, theme: Theme, text: str = "", command: Callable | None = None, kind: str = "secondary",
+                 icon_name: str | None = None, font: tkfont.Font | None = None, height: int = 36,
+                 bg: str | None = None, min_width: int = 0, tooltip: str | None = None):
+        self.t = theme
+        self.parent_bg = bg or theme.c["window"]
+        super().__init__(master, highlightthickness=0, bd=0, bg=self.parent_bg, cursor="hand2", takefocus=1)
+        self.text, self.command, self.kind, self.icon_name = text, command, kind, icon_name
+        self.font = font or (theme.fonts["button"] if kind == "primary" else theme.fonts["button_small"])
+        self.h = theme.px(height)
+        self.min_w = theme.px(min_width)
+        self.hover = self.pressed = False
+        self.enabled = True
+        self.bind("<Enter>", lambda e: self._set(hover=True))
+        self.bind("<Leave>", lambda e: self._set(hover=False, pressed=False))
+        self.bind("<ButtonPress-1>", lambda e: self._set(pressed=True))
+        self.bind("<ButtonRelease-1>", self._release)
+        self.bind("<Return>", lambda e: self._invoke())
+        self.bind("<space>", lambda e: self._invoke())
+        self.bind("<FocusIn>", lambda e: self.redraw())
+        self.bind("<FocusOut>", lambda e: self.redraw())
+        if tooltip:
+            Tooltip(self, theme, lambda: tooltip)
+        self.redraw()
+
+    def configure_button(self, text: str | None = None, enabled: bool | None = None, kind: str | None = None):
+        if text is not None:
+            self.text = text
+        if enabled is not None:
+            self.enabled = enabled
+            self.configure(cursor="hand2" if enabled else "arrow")
+        if kind is not None:
+            self.kind = kind
+        self.redraw()
+
+    def _set(self, hover=None, pressed=None):
+        if hover is not None:
+            self.hover = hover
+        if pressed is not None:
+            self.pressed = pressed
+        self.redraw()
+
+    def _release(self, e):
+        was = self.pressed
+        self._set(pressed=False)
+        if was and 0 <= e.x <= self.winfo_width() and 0 <= e.y <= self.winfo_height():
+            self._invoke()
+
+    def _invoke(self):
+        if self.enabled and self.command:
+            self.command()
+
+    def _colors(self):
+        c = self.t.c
+        if not self.enabled:
+            if self.kind in ("link",):
+                return None, None, c["disabled_text"]
+            return c["disabled_bg"], c["disabled_bg"], c["disabled_text"]
+        if self.kind == "primary":
+            fill = c["accent_press"] if self.pressed else c["accent_hover"] if self.hover else c["accent"]
+            return fill, fill, c["on_accent"]
+        if self.kind == "link":
+            return None, None, c["accent_hover"] if self.hover else c["link"]
+        if self.kind == "ghost":
+            return (c["btn_hover"] if self.hover else None), None, c["btn_text"]
+        if self.kind == "chip_on":
+            pb, pf, _ = self.t.pill("open")
+            return pb, c["accent"], pf
+        if self.kind == "chip":
+            return (c["btn_hover"] if self.hover else None), c["btn_border"], c["text2"]
+        fill = c["btn_hover"] if self.hover else c["btn_bg"]
+        return fill, c["btn_border"], c["btn_text"]
+
+    def redraw(self):
+        self.delete("all")
+        t = self.t
+        pad = t.px(10 if self.kind in ("chip", "chip_on") else 14 if self.kind != "link" else 0)
+        isz = t.px(16) if self.icon_name else 0
+        gap = t.px(8) if (self.icon_name and self.text) else 0
+        tw = self.font.measure(self.text) if self.text else 0
+        w = max(self.min_w, pad * 2 + isz + gap + tw)
+        if not self.text and self.icon_name:
+            w = self.h
+        self.configure(width=w, height=self.h)
+        fill, outline, fg = self._colors()
+        radius = self.h / 2 if self.kind in ("chip", "chip_on") else t.px(8)
+        if fill or outline:
+            round_rect(self, 1, 1, w - 1, self.h - 1, radius, fill=fill or self.parent_bg,
+                       outline=outline or fill or self.parent_bg)
+        if self.focus_get() is self and self.kind != "link":
+            round_rect(self, 0, 0, w, self.h, radius + 1, fill="", outline=t.c["accent"], width=2)
+        x = (w - (isz + gap + tw)) / 2
+        if self.icon_name:
+            icon(self, self.icon_name, x, (self.h - isz) / 2, isz, fg, width=t.px(1.7))
+            x += isz + gap
+        if self.text:
+            self.create_text(x, self.h / 2, text=self.text, anchor="w", font=self.font, fill=fg)
+
+
+class Segmented(tk.Canvas):
+    """Two or more tabs in a rounded track."""
+
+    def __init__(self, master, theme: Theme, labels: list[str], on_change: Callable[[int], None], bg: str | None = None):
+        self.t = theme
+        super().__init__(master, highlightthickness=0, bd=0, bg=bg or theme.c["window"], cursor="hand2")
+        self.labels = labels
+        self.index = 0
+        self.on_change = on_change
+        self.fill_width = False
+        self.h = theme.px(36)
+        self._spans: list[tuple[float, float]] = []
+        self.bind("<Button-1>", self._click)
+        self.bind("<Configure>", lambda e: self.fill_width and self.redraw())
+        self.redraw()
+
+    def set(self, index: int | None = None, labels: list[str] | None = None):
+        if index is not None:
+            self.index = index
+        if labels is not None:
+            self.labels = labels
+        self.redraw()
+
+    def redraw(self):
+        self.delete("all")
+        t = self.t
+        f_on, f_off = t.fonts["tab"], t.fonts["tab_off"]
+        pad, inset = t.px(14), t.px(3)
+        widths = [max(f_on.measure(lbl), f_off.measure(lbl)) + pad * 2 for lbl in self.labels]
+        total = sum(widths) + inset * 2 + t.px(2) * (len(widths) - 1)
+        if self.fill_width:
+            avail = max(total, self.winfo_width())
+            extra = (avail - total) / max(1, len(widths))
+            widths = [w + extra for w in widths]
+            total = avail
+        else:
+            self.configure(width=int(total))
+        self.configure(height=self.h)
+        round_rect(self, 0, 0, total, self.h, t.px(9), fill=t.c["seg_bg"], outline=t.c["seg_bg"])
+        x = inset
+        self._spans = []
+        for i, (lbl, w) in enumerate(zip(self.labels, widths, strict=True)):
+            on = i == self.index
+            if on:
+                round_rect(self, x, inset, x + w, self.h - inset, t.px(7), fill=t.c["seg_on"], outline=t.c["border"])
+            self.create_text(x + w / 2, self.h / 2, text=lbl, font=f_on if on else f_off,
+                             fill=t.c["text"] if on else t.c["seg_text"])
+            self._spans.append((x, x + w))
+            x += w + t.px(2)
+
+    def _click(self, e):
+        for i, (a, b) in enumerate(self._spans):
+            if a <= e.x <= b and i != self.index:
+                self.index = i
+                self.redraw()
+                self.on_change(i)
+                return
+
+
+class SearchBox(tk.Frame):
+    def __init__(self, master, theme: Theme, placeholder: str, on_change: Callable[[str], None], width: int = 320):
+        self.t = theme
+        c = theme.c
+        super().__init__(master, bg=c["input_bg"], highlightthickness=1, highlightbackground=c["input_border"],
+                         highlightcolor=c["accent"], width=theme.px(width), height=theme.px(36))
+        self.pack_propagate(False)
+        self.placeholder = placeholder
+        self.on_change = on_change
+        ic = tk.Canvas(self, width=theme.px(18), height=theme.px(18), bg=c["input_bg"], highlightthickness=0)
+        icon(ic, "search", 0, 0, theme.px(16), c["faint"], width=theme.px(1.7))
+        ic.pack(side="left", padx=(theme.px(10), theme.px(6)))
+        self.var = tk.StringVar()
+        self.entry = tk.Entry(self, textvariable=self.var, relief="flat", bd=0, bg=c["input_bg"], fg=c["faint"],
+                              insertbackground=c["text"], font=theme.fonts["body"], highlightthickness=0)
+        self.entry.pack(side="left", fill="both", expand=True, padx=(0, theme.px(8)))
+        self.count = tk.Label(self, text="", bg=c["input_bg"], fg=c["faint"], font=theme.fonts["small"])
+        self.count.pack(side="right", padx=(0, theme.px(10)))
+        self._showing_placeholder = False
+        self._show_placeholder()
+        self.entry.bind("<FocusIn>", self._focus_in)
+        self.entry.bind("<FocusOut>", lambda e: self._show_placeholder())
+        self.entry.bind("<Escape>", lambda e: self.clear())
+        self.var.trace_add("write", lambda *a: self._changed())
+
+    def value(self) -> str:
+        return "" if self._showing_placeholder else self.var.get().strip()
+
+    def clear(self):
+        self._showing_placeholder = False
+        self.var.set("")
+        self.master.focus_set()
+
+    def set_count(self, text: str):
+        self.count.configure(text=text)
+
+    def focus(self):
+        self.entry.focus_set()
+
+    def _show_placeholder(self):
+        if not self.var.get():
+            self._showing_placeholder = True
+            self.entry.configure(fg=self.t.c["faint"])
+            self.var.set(self.placeholder)
+
+    def _focus_in(self, _e):
+        if self._showing_placeholder:
+            self._showing_placeholder = False
+            self.var.set("")
+            self.entry.configure(fg=self.t.c["text"])
+
+    def _changed(self):
+        if not self._showing_placeholder:
+            self.on_change(self.var.get().strip())
+
+
+class Tooltip:
+    def __init__(self, widget: tk.Misc, theme: Theme, text_fn: Callable[[], str | None], delay: int = 500):
+        self.w, self.t, self.text_fn, self.delay = widget, theme, text_fn, delay
+        self.tip: tk.Toplevel | None = None
+        self.job = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _e=None):
+        self._cancel()
+        self.job = self.w.after(self.delay, self.show)
+
+    def _cancel(self):
+        if self.job:
+            self.w.after_cancel(self.job)
+            self.job = None
+
+    def show(self, text: str | None = None, x: int | None = None, y: int | None = None):
+        self._hide()
+        text = text if text is not None else self.text_fn()
+        if not text:
+            return
+        c = self.t.c
+        self.tip = tk.Toplevel(self.w)
+        self.tip.wm_overrideredirect(True)
+        self.tip.configure(bg=c["border"])
+        tk.Label(self.tip, text=text, justify="left", bg=c["window"], fg=c["text"], font=self.t.fonts["small"],
+                 padx=self.t.px(10), pady=self.t.px(6), wraplength=self.t.px(520)).pack(padx=1, pady=1)
+        px = x if x is not None else self.w.winfo_rootx() + self.t.px(8)
+        py = y if y is not None else self.w.winfo_rooty() + self.w.winfo_height() + self.t.px(4)
+        self.tip.wm_geometry(f"+{px}+{py}")
+
+    def _hide(self, _e=None):
+        self._cancel()
+        if self.tip is not None:
+            self.tip.destroy()
+            self.tip = None

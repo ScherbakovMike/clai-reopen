@@ -172,7 +172,7 @@ def cmd_snapshot(args) -> int:
 def cmd_gui(args) -> int:
     from clai_reopen.gui.app import run_gui
 
-    return run_gui(autostart=args.autostart)
+    return run_gui(autostart=args.autostart, demo=args.demo, theme=args.theme, view=args.view)
 
 
 def cmd_agent(args) -> int:
@@ -240,6 +240,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("gui", help="open the window (default when no command is given)")
     sp.add_argument("--autostart", action="store_true", help="only show the window if there is something to reopen")
+    sp.add_argument("--demo", action="store_true", help="show made-up sessions (screenshots, trying the UI)")
+    sp.add_argument("--theme", choices=["auto", "light", "dark"], help="override the theme setting")
+    sp.add_argument("--view", choices=["before", "all"], default="before", help="which list to open on")
     sp.set_defaults(func=cmd_gui)
 
     sp = sub.add_parser("agent", help="login agent: offer to reopen, then keep snapshotting in the background")

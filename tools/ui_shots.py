@@ -1,0 +1,85 @@
+"""Dev tool (Windows): render the window in demo mode in several states and save PNG screenshots.
+
+    python tools/ui_shots.py OUT_DIR [scenario ...]
+
+Each scenario: theme, view, size (logical px), optional focused row, search text.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import sys
+import time
+import tkinter as tk
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from capture_window import capture  # noqa: E402
+
+from clai_reopen.gui.app import App, _dpi_aware  # noqa: E402
+
+SCENARIOS = {
+    "before-light-wide": dict(theme="light", view=0, size=(1120, 780), focus=0),
+    "before-light-medium": dict(theme="light", view=0, size=(860, 700)),
+    "before-light-narrow": dict(theme="light", view=0, size=(560, 760), focus=1),
+    "before-dark-wide": dict(theme="dark", view=0, size=(1120, 780)),
+    "all-dark-wide": dict(theme="dark", view=1, size=(1120, 780)),
+    "all-light-medium": dict(theme="light", view=1, size=(900, 720), query="ci"),
+    "all-dark-narrow": dict(theme="dark", view=1, size=(560, 760)),
+    "settings-light": dict(theme="light", view=0, size=(1120, 780), settings=True),
+    "settings-dark": dict(theme="dark", view=0, size=(1120, 780), settings=True),
+}
+
+
+def shoot(name: str, spec: dict, out: Path) -> Path:
+    root = tk.Tk(className="clai-reopen")
+    app = App(root, demo=True, theme=spec["theme"], view=spec["view"])
+    for _ in range(200):
+        root.update()
+        if not app.scanning and app.scans:
+            break
+        time.sleep(0.02)
+    w, h = (int(v * app.t.scale) for v in spec["size"])
+    root.geometry(f"{w}x{h}+40+40")
+    for _ in range(10):
+        root.update()
+        time.sleep(0.03)
+    if spec.get("query"):
+        app.search._focus_in(None)
+        app.search.var.set(spec["query"])
+    if spec.get("focus") is not None:
+        rows = app.list.rows()
+        if rows:
+            app.list.focused = rows[min(spec["focus"], len(rows) - 1)].key
+            app.list.redraw()
+    for _ in range(10):
+        root.update()
+        time.sleep(0.03)
+    target = root
+    if spec.get("settings"):
+        app.open_settings()
+        for _ in range(15):
+            root.update()
+            time.sleep(0.03)
+        target = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+    hwnd = ctypes.windll.user32.GetParent(target.winfo_id())
+    path = out / f"{name}.png"
+    capture(hwnd, str(path))
+    root.destroy()
+    return path
+
+
+def main() -> int:
+    out = Path(sys.argv[1])
+    out.mkdir(parents=True, exist_ok=True)
+    names = sys.argv[2:] or list(SCENARIOS)
+    _dpi_aware()
+    for n in names:
+        print(shoot(n, SCENARIOS[n], out))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
