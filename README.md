@@ -1,0 +1,156 @@
+# claude-reopen
+
+Reopen the Claude Code sessions that were open before your PC restarted.
+
+If you keep many `claude` sessions open (on Windows, inside WSL distros, on Linux or macOS), a reboot
+wipes out the terminals, and with them your memory of which sessions were open. **claude-reopen**
+finds them and reopens each one with `claude --resume <id>`, in its original folder and environment.
+
+- **Finds every session on the machine.** On Windows it covers the host *and* every WSL distro and
+  user, all in one list. Inside WSL it covers the distro and the Windows host. It also runs natively
+  on Linux and macOS.
+- **Knows which sessions were open at the restart**, not just which were recent (see *How detection works*).
+- **Reopens in one click.** Windows Terminal gets one window with a tab per session; WSL sessions open
+  in their distro with `wsl.exe`. On Linux it uses your terminal emulator (or tmux when there's no
+  display); on macOS, Terminal.app or iTerm2.
+- **Runs at login** and only shows its window when there is something to reopen.
+- **Zero-touch by default.** It never changes Claude's configuration. A tracking hook for exact
+  results is optional.
+- Pure Python standard library (Tkinter GUI) with no dependencies.
+
+## Install
+
+```sh
+pipx install claude-reopen        # or: uv tool install claude-reopen
+claude-reopen autostart enable    # run at login (recommended)
+```
+
+From a checkout: `pipx install .` or `pip install -e .`
+
+**Linux:** Tkinter must be installed (`sudo apt install python3-tk` / `dnf install python3-tkinter`).
+**WSL:** for the GUI inside WSL you need WSLg (included with Windows 11). Running the app on the
+Windows host already covers every distro.
+
+Standalone binaries built with PyInstaller can be produced with `packaging/build.py` (see *Development*).
+
+## Use
+
+```sh
+claude-reopen                 # the window
+claude-reopen list            # what was open before the restart (-v shows why)
+claude-reopen list --all      # every recent session, including running ones
+claude-reopen open            # reopen everything that was certainly/probably open (tiers A,B)
+claude-reopen open 65d31cc9   # reopen specific sessions (id prefix, or ENV/ID)
+claude-reopen open --dry-run  # print the terminal commands instead
+claude-reopen dismiss 65d31   # stop offering a session
+claude-reopen doctor          # what was found where, which terminal will be used
+```
+
+The window has two tabs:
+- **Before restart** lists the interrupted sessions. Sessions that were certainly or probably open
+  are pre-checked.
+- **All sessions** is a browser over every environment. It shows which sessions are running right now,
+  and any of the others can be reopened.
+
+Double-click a row to reopen just that session. **Copy command** puts the resume command on the clipboard.
+
+## How detection works
+
+Claude Code keeps a small registry of running sessions (`~/.claude/sessions/<pid>.json`) and a
+transcript per session (`~/.claude/projects/<folder>/<session-id>.jsonl`). claude-reopen combines:
+
+| Tier | Shown as | Evidence |
+|---|---|---|
+| A | *was open* | Either the session is still listed in Claude's registry but its process is gone, or claude-reopen's own snapshot taken just before the restart had it open, or the tracking hook saw it start but never end |
+| B | *probably open* | It was open in an older snapshot, or the hook saw it end exactly at shutdown time |
+| C | *recently active* | Its transcript was written to within `lookback_hours` (default 12) before the restart |
+
+Sessions that are running now, that you already reopened, that you dismissed, or that you closed
+yourself (`/exit`, when the hook is installed) are not offered.
+
+**Why snapshots?** The next time any `claude` starts, Claude Code prunes the registry entries of
+dead sessions. The login agent therefore keeps watching in the background and snapshots the live
+sessions every 60 s (cheap, and it never wakes a stopped WSL distro). After a reboot those snapshots
+still say what was open, even if you started `claude` before opening claude-reopen.
+
+**The epoch.** The restart point is the logon time on Windows (so Fast Startup doesn't confuse it),
+boot time on macOS, and boot time plus the start of PID 1 on Linux/WSL (so `wsl --shutdown` or
+`wsl -t` counts as a restart of that distro).
+
+### Optional tracking hook
+
+`claude-reopen hook install` (or **Settings… → Install** per environment) adds a `SessionStart` +
+`SessionEnd` hook to each environment's `~/.claude/settings.json`. The hook is a one-liner that writes
+the hook's JSON input to `~/.claude-reopen/events/`. It does not call claude-reopen, so the app
+doesn't need to be installed inside WSL distros.
+- Windows: PowerShell. Linux/macOS/WSL: `sh`.
+- A timestamped backup of settings.json is made first, and `hook uninstall` removes exactly what was added.
+- Claude Code only runs hooks in folders you have trusted.
+
+## WSL details
+
+When run on Windows, claude-reopen:
+- lists distros from the registry. `docker-desktop*`, `rancher-desktop*` and `podman-machine*` are
+  excluded; see `wsl.exclude` in the config;
+- reads each distro's `/root/.claude` and `/home/*/.claude` over `\\wsl.localhost\<distro>`. Reading a
+  stopped distro starts it. Distros found without Claude are not started again for 7 days;
+- checks liveness with one `wsl.exe -d <distro> -u root -e sh -s` probe per running distro;
+- reopens a WSL session as
+  `wsl.exe -d <distro> -u <user> --cd <cwd> -e <login shell> -l -i -c "claude --resume <id> || true && exec <shell> -l"`
+  in a Windows Terminal tab.
+
+## Configuration
+
+`claude-reopen doctor` prints where the config lives: `%APPDATA%\claude-reopen\config.json`,
+`~/.config/claude-reopen/config.json`, or `~/Library/Application Support/claude-reopen/config.json`.
+Useful keys:
+
+```json
+{
+  "lookback_hours": 12,
+  "keep_shell_open": true,
+  "agent_resident": true,
+  "terminal": {
+    "windows": "auto",          "windows_shell": "auto",
+    "linux": "auto",            "macos": "auto",
+    "template": null
+  },
+  "wsl": { "enabled": true, "exclude": ["docker-desktop*"] },
+  "extra_claude_dirs": []
+}
+```
+
+`terminal.template` is an argv list for any other terminal. Placeholders: `{cwd}`, `{cmd}`, `{title}`,
+`{shell}`, `{session_id}`. For example: `["kitty", "--directory", "{cwd}", "sh", "-c", "{cmd}"]`.
+
+## Privacy
+
+Everything stays on your machine. claude-reopen reads only metadata from transcripts: cwd, branch,
+title and last prompt. It never logs prompt text. Its own state is a JSON file of session ids, folders
+and timestamps.
+
+## Limitations
+
+- The resumed session starts with default flags. `--model`, permission mode and `--add-dir` from the
+  original command line are not restored yet.
+- Claude Code's registry and transcript formats are internal and change between versions, so parsing
+  is defensive. If something looks off, `claude-reopen doctor` and `list -v` show what was read.
+- Background sessions (`claude --bg`) are out of scope; Claude Code has `claude respawn` for those.
+- macOS launchers are covered by unit tests only.
+
+## Development
+
+```sh
+uv venv && uv pip install -e ".[dev]"
+.venv/bin/pytest                       # unit tests
+uvx ruff check src tests
+python packaging/build.py              # PyInstaller one-file builds into dist/
+```
+
+The end-to-end test scripts live in `tests/e2e/`:
+- `wsl/` creates a throwaway WSL distro, starts real sessions, kills them, then checks detection and reopening.
+- `hyperv/` creates an Ubuntu desktop VM in Hyper-V for native Linux testing.
+
+## License
+
+MIT

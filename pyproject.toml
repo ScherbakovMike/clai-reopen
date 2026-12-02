@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "claude-reopen"
+version = "0.1.0"
+description = "Find the Claude Code sessions that were open before a restart (Windows, WSL, Linux, macOS) and reopen them in a terminal."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Mikhail Shcherbakov" }]
+keywords = ["claude", "claude-code", "sessions", "restore", "wsl", "terminal"]
+classifiers = [
+  "Environment :: Console",
+  "Environment :: X11 Applications",
+  "Environment :: Win32 (MS Windows)",
+  "Environment :: MacOS X",
+  "Operating System :: Microsoft :: Windows",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Topic :: Utilities",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+claude-reopen = "claude_reopen.cli:main"
+
+[project.gui-scripts]
+claude-reopen-gui = "claude_reopen.cli:gui_main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/claude_reopen"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

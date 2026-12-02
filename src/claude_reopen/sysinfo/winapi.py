@@ -1,0 +1,130 @@
+"""Minimal Win32 process helpers via ctypes (Windows only; import-safe elsewhere)."""
+
+from __future__ import annotations
+
+import ctypes
+import sys
+from dataclasses import dataclass
+
+FILETIME_UNIX_OFFSET = 116444736000000000  # 100ns intervals between 1601-01-01 and 1970-01-01
+
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+STILL_ACTIVE = 259
+TH32CS_SNAPPROCESS = 0x00000002
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+
+
+def filetime_to_unix_ms(ft: int) -> int:
+    return (ft - FILETIME_UNIX_OFFSET) // 10_000
+
+
+def unix_ms_to_filetime(ms: int) -> int:
+    return ms * 10_000 + FILETIME_UNIX_OFFSET
+
+
+@dataclass
+class ProcInfo:
+    pid: int
+    ppid: int
+    exe: str
+
+
+if sys.platform == "win32":
+    from ctypes import wintypes
+
+    _k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    class _FILETIME(ctypes.Structure):
+        _fields_ = [("lo", wintypes.DWORD), ("hi", wintypes.DWORD)]
+
+    class _PROCESSENTRY32W(ctypes.Structure):
+        _fields_ = [
+            ("dwSize", wintypes.DWORD),
+            ("cntUsage", wintypes.DWORD),
+            ("th32ProcessID", wintypes.DWORD),
+            ("th32DefaultHeapID", ctypes.c_void_p),
+            ("th32ModuleID", wintypes.DWORD),
+            ("cntThreads", wintypes.DWORD),
+            ("th32ParentProcessID", wintypes.DWORD),
+            ("pcPriClassBase", ctypes.c_long),
+            ("dwFlags", wintypes.DWORD),
+            ("szExeFile", wintypes.WCHAR * 260),
+        ]
+
+    _k32.OpenProcess.restype = wintypes.HANDLE
+    _k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    _k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    _k32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(_FILETIME)] * 4
+    _k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    _k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+    _k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+    _k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    _k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_PROCESSENTRY32W)]
+    _k32.ProcessIdToSessionId.argtypes = [wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)]
+    _k32.GetTickCount64.restype = ctypes.c_ulonglong
+    _k32.GetShortPathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+    _k32.GetShortPathNameW.restype = wintypes.DWORD
+
+    def process_creation_filetime(pid: int) -> int | None:
+        """Creation FILETIME of a *running* process, -1 if it runs but can't be queried, None if gone."""
+        h = _k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not h:
+            err = ctypes.get_last_error()
+            return -1 if err == 5 else None  # 5 = access denied -> exists
+        try:
+            code = wintypes.DWORD()
+            if _k32.GetExitCodeProcess(h, ctypes.byref(code)) and code.value != STILL_ACTIVE:
+                return None
+            c, e, k, u = _FILETIME(), _FILETIME(), _FILETIME(), _FILETIME()
+            if not _k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
+                return -1
+            return (c.hi << 32) | c.lo
+        finally:
+            _k32.CloseHandle(h)
+
+    def list_processes() -> list[ProcInfo]:
+        snap = _k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snap or snap == INVALID_HANDLE_VALUE:
+            return []
+        out: list[ProcInfo] = []
+        try:
+            pe = _PROCESSENTRY32W()
+            pe.dwSize = ctypes.sizeof(_PROCESSENTRY32W)
+            ok = _k32.Process32FirstW(snap, ctypes.byref(pe))
+            while ok:
+                out.append(ProcInfo(pe.th32ProcessID, pe.th32ParentProcessID, pe.szExeFile))
+                ok = _k32.Process32NextW(snap, ctypes.byref(pe))
+        finally:
+            _k32.CloseHandle(snap)
+        return out
+
+    def process_session_id(pid: int) -> int | None:
+        sid = wintypes.DWORD()
+        if _k32.ProcessIdToSessionId(pid, ctypes.byref(sid)):
+            return sid.value
+        return None
+
+    def tick_count_ms() -> int:
+        return int(_k32.GetTickCount64())
+
+    def short_path(path: str) -> str:
+        buf = ctypes.create_unicode_buffer(1024)
+        n = _k32.GetShortPathNameW(path, buf, 1024)
+        return buf.value if 0 < n < 1024 else path
+
+else:  # pragma: no cover - non-Windows stubs
+
+    def process_creation_filetime(pid: int) -> int | None:
+        raise OSError("Windows only")
+
+    def list_processes() -> list[ProcInfo]:
+        return []
+
+    def process_session_id(pid: int) -> int | None:
+        return None
+
+    def tick_count_ms() -> int:
+        raise OSError("Windows only")
+
+    def short_path(path: str) -> str:
+        return path

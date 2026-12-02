@@ -1,0 +1,49 @@
+"""A Source is one environment plus the file access / process probing needed to scan it."""
+
+from __future__ import annotations
+
+from claude_reopen.model import Env, HookEvent, RegistryEntry, TranscriptFile
+from claude_reopen.parsing import events as events_mod
+from claude_reopen.parsing import history as history_mod
+from claude_reopen.parsing import registry as registry_mod
+from claude_reopen.parsing import transcript as transcript_mod
+
+
+class Source:
+    env: Env
+    #: True when the environment was not running before we looked (e.g. a stopped WSL distro):
+    #: then nothing in its registry can be alive.
+    was_stopped: bool = False
+
+    def __init__(self, env: Env):
+        self.env = env
+
+    # -- files (paths work the same for local, UNC and /mnt/c) ---------------------------------
+    def registry(self) -> list[RegistryEntry]:
+        return registry_mod.read_registry(self.env.claude_dir)
+
+    def transcripts(self) -> list[TranscriptFile]:
+        return transcript_mod.list_transcripts(self.env.claude_dir)
+
+    def events(self, now_ms: int) -> list[HookEvent]:
+        return events_mod.read_events(self.env.home, now_ms, prune=True)
+
+    def history(self) -> dict:
+        return history_mod.read_history(self.env.claude_dir)
+
+    # -- process side ---------------------------------------------------------------------------
+    def epoch_ms(self) -> int:
+        raise NotImplementedError
+
+    def liveness(self, entries: list[RegistryEntry], epoch_ms: int) -> dict[int, bool]:
+        raise NotImplementedError
+
+    def epoch_and_liveness(self, entries: list[RegistryEntry]) -> tuple[int, dict[int, bool]]:
+        """One call for both; sources with expensive probes override it to share one probe."""
+        epoch = self.epoch_ms()
+        return epoch, (self.liveness(entries, epoch) if entries else {})
+
+    # -- launching ------------------------------------------------------------------------------
+    def claude_command(self) -> str:
+        """How to invoke claude inside this env ('claude' or an absolute path)."""
+        return "claude"
