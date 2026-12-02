@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import subprocess
 
-from claude_reopen.launch.envclean import clean_env
+from claude_reopen.launch.envclean import spawn
 from claude_reopen.launch.spec import LaunchItem
 
 
@@ -33,7 +33,7 @@ def launch(template: list[str], items: list[LaunchItem], keep_open: bool, dry_ru
             out.append(subprocess.list2cmdline(argv))
             continue
         try:
-            subprocess.Popen(argv, close_fds=True, env=clean_env())
+            spawn(argv, close_fds=True)
             out.append(f"opened via template: {item.session_id[:8]} {item.title}")
         except OSError as exc:
             out.append(f"ERROR {item.session_id[:8]}: {exc}")

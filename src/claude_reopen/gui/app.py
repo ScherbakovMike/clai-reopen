@@ -73,10 +73,10 @@ class SessionTree(ttk.Frame):
         self.on_focus, self.on_toggle, self.on_activate = on_focus, on_toggle, on_activate
         self.tree = ttk.Treeview(self, columns=self.COLUMNS, show="tree headings", selectmode="browse")
         self.tree.heading("#0", text="")
-        self.tree.column("#0", width=150, stretch=False)
-        for col, text, width, stretch in (("title", "Session", 300, True), ("project", "Folder", 300, True),
-                                          ("branch", "Branch", 90, False), ("last", "Last active", 115, False),
-                                          ("status", "Status", 115, False)):
+        self.tree.column("#0", width=230, minwidth=120, stretch=False)  # env group label + checkbox
+        for col, text, width, stretch in (("title", "Session", 260, True), ("project", "Folder", 260, True),
+                                          ("branch", "Branch", 80, False), ("last", "Last active", 105, False),
+                                          ("status", "Status", 110, False)):
             self.tree.heading(col, text=text, anchor="w")
             self.tree.column(col, width=width, stretch=stretch, anchor="w")
         sb = ttk.Scrollbar(self, orient="vertical", command=self.tree.yview)
@@ -180,8 +180,11 @@ class App:
         self._retried = False
 
         root.title(f"claude-reopen {__version__}")
-        root.geometry("1180x560")
-        root.minsize(760, 360)
+        # fit small screens (e.g. a 1024x768 VM console)
+        w = min(1180, root.winfo_screenwidth() - 60)
+        h = min(580, root.winfo_screenheight() - 120)
+        root.geometry(f"{w}x{h}")
+        root.minsize(min(760, w), min(360, h))
         style = ttk.Style(root)
         for theme in ("vista", "aqua", "clam"):
             if theme in style.theme_names():
@@ -395,6 +398,13 @@ class App:
 
 
 def run_gui(autostart: bool = False) -> int:
+    if sys.platform == "darwin" and tk.TkVersion < 8.6:
+        msg = (f"claude-reopen: this Python uses Tk {tk.TkVersion} (Apple's system Python), which does not work "
+               "on current macOS. Use Python from python.org, or Homebrew Python with `brew install python-tk`. "
+               "The CLI works regardless: `claude-reopen list`, `claude-reopen open`.")
+        log.error(msg)
+        print(msg, file=sys.stderr)
+        return 2
     _dpi_aware()
     try:
         root = tk.Tk()

@@ -33,8 +33,8 @@ $Key = Join-Path $Out "id_ed25519"
 $PwFile = Join-Path $Out "tester-password.txt"
 
 function Get-VmIp {
-  $ips = (Get-VMNetworkAdapter -VMName $Name).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' }
-  if ($ips) { return $ips[0] }
+  $ips = @((Get-VMNetworkAdapter -VMName $Name).IPAddresses | Where-Object { $_ -match '^\d+\.\d+\.\d+\.\d+$' })
+  if ($ips.Count) { return $ips[0] }
   try { return (Resolve-DnsName "$Name.mshome.net" -Type A -ErrorAction Stop | Select-Object -First 1).IPAddress } catch { return $null }
 }
 

@@ -103,6 +103,13 @@ def test_macos_argv():
     assert "iTerm" in macos.build_argv(it, True, "iterm")[2]
 
 
+def test_macos_permission_error_is_explained():
+    msg = macos.explain_osascript_error("execution error: Not authorized to send Apple events to Terminal. (-1743)",
+                                        "terminal")
+    assert "Privacy & Security" in msg and "Terminal" in msg
+    assert macos.explain_osascript_error("boom", "iterm") == "osascript: boom"
+
+
 def test_template_render():
     it = LaunchItem(LNX, SID, "/w", "T")
     out = template.render(["kitty", "--directory", "{cwd}", "--title", "{title}", "sh", "-c", "{cmd}"], it, False)

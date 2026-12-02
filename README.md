@@ -28,6 +28,9 @@ claude-reopen autostart enable    # run at login (recommended)
 From a checkout: `pipx install .` or `pip install -e .`
 
 **Linux:** Tkinter must be installed (`sudo apt install python3-tk` / `dnf install python3-tkinter`).
+**macOS:** use Python from python.org, or Homebrew Python with `brew install python-tk`. Apple's
+`/usr/bin/python3` ships Tk 8.5, which doesn't work. The first reopen asks for permission to control
+Terminal/iTerm; you can change that later under System Settings → Privacy & Security → Automation.
 **WSL:** for the GUI inside WSL you need WSLg (included with Windows 11). Running the app on the
 Windows host already covers every distro.
 

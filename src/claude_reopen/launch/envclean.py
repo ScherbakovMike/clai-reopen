@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
+import threading
 
 _EXACT = {"CLAUDECODE", "CLAUDE_PID"}
 _SESSION_MARKER = re.compile(r"^CLAUDE_CODE_(.*(SESSION|CHILD|MESSAGING|BRIDGE|PARENT).*|ENTRYPOINT|SSE_PORT)$")
@@ -25,3 +27,15 @@ def clean_env(base: dict[str, str] | None = None) -> dict[str, str]:
     for k in [k for k in env if is_session_marker(k.upper())]:
         del env[k]
     return env
+
+
+def spawn(argv: list[str], **kwargs) -> subprocess.Popen:
+    """Start a launcher process with a clean env and reap it when it exits.
+
+    Terminal launchers (gnome-terminal, kitty --single-instance, ...) often exit right away; the
+    long-running agent would otherwise accumulate zombie children.
+    """
+    kwargs.setdefault("env", clean_env())
+    proc = subprocess.Popen(argv, **kwargs)
+    threading.Thread(target=proc.wait, name="reap-launcher", daemon=True).start()
+    return proc

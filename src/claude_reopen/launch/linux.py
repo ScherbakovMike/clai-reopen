@@ -6,7 +6,7 @@ import os
 import shutil
 import subprocess
 
-from claude_reopen.launch.envclean import clean_env
+from claude_reopen.launch.envclean import spawn
 from claude_reopen.launch.spec import LaunchItem
 
 # name -> builder(item, keep_open) -> argv. cwd is also passed to Popen as a fallback.
@@ -95,8 +95,8 @@ def launch(items: list[LaunchItem], keep_open: bool, preferred: str = "auto", dr
             out.append(subprocess.list2cmdline(argv))
             continue
         try:
-            subprocess.Popen(argv, cwd=cwd, env=clean_env(), start_new_session=True, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            spawn(argv, cwd=cwd, start_new_session=True, stdin=subprocess.DEVNULL,
+                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             out.append(f"opened in {term}: {item.env.label} {item.session_id[:8]} {item.title}")
         except OSError as exc:
             out.append(f"ERROR {item.session_id[:8]}: {term}: {exc}")

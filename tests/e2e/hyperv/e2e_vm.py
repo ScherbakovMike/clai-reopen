@@ -45,8 +45,9 @@ class VM:
         self.name, self.ip, self.key = info["name"], info["ip"], info["key"]
 
     def refresh_ip(self):
-        ps = (f"$ips=(Get-VMNetworkAdapter -VMName '{self.name}').IPAddresses | ? {{ $_ -match '^\\d+\\.\\d+\\.\\d+\\.\\d+$' }};"
-              f" if($ips){{$ips[0]}}")
+        # @(...): with a single match PowerShell returns a string, and $ips[0] would be its first character
+        ps = (f"$ips=@((Get-VMNetworkAdapter -VMName '{self.name}').IPAddresses | ? {{ $_ -match '^\\d+\\.\\d+\\.\\d+\\.\\d+$' }});"
+              f" if($ips.Count){{$ips[0]}}")
         r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True)
         ip = r.stdout.strip()
         if ip:
@@ -95,11 +96,21 @@ class VM:
         return json.loads(r.stdout)
 
 
+def _normalize(ti: tarfile.TarInfo) -> tarfile.TarInfo | None:
+    if "__pycache__" in ti.name or ti.name.endswith(".egg-info"):
+        return None
+    # Windows file modes don't map to POSIX: make the tree writable/readable for the VM user.
+    ti.mode = 0o755 if ti.isdir() else 0o644
+    ti.uid = ti.gid = 0
+    ti.uname = ti.gname = ""
+    return ti
+
+
 def source_tarball() -> Path:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for rel in ("pyproject.toml", "README.md", "src"):
-            tar.add(REPO / rel, arcname=rel, filter=lambda ti: None if "__pycache__" in ti.name else ti)
+            tar.add(REPO / rel, arcname=rel, filter=_normalize)
     p = OUT / "claude-reopen-src.tgz"
     p.write_bytes(buf.getvalue())
     return p
@@ -185,8 +196,9 @@ def main() -> int:
     # 5. reopen via the window -----------------------------------------------------------------------
     if win:
         vm.sh(GUI_ENV + f" xdotool windowactivate --sync {win} key --clearmodifiers ctrl+Return", timeout=30)
+    # Claude registers a resumed session only once it has fully started; in this VM that took ~2.5 min.
     ok = False
-    end = time.time() + 120
+    end = time.time() + 300
     states = {}
     while time.time() < end:
         time.sleep(6)

@@ -58,6 +58,18 @@ def launch(items: list[LaunchItem], keep_open: bool, preferred: str = "auto", dr
             out.append(f"osascript <{app} script> {shlex.quote(argv[3])} {shlex.quote(argv[4])}")
             continue
         res = subprocess.run(argv, capture_output=True, text=True, env=clean_env())
-        out.append(f"opened in {app}: {item.session_id[:8]} {item.title}" if res.returncode == 0
-                   else f"ERROR {item.session_id[:8]}: osascript: {res.stderr.strip()}")
+        if res.returncode == 0:
+            out.append(f"opened in {app}: {item.session_id[:8]} {item.title}")
+        else:
+            out.append(f"ERROR {item.session_id[:8]}: {explain_osascript_error(res.stderr, app)}")
     return out
+
+
+def explain_osascript_error(stderr: str, app: str) -> str:
+    target = "iTerm" if app == "iterm" else "Terminal"
+    if "-1743" in stderr or "Not authorized" in stderr or "not allowed" in stderr.lower():
+        return (f"macOS blocked controlling {target}. Allow it in System Settings → Privacy & Security → "
+                f"Automation (enable {target} under the app running claude-reopen), then try again.")
+    if "-1728" in stderr or "-600" in stderr or "isn't running" in stderr or "Can't get application" in stderr:
+        return f"{target} could not be started or found ({stderr.strip()})"
+    return f"osascript: {stderr.strip()}"
