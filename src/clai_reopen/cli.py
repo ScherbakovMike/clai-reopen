@@ -53,6 +53,7 @@ def _cand_json(c: Candidate) -> dict:
     return {
         "env_id": c.env.env_id,
         "env": c.env.label,
+        "tool": c.tool,
         "session_id": c.session_id,
         "state": c.state,
         "tier": c.tier,
@@ -75,6 +76,7 @@ def cmd_list(args) -> int:
             out.append({
                 "env_id": s.env.env_id,
                 "env": s.env.label,
+                "tools": s.tools,
                 "epoch_ms": s.epoch_ms,
                 "prev_epoch_end_ms": s.prev_epoch_end_ms,
                 "was_stopped": s.was_stopped,
@@ -98,7 +100,7 @@ def cmd_list(args) -> int:
             any_found = any_found or c.state == ST_INTERRUPTED
             tier = c.tier or "-"
             branch = f" [{c.git_branch}]" if c.git_branch else ""
-            print(f"  {tier} {c.state:<11} {c.session_id[:8]}  {c.title[:60]:<60}  {c.cwd}{branch}  "
+            print(f"  {tier} {c.state:<11} {c.tool:<6} {c.session_id[:8]}  {c.title[:56]:<56}  {c.cwd}{branch}  "
                   f"(last {fmt_time(c.last_active_ms, now)}{', was ' + c.status_at_end if c.status_at_end else ''})")
             if args.verbose:
                 for r in c.reasons:

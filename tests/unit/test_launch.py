@@ -25,8 +25,23 @@ def test_posix_command_keep_open_avoids_semicolon():
     assert ";" not in it.posix_command(True)
     assert it.posix_command(False) == f"claude --resume {SID}"
     assert it.posix_argv(False) == ["/bin/bash", "-l", "-i", "-c", f"claude --resume {SID}"]
-    odd = LaunchItem(LNX, SID, "/p", "t", claude="/opt/my tools/claude")
+    odd = LaunchItem(LNX, SID, "/p", "t", cmd="/opt/my tools/claude")
     assert odd.posix_command(False).startswith("'/opt/my tools/claude' --resume")
+
+
+@pytest.mark.parametrize("tool,cmd,expected", [
+    ("claude", "claude", f"claude --resume {SID}"),
+    ("codex", "codex", f"codex resume {SID}"),
+    ("agy", "agy", f"agy --conversation {SID}"),
+])
+def test_resume_command_per_tool(tool, cmd, expected):
+    it = LaunchItem(LNX, SID, "/p", "t", cmd=cmd, tool=tool)
+    assert it.command_line() == expected
+    assert it.posix_command(True) == expected + " || true && exec /bin/bash -l"
+    w = LaunchItem(WIN, SID, "C:\\p", "t", cmd=cmd, tool=tool)
+    assert windows.windows_inner(w, True, "pwsh")[-len(expected.split()):] == expected.split()
+    wsl = LaunchItem(WSL, SID, "/home/alice/p", "t", cmd=cmd, tool=tool)
+    assert windows.wsl_inner(wsl, False)[-1] == expected
 
 
 @pytest.mark.parametrize("raw,expected", [

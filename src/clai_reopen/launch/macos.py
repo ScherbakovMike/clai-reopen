@@ -44,7 +44,7 @@ def iterm_installed() -> bool:
 
 def build_argv(item: LaunchItem, keep_open: bool, app: str) -> list[str]:
     # Terminal/iTerm already run an interactive login shell: just run claude in it.
-    cmd = f"{shlex.quote(item.claude)} --resume {item.session_id}"
+    cmd = item.command_line()
     script = ITERM_SCRIPT if app == "iterm" else TERMINAL_SCRIPT
     return ["osascript", "-e", script, item.cwd or os.path.expanduser("~"), cmd]
 

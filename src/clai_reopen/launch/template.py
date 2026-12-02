@@ -11,7 +11,7 @@ from clai_reopen.launch.spec import LaunchItem
 def render(template: list[str], item: LaunchItem, keep_open: bool) -> list[str]:
     values = {
         "cwd": item.cwd,
-        "cmd": item.posix_command(keep_open) if item.env.kind != "windows" else f"{item.claude} --resume {item.session_id}",
+        "cmd": item.posix_command(keep_open) if item.env.kind != "windows" else item.command_line(),
         "title": item.title,
         "shell": item.shell,
         "session_id": item.session_id,

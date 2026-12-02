@@ -53,6 +53,11 @@ PILLS = {
         "ended": ("#262A30", "#B9C0C9", "#7B848F"),
     },
 }
+# agent tile: (monogram, background) per theme; white text. Letter monograms, not vendor logos.
+AGENT_TILES = {
+    "light": {"claude": ("CC", "#B4532F"), "codex": ("CX", "#2B3137"), "agy": ("AG", "#4F46E5")},
+    "dark": {"claude": ("CC", "#C2603A"), "codex": ("CX", "#5B6573"), "agy": ("AG", "#6366F1")},
+}
 # environment badge: (background, text)
 ENV_BADGES = {
     "light": {"windows": ("#E6EEFB", "#1E4FA8"), "wsl": ("#F4E9F8", "#6B2C83"),
@@ -104,6 +109,9 @@ class Theme:
     def env_badge(self, kind: str) -> tuple[str, str]:
         return self.envs.get(kind, self.envs["macos"])
 
+    def agent_tile(self, tool: str) -> tuple[str, str]:
+        return AGENT_TILES[self.name].get(tool, (tool[:2].upper(), "#5B6470"))
+
 
 def _pick(available: set[str], candidates: list[str], fallback: str) -> str:
     for f in candidates:
@@ -140,6 +148,7 @@ def build_theme(root: tk.Misc, preference: str = "auto") -> Theme:
         "group": f(12, "bold"), "pill": f(12, "semibold"), "mono": f(12, family=mono),
         "mono_small": f(11.5, family=mono), "button": f(14, "semibold"), "button2": f(14),
         "button_small": f(13), "tab": f(13, "semibold"), "tab_off": f(13), "empty": f(18, "semibold"),
+        "tile": f(10, "bold"), "tile_small": f(8.5, "bold"), "chip": f(12), "chip_on": f(12, "semibold"),
     }
     return Theme(name=name, c=dict(DARK if name == "dark" else LIGHT), pills=PILLS[name], envs=ENV_BADGES[name],
                  scale=scale, fonts=fonts)

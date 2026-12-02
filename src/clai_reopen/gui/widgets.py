@@ -114,11 +114,14 @@ class RoundButton(tk.Canvas):
 
     def __init__(self, master, theme: Theme, text: str = "", command: Callable | None = None, kind: str = "secondary",
                  icon_name: str | None = None, font: tkfont.Font | None = None, height: int = 36,
-                 bg: str | None = None, min_width: int = 0, tooltip: str | None = None):
+                 bg: str | None = None, min_width: int = 0, tooltip: str | None = None,
+                 tile: tuple[str, str] | None = None, closable: bool = False, dropdown: bool = False,
+                 count: str = ""):
         self.t = theme
         self.parent_bg = bg or theme.c["window"]
         super().__init__(master, highlightthickness=0, bd=0, bg=self.parent_bg, cursor="hand2", takefocus=1)
         self.text, self.command, self.kind, self.icon_name = text, command, kind, icon_name
+        self.tile, self.closable, self.dropdown, self.count = tile, closable, dropdown, count
         self.font = font or (theme.fonts["button"] if kind == "primary" else theme.fonts["button_small"])
         self.h = theme.px(height)
         self.min_w = theme.px(min_width)
@@ -180,34 +183,67 @@ class RoundButton(tk.Canvas):
             pb, pf, _ = self.t.pill("open")
             return pb, c["accent"], pf
         if self.kind == "chip":
-            return (c["btn_hover"] if self.hover else None), c["btn_border"], c["text2"]
+            return (c["btn_hover"] if self.hover else c["btn_bg"]), c["btn_border"], c["text2"]
+        if self.kind == "chip_off":  # a source switched off: dimmed, dashed feel
+            return (c["btn_hover"] if self.hover else None), c["divider"], c["disabled_text"]
         fill = c["btn_hover"] if self.hover else c["btn_bg"]
         return fill, c["btn_border"], c["btn_text"]
 
     def redraw(self):
         self.delete("all")
         t = self.t
-        pad = t.px(10 if self.kind in ("chip", "chip_on") else 14 if self.kind != "link" else 0)
+        chip = self.kind in ("chip", "chip_on", "chip_off")
+        pad = t.px(10 if chip else 14 if self.kind != "link" else 0)
         isz = t.px(16) if self.icon_name else 0
         gap = t.px(8) if (self.icon_name and self.text) else 0
+        tile_w = (self.h - t.px(8)) if self.tile else 0
+        tile_gap = t.px(6) if self.tile else 0
         tw = self.font.measure(self.text) if self.text else 0
-        w = max(self.min_w, pad * 2 + isz + gap + tw)
+        cw = (t.px(5) + t.fonts["chip"].measure(self.count)) if self.count else 0
+        trail = t.px(16) if (self.dropdown or (self.closable and self.kind == "chip_on")) else 0
+        left_pad = t.px(4) if self.tile else pad
+        right_pad = t.px(7) if trail else pad
+        w = max(self.min_w, left_pad + tile_w + tile_gap + isz + gap + tw + cw + trail + right_pad)
         if not self.text and self.icon_name:
             w = self.h
         self.configure(width=w, height=self.h)
         fill, outline, fg = self._colors()
-        radius = self.h / 2 if self.kind in ("chip", "chip_on") else t.px(8)
+        radius = self.h / 2 if chip else t.px(8)
         if fill or outline:
             round_rect(self, 1, 1, w - 1, self.h - 1, radius, fill=fill or self.parent_bg,
                        outline=outline or fill or self.parent_bg)
         if self.focus_get() is self and self.kind != "link":
             round_rect(self, 0, 0, w, self.h, radius + 1, fill="", outline=t.c["accent"], width=2)
-        x = (w - (isz + gap + tw)) / 2
+        if self.tile or trail or self.count:
+            x = left_pad
+        else:
+            x = (w - (isz + gap + tw)) / 2
+        if self.tile:
+            letters, color = self.tile
+            if self.kind == "chip_off":
+                color = t.c["check_border"]
+            d = tile_w
+            self.create_oval(x, (self.h - d) / 2, x + d, (self.h + d) / 2, fill=color, outline=color)
+            self.create_text(x + d / 2, self.h / 2, text=letters, font=t.fonts["tile_small"], fill="#FFFFFF")
+            x += d + tile_gap
         if self.icon_name:
             icon(self, self.icon_name, x, (self.h - isz) / 2, isz, fg, width=t.px(1.7))
             x += isz + gap
         if self.text:
             self.create_text(x, self.h / 2, text=self.text, anchor="w", font=self.font, fill=fg)
+            x += tw
+        if self.count:
+            self.create_text(x + t.px(5), self.h / 2, text=self.count, anchor="w", font=t.fonts["chip"],
+                             fill=fg if self.kind == "chip_on" else t.c["faint"])
+        if trail:
+            cx, cy, s = w - right_pad - t.px(6), self.h / 2, t.px(3.5)
+            lw = max(1.0, t.px(1.6))
+            if self.dropdown:
+                self.create_line(cx - s, cy - s / 2, cx, cy + s / 2, cx + s, cy - s / 2, fill=fg, width=lw,
+                                 capstyle="round", joinstyle="round")
+            else:
+                self.create_line(cx - s, cy - s, cx + s, cy + s, fill=fg, width=lw, capstyle="round")
+                self.create_line(cx - s, cy + s, cx + s, cy - s, fill=fg, width=lw, capstyle="round")
 
 
 class Segmented(tk.Canvas):

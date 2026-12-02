@@ -51,6 +51,15 @@ class ScoreInput:
     reopened: dict[str, int] = field(default_factory=dict)  # sid -> ms
     dismissed: dict[str, int] = field(default_factory=dict)
     lookback_ms: int = 12 * 3600 * 1000
+    tool: str = "claude"
+    tool_label: str = "Claude"
+    # end of the previous epoch for the whole environment (all CLIs); computed from this input if None
+    prev_epoch_end_ms: int | None = None
+
+
+def entry_alive(inp: ScoreInput, e: RegistryEntry) -> bool:
+    """Lock-based entries (Codex, Antigravity) carry their own flag; Claude's are checked by pid."""
+    return bool(e.alive) if e.alive is not None else bool(inp.alive.get(e.pid))
 
 
 @dataclass
@@ -82,7 +91,7 @@ def score(inp: ScoreInput) -> ScoreResult:
     reg_by_sid: dict[str, RegistryEntry] = {}
     live: set[str] = set()
     for e in inp.registry:
-        if inp.alive.get(e.pid):
+        if entry_alive(inp, e):
             live.add(e.session_id)
             reg_by_sid[e.session_id] = e
         elif e.session_id not in reg_by_sid or e.updated_at > reg_by_sid[e.session_id].updated_at:
@@ -94,7 +103,7 @@ def score(inp: ScoreInput) -> ScoreResult:
     prev_taken = int(prev.get("taken_at", 0))
     prev_sessions = {sid: s for sid, s in (prev.get("sessions") or {}).items() if _snapshot_interactive(s)}
     last_ev = last_event_per_session(inp.events)
-    end = previous_epoch_end(inp)
+    end = inp.prev_epoch_end_ms if inp.prev_epoch_end_ms is not None else previous_epoch_end(inp)
     lookback_from = end - inp.lookback_ms
 
     sids: set[str] = set(dead_reg) | set(prev_sessions)
@@ -114,7 +123,7 @@ def score(inp: ScoreInput) -> ScoreResult:
             if reg.started_at and reg.started_at >= b:
                 reasons.append("Its process ended unexpectedly")
             else:
-                reasons.append("Claude still listed it as running at the restart")
+                reasons.append(f"{inp.tool_label} still listed it as running at the restart")
 
         snap = prev_sessions.get(sid)
         if snap is not None:
@@ -185,5 +194,6 @@ def score(inp: ScoreInput) -> ScoreResult:
             last_active_ms=last_active,
             status_at_end=(reg.status if reg else "") or snap_status,
             transcript=tf.path,
+            tool=inp.tool,
         )
     return ScoreResult(candidates=out, live_sids=live, prev_epoch_end_ms=end, registry_by_sid=reg_by_sid)

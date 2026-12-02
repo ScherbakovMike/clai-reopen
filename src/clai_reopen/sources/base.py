@@ -43,7 +43,17 @@ class Source:
         epoch = self.epoch_ms()
         return epoch, (self.liveness(entries, epoch) if entries else {})
 
+    def locked(self, paths: list) -> dict:
+        """Which of these lock files are held by a running process (Codex / Antigravity sessions)."""
+        from clai_reopen.sysinfo.locks import locked_map
+
+        return locked_map(paths)
+
     # -- launching ------------------------------------------------------------------------------
     def claude_command(self) -> str:
         """How to invoke claude inside this env ('claude' or an absolute path)."""
         return "claude"
+
+    def tool_command(self, tool: str) -> str:
+        """How to invoke a CLI inside this env; the terminal's login shell resolves bare names."""
+        return self.claude_command() if tool == "claude" else tool

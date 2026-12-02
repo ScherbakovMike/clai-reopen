@@ -272,6 +272,30 @@ class WslSource(Source):
     def claude_command(self) -> str:
         return self._claude_cmd
 
+    def locked(self, paths: list) -> dict:
+        if not paths:
+            return {}
+        if not self.distro.running_before:
+            return {p: False for p in paths}  # a stopped distro holds no locks
+        from clai_reopen.sysinfo.locks import LOCK_PROBE_PY, LOCK_PROBE_SH, parse_lock_probe
+
+        root = str(self.distro.root).rstrip("\\")
+        native = {}
+        for p in paths:
+            s = str(p)
+            if s.lower().startswith(root.lower()):
+                native["/" + s[len(root):].lstrip("\\").replace("\\", "/")] = p
+        script = ("if command -v python3 >/dev/null 2>&1; then\npython3 - \"$@\" <<'PYEOF'\n" + LOCK_PROBE_PY +
+                  "\nPYEOF\nelse\n" + LOCK_PROBE_SH + "\nfi\n")
+        args = ["-d", self.distro.name] + (["-u", self.env.user] if self.env.user else [])
+        try:
+            res = _run_wsl([*args, "-e", "sh", "-s", "--", *native], input_text=script, timeout=PROBE_TIMEOUT)
+        except (OSError, subprocess.SubprocessError) as exc:
+            log.warning("lock probe in %s failed: %s", self.distro.name, exc)
+            return {p: False for p in paths}
+        held = parse_lock_probe(res.stdout.decode("utf-8", "replace"))
+        return {p: held.get(n, False) for n, p in native.items()}
+
 
 def _claude_path_in(root: Path, home: str) -> str:
     for cand in (f"{home}/.local/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude",
@@ -323,11 +347,19 @@ def distro_sources(distro: WslDistro) -> list[WslSource]:
     return out
 
 
+CLI_MARKERS = (".claude/projects", ".claude/sessions", ".codex/sessions",
+               ".gemini/antigravity-cli/conversation_summaries.db")
+
+
 def _has_claude(root: Path, home: str) -> bool:
-    try:
-        return to_unc(root, home + "/.claude/projects").is_dir() or to_unc(root, home + "/.claude/sessions").is_dir()
-    except OSError:
-        return False
+    """Does this user have any supported CLI's data (Claude Code, Codex, Antigravity)?"""
+    for marker in CLI_MARKERS:
+        try:
+            if os.path.exists(to_unc(root, f"{home}/{marker}")):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def wsl_sources(cfg: dict, store: Store, boot_stopped: bool = True) -> list[WslSource]:

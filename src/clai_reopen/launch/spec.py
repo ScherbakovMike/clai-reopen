@@ -14,7 +14,8 @@ class LaunchItem:
     session_id: str
     cwd: str  # native path inside env
     title: str
-    claude: str = "claude"  # command / absolute path inside env
+    cmd: str = "claude"  # the CLI's command / absolute path inside env
+    tool: str = "claude"  # claude | codex | agy
 
     def __post_init__(self):
         if not is_session_id(self.session_id):
@@ -24,12 +25,21 @@ class LaunchItem:
     def shell(self) -> str:
         return self.env.login_shell or "/bin/bash"
 
+    def resume_args(self) -> list[str]:
+        from clai_reopen import tools
+
+        return tools.get(self.tool).resume_args(self.session_id)
+
+    def command_line(self) -> str:
+        """`<cli> <resume args>`; the session id is validated, so no quoting is needed for it."""
+        return " ".join([shlex.quote(self.cmd), *self.resume_args()])
+
     def posix_command(self, keep_open: bool) -> str:
         """Shell command run inside a POSIX login shell (bash/zsh/fish compatible).
 
         Uses `|| true &&` instead of `;` because Windows Terminal splits on `;`.
         """
-        cmd = f"{shlex.quote(self.claude)} --resume {self.session_id}"
+        cmd = self.command_line()
         if keep_open:
             cmd += f" || true && exec {shlex.quote(self.shell)} -l"
         return cmd
@@ -39,8 +49,8 @@ class LaunchItem:
         return [self.shell, "-l", "-i", "-c", self.posix_command(keep_open)]
 
 
-def item_from_candidate(c: Candidate, claude: str = "claude") -> LaunchItem:
+def item_from_candidate(c: Candidate, cmd: str = "") -> LaunchItem:
     title = c.title or c.session_id[:8]
     if len(title) > 40:
         title = title[:39] + "…"
-    return LaunchItem(env=c.env, session_id=c.session_id, cwd=c.cwd, title=title, claude=claude)
+    return LaunchItem(env=c.env, session_id=c.session_id, cwd=c.cwd, title=title, cmd=cmd or c.tool, tool=c.tool)

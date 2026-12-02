@@ -77,6 +77,7 @@ class RegistryEntry:
     name_source: str = ""
     status: str = ""
     path: Path | None = None
+    alive: bool | None = None  # set when liveness comes from a lock file rather than a pid
 
     @property
     def interactive(self) -> bool:
@@ -136,6 +137,7 @@ class Candidate:
     status_at_end: str = ""  # registry status when last seen ("busy", "idle", ...)
     transcript: Path | None = None
     last_prompt: str = ""  # the user's last prompt: often the best way to tell sessions apart
+    tool: str = "claude"  # which CLI: "claude" | "codex" | "agy"
 
     @property
     def key(self) -> tuple[str, str]:
@@ -158,3 +160,5 @@ class EnvScan:
     errors: list[str] = field(default_factory=list)
     was_stopped: bool = False  # WSL distro was not running before we scanned it
     claude_cmd: str = "claude"  # how to invoke claude inside this env
+    tool_cmds: dict[str, str] = field(default_factory=dict)  # tool -> command inside this env
+    tools: list[str] = field(default_factory=list)  # CLIs found in this env

@@ -112,6 +112,11 @@ class WindowsHostSource(Source):
     def claude_command(self) -> str:
         return "claude"
 
+    def locked(self, paths: list) -> dict:
+        # Windows file locks can't be tested from inside WSL; Codex/Antigravity sessions of the host are
+        # still found from their files (recently active) when the app runs inside WSL.
+        return {p: False for p in paths}
+
 
 def windows_host_source() -> WindowsHostSource | None:
     profile = _cmd_echo("USERPROFILE")
@@ -120,7 +125,7 @@ def windows_host_source() -> WindowsHostSource | None:
     host = (_cmd_echo("COMPUTERNAME") or "windows").lower()
     home = Path(_to_wsl_path(profile))
     claude_dir = home / ".claude"
-    if not claude_dir.is_dir():
+    if not any((home / m).exists() for m in (".claude", ".codex", ".gemini/antigravity-cli")):
         return None
     env = Env(
         env_id=f"win:{host}",

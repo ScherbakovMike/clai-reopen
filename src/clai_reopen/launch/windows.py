@@ -36,16 +36,15 @@ def windows_shell(cfg_shell: str = "auto") -> str:
 
 
 def windows_inner(item: LaunchItem, keep_open: bool, shell: str) -> list[str]:
-    """Command for a Windows-native session (claude on the Windows host)."""
-    claude = item.claude
+    """Command for a Windows-native session (the CLI on the Windows host)."""
     if shell == "cmd":
-        return ["cmd", "/k" if keep_open else "/c", claude, "--resume", item.session_id]
+        return ["cmd", "/k" if keep_open else "/c", item.cmd, *item.resume_args()]
     exe = "pwsh" if shell == "pwsh" else "powershell"
     args = [exe, "-NoLogo"]
     if keep_open:
         args.append("-NoExit")
-    # claude is a bare name or an 8.3 short path: no spaces, so no quoting is needed inside -Command.
-    return [*args, "-Command", claude, "--resume", item.session_id]
+    # the command is a bare name or an 8.3 short path: no spaces, so no quoting inside -Command.
+    return [*args, "-Command", item.cmd, *item.resume_args()]
 
 
 def wsl_inner(item: LaunchItem, keep_open: bool) -> list[str]:

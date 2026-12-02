@@ -31,53 +31,62 @@ def demo_scans() -> list[EnvScan]:
     wsl = Env("wsl:Ubuntu:sam", "wsl", "WSL · Ubuntu", Path("//wsl/Ubuntu/home/sam/.claude"),
               Path("//wsl/Ubuntu/home/sam"), "/home/sam", distro="Ubuntu", user="sam", login_shell="/bin/bash")
 
-    def cand(env, sid, title, cwd, branch, prompt, ago_ms, state=ST_INTERRUPTED, tier=None, status="", reasons=None):
+    def cand(env, sid, tool, title, cwd, branch, prompt, ago_ms, state=ST_INTERRUPTED, tier=None, status="",
+             reasons=None):
         return Candidate(env=env, session_id=sid, state=state, tier=tier, title=title, cwd=cwd, git_branch=branch,
                          last_prompt=prompt, last_active_ms=end - ago_ms if state != ST_RUNNING else now - ago_ms,
-                         status_at_end=status, reasons=reasons or [])
+                         status_at_end=status, reasons=reasons or [], tool=tool)
 
-    reg = "Claude still listed it as running at the restart"
     snap = "Seen open just before the restart"
-    w1 = cand(win, "8f0c6a51-58a1-4c0e-9d0b-6f1a2c3d4e01", "Fix flaky retry logic in payment webhooks",
+    w1 = cand(win, "8f0c6a51-58a1-4c0e-9d0b-6f1a2c3d4e01", "claude", "Fix flaky retry logic in payment webhooks",
               "C:\\code\\billing-service", "fix/webhook-retries",
               "Retry should back off exponentially and give up after five attempts", 4 * MIN, tier=TIER_A,
-              status="busy", reasons=[reg, snap])
-    w2 = cand(win, "1b7e2d90-3c4f-4a5b-8c6d-7e8f9a0b1c02", "Write the onboarding guide for new hires",
+              status="busy", reasons=["Claude still listed it as running at the restart", snap])
+    w2 = cand(win, "01a236be-f227-7bc0-99d8-dc107aec757f", "codex", "Add cursor pagination to the invoices API",
+              "C:\\code\\billing-service", "feat/pagination", "Keep the old offset parameters working for one release",
+              9 * MIN, tier=TIER_A, reasons=["Codex still listed it as running at the restart"])
+    w3 = cand(win, "8ef6aaed-d991-45a8-860e-ef16a9c4c9f1", "agy", "Redesign the onboarding screens",
+              "C:\\code\\mobile-app", "design/onboarding", "Make the second step skippable and keep progress dots",
+              22 * MIN, tier=TIER_A, reasons=[snap])
+    w4 = cand(win, "1b7e2d90-3c4f-4a5b-8c6d-7e8f9a0b1c02", "claude", "Write the onboarding guide for new hires",
               "C:\\Users\\sam\\Documents\\handbook", "", "Add a section on getting VPN access on day one", 25 * MIN,
-              tier=TIER_A, reasons=[reg])
-    w3 = cand(win, "2c8f3ea1-4d5a-4b6c-9d7e-8f9a0b1c2d03", "Migrate charts to the new design tokens",
-              "C:\\code\\web-dashboard", "main", "Now do the same for the area and bar charts", HOUR,
-              tier=TIER_B, reasons=["Seen open an hour before the restart"])
-    w4 = cand(win, "3d9a4fb2-5e6b-4c7d-8e8f-9a0b1c2d3e04", "Speed up the CI cache for Rust builds",
+              tier=TIER_B, reasons=["Seen open 30 min before the restart"])
+    w5 = cand(win, "01a1c0d5-5b1b-7883-aa56-88d7e518e833", "codex", "Investigate the memory leak in the export worker",
+              "D:\\work\\engine", "main", "Profile a 10k-row export and compare heap snapshots", 2 * HOUR,
+              tier=TIER_C, reasons=["Last active 2 h before the restart"])
+    w6 = cand(win, "3d9a4fb2-5e6b-4c7d-8e8f-9a0b1c2d3e04", "claude", "Speed up the CI cache for Rust builds",
               "D:\\work\\engine", "build/sccache", "Try sccache with the GitHub Actions cache backend", 12 * MIN,
               state=ST_RUNNING, tier=TIER_A, reasons=[snap])
-    u1 = cand(wsl, "4e0b5ac3-6f7c-4d8e-9f0a-0b1c2d3e4f05", "Fix failing CI", "/home/sam/src/api-server",
+    u1 = cand(wsl, "4e0b5ac3-6f7c-4d8e-9f0a-0b1c2d3e4f05", "claude", "Fix failing CI", "/home/sam/src/api-server",
               "ci/node-22", "The integration job times out on the auth tests — find out why", 2 * MIN,
-              tier=TIER_A, status="busy", reasons=[reg, snap])
-    u2 = cand(wsl, "5f1c6bd4-7a8d-4e9f-8a1b-1c2d3e4f5a06", "Fix failing CI", "/home/sam/src/mobile-app", "main",
-              "Lint fails on the generated GraphQL types, exclude them", 38 * MIN, tier=TIER_A, reasons=[reg])
-    u3 = cand(wsl, "6a2d7ce5-8b9e-4f0a-9b2c-2d3e4f5a6b07", "Explain the auth middleware",
+              tier=TIER_A, status="busy", reasons=["Claude still listed it as running at the restart", snap])
+    u2 = cand(wsl, "f019db7c-abe3-4b42-8392-3d5c6bbcce6d", "agy", "Draft the Q3 architecture review",
+              "/home/sam/docs/arch-notes", "", "Compare the event bus options and recommend one", 31 * MIN,
+              tier=TIER_A, reasons=[snap])
+    u3 = cand(wsl, "6a2d7ce5-8b9e-4f0a-9b2c-2d3e4f5a6b07", "claude", "Explain the auth middleware",
               "/home/sam/src/api-server", "main", "Walk me through how refresh tokens are rotated", 3 * HOUR,
               tier=TIER_C, reasons=["Last active 3 h before the restart"])
 
-    def ended(env, sid, title, cwd, branch, prompt, ago):
+    def ended(env, sid, tool, title, cwd, branch, prompt, ago):
         return Candidate(env=env, session_id=sid, state=ST_CLOSED, title=title, cwd=cwd, git_branch=branch,
-                         last_prompt=prompt, last_active_ms=now - ago)
+                         last_prompt=prompt, last_active_ms=now - ago, tool=tool)
 
-    win_all = [w4, w1, w2, w3,
-               ended(win, "7b3e8df6-9c0f-4a1b-8c3d-3e4f5a6b7c08", "Add CI badge and release notes",
+    win_all = [w6, w1, w2, w3, w4, w5,
+               ended(win, "7b3e8df6-9c0f-4a1b-8c3d-3e4f5a6b7c08", "claude", "Add CI badge and release notes",
                      "C:\\code\\billing-service", "main", "Generate release notes from the merged PRs since v2.3",
                      DAY + 3 * HOUR),
-               ended(win, "8c4f9e07-0d1a-4b2c-9d4e-4f5a6b7c8d09", "Summarise the Q3 incident reports",
+               ended(win, "8c4f9e07-0d1a-4b2c-9d4e-4f5a6b7c8d09", "agy", "Summarise the Q3 incident reports",
                      "C:\\Users\\sam\\Documents\\ops", "", "Group them by root cause and list the follow-ups",
                      3 * DAY)]
     wsl_all = [u1, u2, u3,
-               ended(wsl, "9d5a0f18-1e2b-4c3d-8e5f-5a6b7c8d9e10", "CircleCI to GitHub Actions migration",
-                     "/home/sam/src/infra", "gha", "Port the deploy workflow and keep the manual approval step",
+               ended(wsl, "9d5a0f18-1e2b-4c3d-8e5f-5a6b7c8d9e10", "codex", "Rewrite the release script in Python",
+                     "/home/sam/src/infra", "tools/release-py", "Keep the dry-run flag and print the tag it would push",
                      DAY + 9 * HOUR)]
+    tools = ["claude", "codex", "agy"]
     return [
-        EnvScan(env=win, epoch_ms=epoch, prev_epoch_end_ms=end, candidates=[w1, w2, w3, w4], sessions=win_all,
-                claude_cmd="claude"),
+        EnvScan(env=win, epoch_ms=epoch, prev_epoch_end_ms=end, candidates=[w1, w2, w3, w4, w5, w6],
+                sessions=win_all, claude_cmd="claude", tool_cmds={t: t for t in tools}, tools=tools),
         EnvScan(env=wsl, epoch_ms=epoch, prev_epoch_end_ms=end, candidates=[u1, u2, u3], sessions=wsl_all,
-                claude_cmd="/home/sam/.local/bin/claude"),
+                claude_cmd="/home/sam/.local/bin/claude", tool_cmds={"claude": "/home/sam/.local/bin/claude",
+                                                                     "codex": "codex", "agy": "agy"}, tools=tools),
     ]

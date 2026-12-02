@@ -42,7 +42,7 @@ def _session_exists() -> bool:
 def launch(items: list[LaunchItem], keep_open: bool, dry_run: bool = False) -> list[str]:
     if not shutil.which("tmux"):
         return ["ERROR no terminal emulator or display found, and tmux is not installed. "
-                "Run these yourself:"] + [f"  cd {i.cwd} && {i.claude} --resume {i.session_id}" for i in items]
+                "Run these yourself:"] + [f"  cd {i.cwd} && {i.command_line()}" for i in items]
     exists = False if dry_run else _session_exists()
     cmds = build_commands(items, keep_open, exists)
     if dry_run:

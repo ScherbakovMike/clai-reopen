@@ -37,6 +37,8 @@ class Row:
     selectable: bool
     why: str = ""
     env_badge: tuple[str, str] | None = None  # (label, env kind) in the "All sessions" view
+    agent: str = ""  # "Claude Code" | "Codex" | "Antigravity"
+    tile: tuple[str, str] | None = None  # (monogram, colour)
 
     @property
     def key(self) -> tuple[str, str]:
@@ -254,7 +256,16 @@ class SessionList(tk.Frame):
         top = y + px(10 if compact else 12)
         check_x = padx
         self._draw_checkbox(i, r, check_x, top + px(2))
-        mid_x = check_x + px(24 + 12 if compact else 28 + 14)
+        tile_x = check_x + px(24 + 10 if compact else 28 + 12)
+        mid_x = tile_x
+        if r.tile:
+            ts = px(24 if compact else 26)
+            letters, color = r.tile
+            if not r.selectable and r.pill_kind in ("running", "reopened"):
+                color = c["check_border"]
+            round_rect(cv, tile_x, top - px(1), tile_x + ts, top - px(1) + ts, px(7), fill=color, outline=color)
+            cv.create_text(tile_x + ts / 2, top - px(1) + ts / 2, text=letters, font=f["tile"], fill="#FFFFFF")
+            mid_x = tile_x + ts + px(10 if compact else 12)
 
         # right column: pill + time
         pill_text = r.pill_short if compact else r.pill_text
@@ -280,7 +291,11 @@ class SessionList(tk.Frame):
         if r.env_badge and not compact:
             label, kind = r.env_badge
             badge_w = f["small_bold"].measure(label) + px(14)
-        title = fit_text(cand.title or cand.session_id[:8], tf, mid_w - (badge_w + px(8) if badge_w else 0))
+        agent_w = 0
+        if r.agent and not r.env_badge and not compact:
+            agent_w = f["small"].measure(r.agent) + px(8)
+        title = fit_text(cand.title or cand.session_id[:8], tf,
+                         mid_w - (badge_w + px(8) if badge_w else 0) - agent_w)
         title_fg = c["muted"] if not r.selectable and r.pill_kind in ("running", "reopened") else c["text"]
         cv.create_text(mid_x, title_y, text=title, anchor="nw", font=tf, fill=title_fg)
         truncated = title != (cand.title or cand.session_id[:8])
@@ -289,6 +304,9 @@ class SessionList(tk.Frame):
             bb, bf = t.env_badge(r.env_badge[1])
             round_rect(cv, bx, title_y + px(1), bx + badge_w, title_y + px(21), px(5), fill=bb, outline=bb)
             cv.create_text(bx + badge_w / 2, title_y + px(11), text=r.env_badge[0], font=f["small_bold"], fill=bf)
+        if agent_w:
+            cv.create_text(mid_x + tf.measure(title) + px(8), title_y + px(3), text=r.agent, anchor="nw",
+                           font=f["small"], fill=c["faint"])
 
         line_y = title_y + px(20 + 3 if compact else 21 + 5)
         project = project_name(cand.cwd)

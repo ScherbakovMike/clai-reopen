@@ -82,18 +82,71 @@ class FakeClaudeHome:
 
 class FakeSource(Source):
     def __init__(self, fake: FakeClaudeHome, epoch: int, alive_pids: set[int] | None = None,
-                 kind: str = "linux", env_id: str = "linux:test", was_stopped: bool = False):
+                 kind: str = "linux", env_id: str = "linux:test", was_stopped: bool = False,
+                 held_locks: set[str] | None = None):
         super().__init__(Env(env_id=env_id, kind=kind, label="Test", claude_dir=fake.claude, home=fake.home,
                              native_home=str(fake.home), login_shell="/bin/bash"))
         self._epoch = epoch
         self.alive_pids = alive_pids or set()
         self.was_stopped = was_stopped
+        self.held_locks = held_locks or set()  # lock file stems that a "running" CLI holds
 
     def epoch_ms(self) -> int:
         return self._epoch
 
     def liveness(self, entries, epoch_ms):
         return {e.pid: e.pid in self.alive_pids for e in entries}
+
+    def locked(self, paths):
+        return {p: Path(p).stem in self.held_locks for p in paths}
+
+
+def write_codex_rollout(home: Path, sid: str, cwd: str, mtime_ms: int, prompts=("Fix the bug",),
+                        originator: str = "codex-tui", branch: str = "main") -> Path:
+    d = home / ".codex" / "sessions" / "2026" / "12" / "01"
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / f"rollout-2026-12-01T10-00-00-{sid}.jsonl"
+    lines = [{"timestamp": "2026-12-01T10:00:00Z", "type": "session_meta",
+              "payload": {"id": sid, "cwd": cwd, "originator": originator,
+                          "source": "exec" if originator == "codex_exec" else "cli",
+                          "cli_version": "0.167.1", "base_instructions": {"text": "x" * 5000},
+                          "git": {"branch": branch}}},
+             {"type": "response_item", "payload": {"type": "message", "role": "user", "content": [
+                 {"type": "input_text", "text": "<environment_context>\n<cwd>x</cwd>\n</environment_context>"}]}}]
+    for text in prompts:
+        lines.append({"type": "response_item", "payload": {"type": "message", "role": "user",
+                                                           "content": [{"type": "input_text", "text": text}]}})
+        lines.append({"type": "response_item", "payload": {"type": "message", "role": "assistant",
+                                                           "content": [{"type": "output_text", "text": "ok"}]}})
+    p.write_text("\n".join(json.dumps(x, separators=(",", ":")) for x in lines) + "\n", encoding="utf-8")
+    os.utime(p, (mtime_ms / 1000, mtime_ms / 1000))
+    return p
+
+
+def write_agy(home: Path, rows: list[dict], history: list[dict] | None = None) -> Path:
+    import sqlite3
+
+    base = home / ".gemini" / "antigravity-cli"
+    (base / "presence").mkdir(parents=True, exist_ok=True)
+    (base / "conversations").mkdir(parents=True, exist_ok=True)
+    db = base / "conversation_summaries.db"
+    con = sqlite3.connect(db)
+    con.execute("create table conversation_summaries (conversation_id text, title text, preview text, "
+                "step_count integer, last_modified_time datetime, workspace_uris text, status text, source text, "
+                "parent_conversation_id text, nesting_depth integer, killed integer, not_fully_idle integer, "
+                "last_user_input_time datetime)")
+    for r in rows:
+        con.execute("insert into conversation_summaries values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (r["id"], r.get("title", ""), r.get("preview", ""), r.get("steps", 3), r["modified"],
+                     json.dumps(r.get("uris", [])), "CASCADE_RUN_STATUS_IDLE", "", r.get("parent", ""),
+                     r.get("depth", 0), 0, 0, r.get("last_input", r["modified"])))
+        (base / "presence" / f"{r['id']}.lock").write_text("")
+        (base / "conversations" / f"{r['id']}.db").write_text("")
+    con.commit()
+    con.close()
+    if history:
+        (base / "history.jsonl").write_text("\n".join(json.dumps(h) for h in history) + "\n", encoding="utf-8")
+    return base
 
 
 @pytest.fixture

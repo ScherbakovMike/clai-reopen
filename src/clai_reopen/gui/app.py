@@ -1,7 +1,8 @@
 """The clai-reopen window (Tkinter), following the design canvas:
 
-header (title, restart summary, Rescan, Settings) · view switch + filters + search · session list
-grouped by environment (or by day) · footer with selection summary and the Reopen action.
+header (title, restart summary, Rescan, Settings) · view switch + search · one-line filter toolbar
+(agents · environments · status, all on by default) · session list grouped by environment (or by
+day) · footer with the selection summary and the Reopen action.
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from collections.abc import Callable
 from tkinter import messagebox
 
 from clai_reopen import config
+from clai_reopen import tools as tools_mod
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
 from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, make_icon
 from clai_reopen.gui.widgets import RoundButton, SearchBox, Segmented, icon
@@ -41,6 +43,10 @@ HEADLINE = "Restore CLI sessions"
 COMPACT_BELOW = 760
 ALL_VIEW_LIMIT = 400
 
+# status chips per view: (key, label)
+STATUS_BEFORE = [("working", "Was working"), ("open", "Was open"), ("likely", "Probably open"), ("recent", "Recent")]
+STATUS_ALL = [("running", "Running"), ("interrupted", "Interrupted"), ("ended", "Ended")]
+
 
 # -- presentation helpers (pure) ------------------------------------------------------------------
 def pill_for(c: Candidate) -> tuple[str, str, str]:
@@ -62,6 +68,17 @@ def pill_for(c: Candidate) -> tuple[str, str, str]:
     if c.tier == TIER_C:
         return "recent", "Recently active", "Recent"
     return "ended", "Ended", "Ended"
+
+
+def status_key(c: Candidate, view: int) -> str:
+    if view == 0:
+        kind = pill_for(c)[0]
+        return kind if kind in ("working", "open", "likely", "recent") else "running"
+    if c.state in (ST_RUNNING, ST_REOPENED):
+        return "running"
+    if c.state == ST_INTERRUPTED:
+        return "interrupted"
+    return "ended"
 
 
 def when_before_restart(last_ms: int, end_ms: int) -> str:
@@ -89,8 +106,8 @@ def when_ago(ms: int, now: int | None = None) -> str:
     if (n.date() - t.date()).days == 1:
         return "yesterday " + t.strftime("%H:%M")
     if t.year == n.year:
-        return t.strftime("%d %b").lstrip("0")
-    return t.strftime("%d %b %Y").lstrip("0")
+        return f"{t.day} {t:%b}"
+    return f"{t.day} {t:%b %Y}"
 
 
 def day_bucket(ms: int, now: int | None = None) -> str:
@@ -117,7 +134,8 @@ def matches(c: Candidate, q: str) -> bool:
     if not q:
         return True
     q = q.lower()
-    hay = " ".join((c.title, c.cwd, c.last_prompt, c.git_branch, c.env.label, c.session_id)).lower()
+    hay = " ".join((c.title, c.cwd, c.last_prompt, c.git_branch, c.env.label, c.session_id,
+                    tools_mod.label(c.tool))).lower()
     return all(part in hay for part in q.split())
 
 
@@ -145,14 +163,17 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
-def copy_command(c: Candidate, claude_cmd: str = "claude") -> str:
+def copy_command(c: Candidate, cmd: str = "") -> str:
+    """A command the user can paste into a terminal to resume the session themselves."""
+    from clai_reopen.launch.spec import LaunchItem
+
+    line = LaunchItem(c.env, c.session_id, c.cwd, c.title, cmd=cmd or c.tool, tool=c.tool).command_line()
     if c.env.kind == "wsl" and c.env.distro:
         user = f" -u {c.env.user}" if c.env.user else ""
-        return (f'wsl.exe -d {c.env.distro}{user} --cd "{c.cwd}" -e {c.env.login_shell or "bash"} -lic '
-                f'"{claude_cmd} --resume {c.session_id}"')
+        return f'wsl.exe -d {c.env.distro}{user} --cd "{c.cwd}" -e {c.env.login_shell or "bash"} -lic "{line}"'
     if c.env.kind == "windows":
-        return f'cd "{c.cwd}"; {claude_cmd} --resume {c.session_id}'
-    return f"cd '{c.cwd}' && {claude_cmd} --resume {c.session_id}"
+        return f'cd "{c.cwd}"; {line}'
+    return f"cd '{c.cwd}' && {line}"
 
 
 def _dpi_aware() -> None:
@@ -182,11 +203,12 @@ class App:
         self.view = view  # 0 = before restart, 1 = all sessions
         self.view_pinned = view == 1
         self.query = ""
-        self.state_filter = "any"
-        self.env_filter: str | None = None
+        # sources switched off in the filter toolbar; empty = everything shown (the default)
+        self.hidden: dict[str, set] = {"agent": set(), "env": set(), "status": set()}
         self.checked_by_view: dict[int, set] = {0: set(), 1: set()}
         self.compact: bool | None = None
         self.status_job = None
+        self._filter_mode: str | None = None
 
         t, c, px = self.t, self.t.c, self.t.px
         apply_window_chrome(root, t)
@@ -197,9 +219,9 @@ class App:
         except tk.TclError:
             pass
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
-        w, h = min(px(1120), sw - px(60)), min(px(780), sh - px(100))
+        w, h = min(px(1120), sw - px(60)), min(px(800), sh - px(100))
         root.geometry(f"{w}x{h}")
-        root.minsize(min(px(480), w), min(px(440), h))
+        root.minsize(min(px(480), w), min(px(460), h))
 
         self._build()
         root.bind("<Configure>", self._on_root_configure)
@@ -237,10 +259,11 @@ class App:
         RoundButton(buttons, t, "", self.open_settings, icon_name="gear", tooltip="Settings").pack(side="left")
 
         self.toolbar = tk.Frame(root, bg=c["window"])
-        self.toolbar.pack(fill="x", padx=px(28), pady=(px(10), px(14)))
+        self.toolbar.pack(fill="x", padx=px(28), pady=(px(10), px(10)))
         self.seg = Segmented(self.toolbar, t, ["Before restart", "All sessions"], self.set_view)
-        self.chips = tk.Frame(self.toolbar, bg=c["window"])
         self.search = SearchBox(self.toolbar, t, "Filter by title, folder or prompt", self._on_search)
+        self.filterbar = tk.Frame(root, bg=c["window"], height=px(30))
+        self.filterbar.pack(fill="x", padx=px(28), pady=(0, px(12)))
         tk.Frame(root, bg=c["border"], height=1).pack(fill="x")
 
         self.footer = tk.Frame(root, bg=c["chrome"])
@@ -254,8 +277,6 @@ class App:
                                    bg=c["chrome"], font=f["body_bold"], height=24)
         self.sel_none = RoundButton(inner, t, "None", lambda: self.list.set_all(False), kind="link",
                                     bg=c["chrome"], font=f["body_bold"], height=24)
-        self.sel_all.pack(side="left", padx=(px(14), 0))
-        self.sel_none.pack(side="left", padx=(px(12), 0))
         self.open_btn = RoundButton(inner, t, "Reopen", self.open_selected, kind="primary", icon_name="terminal",
                                     bg=c["chrome"], height=40)
         self.open_btn.pack(side="right")
@@ -298,60 +319,167 @@ class App:
     def _apply_compact(self, force: bool = False):
         px, f = self.t.px, self.t.fonts
         if force:
-            self.root.update_idletasks()  # chips/segment sizes are needed below
+            self.root.update_idletasks()
         w = self.root.winfo_width() if self.root.winfo_ismapped() else px(1120)
         compact = w < px(COMPACT_BELOW)
-        # the "All sessions" toolbar (view switch + chips + search) needs more room: wrap the search first
-        needed = self.seg.winfo_reqwidth() + self.chips.winfo_reqwidth() + px(14 + 24 + 320) + 2 * px(28)
-        wrap = not compact and self.view == 1 and w < needed
+        wrap = not compact and w < self.seg.winfo_reqwidth() + px(14 + 300) + 2 * px(28)
         self.sub.configure(wraplength=max(px(240), w - px(260)))
         self.warn.configure(wraplength=max(px(240), w - px(260)))
         key = (compact, wrap, self.view)
-        if key == getattr(self, "_layout_key", None) and not force:
-            return
-        self._layout_key = key
-        self.compact = compact
-        side = px(18 if compact else 28)
-        self.header.pack_configure(padx=side)
-        self.toolbar.pack_configure(padx=side)
-        self.footer_inner.pack_configure(padx=side)
-        self.h1.configure(font=f["h1_compact"] if compact else f["h1"])
-        self.sub.configure(font=f["sub_compact"] if compact else f["sub"])
-        for wdg in (self.seg, self.chips, self.search):
-            wdg.grid_forget()
-        for col in range(4):
-            self.toolbar.columnconfigure(col, weight=0)
-        if compact or wrap:
-            self.seg.fill_width = compact
-            if compact:
+        if key != getattr(self, "_layout_key", None) or force:
+            self._layout_key = key
+            self.compact = compact
+            side = px(18 if compact else 28)
+            for frame in (self.header, self.toolbar, self.filterbar, self.footer_inner):
+                frame.pack_configure(padx=side)
+            self.h1.configure(font=f["h1_compact"] if compact else f["h1"])
+            self.sub.configure(font=f["sub_compact"] if compact else f["sub"])
+            for wdg in (self.seg, self.search):
+                wdg.grid_forget()
+            for col in range(3):
+                self.toolbar.columnconfigure(col, weight=0)
+            if compact or wrap:
                 self.toolbar.columnconfigure(0, weight=1)
-                self.seg.grid(row=0, column=0, columnspan=4, sticky="ew")
-                if self.view == 1:
-                    self.chips.grid(row=1, column=0, columnspan=4, sticky="w", pady=(px(10), 0))
+                self.seg.fill_width = compact
+                self.seg.grid(row=0, column=0, sticky="ew" if compact else "w")
+                self.search.grid(row=1, column=0, columnspan=3, sticky="ew", pady=(px(10), 0))
+                self.search.configure(width=1)
             else:
-                self.toolbar.columnconfigure(2, weight=1)
+                self.toolbar.columnconfigure(1, weight=1)
+                self.seg.fill_width = False
                 self.seg.grid(row=0, column=0, sticky="w")
-                self.chips.grid(row=0, column=1, sticky="w", padx=(px(14), 0))
-            self.search.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(px(10), 0))
-            self.search.configure(width=1)
+                self.search.grid(row=0, column=2, sticky="e")
+                self.search.configure(width=px(320))
+            if self.view == 0 and not compact:
+                self.sel_all.pack(side="left", padx=(px(14), 0), after=self.sel_label)
+                self.sel_none.pack(side="left", padx=(px(12), 0), after=self.sel_all)
+            else:
+                self.sel_all.pack_forget()
+                self.sel_none.pack_forget()
+            self.seg.redraw()
+            self._update_footer()
+            self._update_header()
+        self._layout_filters(w)
+
+    # -- filter toolbar ---------------------------------------------------------------------------
+    def _pool(self, view: int) -> list[Candidate]:
+        if view == 0:
+            keep = (ST_INTERRUPTED, ST_REOPENED, ST_RUNNING)
+            return [c for s in self.scans for c in s.candidates if c.state in keep]
+        return [c for s in self.scans for c in s.sessions]
+
+    def _filter_options(self) -> dict[str, list[tuple[str, str, int, tuple | None]]]:
+        """{group: [(key, label, count, tile)]} for the chips of the current view."""
+        pool = self._pool(self.view)
+        t = self.t
+        agents = []
+        found_tools = [tl for tl in tools_mod.TOOLS
+                       if any(tl.name in s.tools for s in self.scans) or any(c.tool == tl.name for c in pool)]
+        for tl in found_tools:
+            agents.append((tl.name, tl.label, sum(1 for c in pool if c.tool == tl.name), t.agent_tile(tl.name)))
+        envs = [(s.env.env_id, s.env.label, sum(1 for c in pool if c.env.env_id == s.env.env_id), None)
+                for s in self.scans]
+        statuses = []
+        for key, label in (STATUS_BEFORE if self.view == 0 else STATUS_ALL):
+            n = sum(1 for c in pool if status_key(c, self.view) == key)
+            if n or self.view == 1:
+                statuses.append((key, label, n, None))
+        return {"agent": agents if len(agents) > 1 else [], "env": envs if len(envs) > 1 else [],
+                "status": statuses if len(statuses) > 1 else []}
+
+    def _layout_filters(self, width: int | None = None):
+        """One line of chips; if they don't fit, three dropdowns instead (always in compact mode)."""
+        t, c, px = self.t, self.t.c, self.t.px
+        fb = self.filterbar
+        opts = self._filter_options() if self.scans else {"agent": [], "env": [], "status": []}
+        width = width or (self.root.winfo_width() if self.root.winfo_ismapped() else px(1120))
+        avail = width - 2 * px(18 if self.compact else 28)
+        sig = (repr(opts), repr(sorted((g, sorted(v)) for g, v in self.hidden.items())), self.compact,
+               self.t.name, avail // px(24))
+        if sig == getattr(self, "_filter_sig", None):
+            return
+        self._filter_sig = sig
+        for wdg in fb.winfo_children():
+            wdg.destroy()
+        groups = [g for g in ("agent", "env", "status") if opts[g]]
+        any_hidden = any(self.hidden[g] for g in groups)
+        if not groups:
+            fb.pack_configure(pady=(0, px(4)))
+            return
+        fb.pack_configure(pady=(0, px(12)))
+        chips = []
+        for g in groups:
+            for key, label, count, tile in opts[g]:
+                on = key not in self.hidden[g]
+                chips.append(RoundButton(fb, t, label, lambda g=g, k=key: self._toggle_filter(g, k),
+                                         kind="chip" if on else "chip_off", height=28, count=str(count),
+                                         font=t.fonts["chip"], tile=tile,
+                                         tooltip=f"{'Hide' if on else 'Show'} {label} sessions"))
+        need = sum(ch.winfo_reqwidth() + px(6) for ch in chips) + px(14) * len(groups) + px(80)
+        mode = "chips" if (not self.compact and need <= avail) else "menus"
+        self._filter_mode = mode
+        if mode == "chips":
+            first = True
+            i = 0
+            for g in groups:
+                if not first:
+                    tk.Frame(fb, bg=c["border"], width=1, height=px(16)).pack(side="left", padx=px(7))
+                first = False
+                for _ in opts[g]:
+                    chips[i].pack(side="left", padx=(0, px(6)))
+                    i += 1
         else:
-            self.toolbar.columnconfigure(2, weight=1)
-            self.seg.fill_width = False
-            self.seg.grid(row=0, column=0, sticky="w")
-            if self.view == 1:
-                self.chips.grid(row=0, column=1, sticky="w", padx=(px(14), 0))
-            self.search.grid(row=0, column=3, sticky="e")
-            self.search.configure(width=px(320))
-        # bulk selection only where it is useful: the (short) "Before restart" list, with room for it
-        if self.view == 0 and not compact:
-            self.sel_all.pack(side="left", padx=(px(14), 0), after=self.sel_label)
-            self.sel_none.pack(side="left", padx=(px(12), 0), after=self.sel_all)
+            for ch in chips:
+                ch.destroy()
+            names = {"agent": ("All agents", "agents"), "env": ("Everywhere", "places"),
+                     "status": ("Any status", "statuses")}
+            for g in groups:
+                shown = [o for o in opts[g] if o[0] not in self.hidden[g]]
+                all_label, noun = names[g]
+                if len(shown) == len(opts[g]):
+                    text, kind = all_label, "chip"
+                elif len(shown) == 1:
+                    text, kind = shown[0][1], "chip_on"
+                else:
+                    text, kind = f"{len(shown)} {noun}", "chip_on"
+                tile = shown[0][3] if (g == "agent" and len(shown) == 1) else None
+                btn = RoundButton(fb, t, text, None, kind=kind, height=28, font=t.fonts["chip"], dropdown=True,
+                                  tile=tile)
+                btn.command = lambda g=g, b=btn: self._filter_menu(g, b, opts[g])
+                btn.pack(side="left", padx=(0, px(6)))
+        if any_hidden:
+            RoundButton(fb, t, "Show all", self._clear_filters, kind="link", font=t.fonts["small_bold"],
+                        height=28).pack(side="right")
+
+    def _filter_menu(self, group: str, button: tk.Widget, options):
+        m = tk.Menu(self.root, tearoff=0, font=self.t.fonts["body"])
+        self._menu_vars = []
+        for key, label, count, _tile in options:
+            var = tk.BooleanVar(value=key not in self.hidden[group])
+            self._menu_vars.append(var)
+            m.add_checkbutton(label=f"{label}   {count}", variable=var,
+                              command=lambda k=key: self._toggle_filter(group, k))
+        try:
+            m.tk_popup(button.winfo_rootx(), button.winfo_rooty() + button.winfo_height() + self.t.px(4))
+        finally:
+            m.grab_release()
+
+    def _toggle_filter(self, group: str, key: str):
+        s = self.hidden[group]
+        if key in s:
+            s.discard(key)
         else:
-            self.sel_all.pack_forget()
-            self.sel_none.pack_forget()
-        self.seg.redraw()
-        self._update_footer()
-        self._update_header()
+            s.add(key)
+        self.render()
+
+    def _clear_filters(self):
+        for s in self.hidden.values():
+            s.clear()
+        self.render()
+
+    def _visible(self, c: Candidate) -> bool:
+        return (c.tool not in self.hidden["agent"] and c.env.env_id not in self.hidden["env"]
+                and status_key(c, self.view) not in self.hidden["status"] and matches(c, self.query))
 
     # -- scanning ---------------------------------------------------------------------------------
     def _real_scan(self, progress: Callable[[str], None]) -> list[EnvScan]:
@@ -407,12 +535,11 @@ class App:
         self.checked_by_view = {0: pre, 1: set()}
         n_pre = len(pre)
         errors = [f"{s.env.label}: {e}" for s in scans for e in s.errors]
-        log.info("scan done (autostart=%s): %d preselected, envs=%s, errors=%s", self.autostart, n_pre,
-                 [s.env.env_id for s in scans], errors)
+        log.info("scan done (autostart=%s): %d preselected, envs=%s, tools=%s, errors=%s", self.autostart, n_pre,
+                 [s.env.env_id for s in scans], sorted({t for s in scans for t in s.tools}), errors)
         if self.view == 0 and not n_pre and not self.autostart and not self.view_pinned and not any(
                 c.state == ST_INTERRUPTED for s in scans for c in s.candidates):
             self.view = 1
-        self._build_chips()
         self.seg.set(index=self.view)
         self._apply_compact(force=True)
         self.render()
@@ -439,63 +566,49 @@ class App:
             return
         self.checked_by_view[self.view] = set(self.list.checked)
         self.view = index
+        self.hidden["status"].clear()  # statuses differ per view
         self.seg.set(index=index)
         self._apply_compact(force=True)
         self.render()
 
     def _on_search(self, text: str):
         self.query = text
-        self.render(keep_scroll=False)
-
-    def _build_chips(self):
-        for w in self.chips.winfo_children():
-            w.destroy()
-        t = self.t
-        states = [("any", "Any state"), ("running", "Running"), ("interrupted", "Interrupted"), ("ended", "Ended")]
-        for key, label in states:
-            kind = "chip_on" if self.state_filter == key else "chip"
-            RoundButton(self.chips, t, label, lambda k=key: self._set_state_filter(k), kind=kind, height=30,
-                        font=t.fonts["small_bold"] if kind == "chip_on" else t.fonts["small"]).pack(
-                side="left", padx=(0, t.px(6)))
-        envs = [(s.env.env_id, s.env.label) for s in self.scans]
-        if len(envs) > 1:
-            tk.Frame(self.chips, bg=t.c["border"], width=1, height=t.px(20)).pack(side="left", padx=t.px(8))
-            for env_id, label in envs:
-                kind = "chip_on" if self.env_filter == env_id else "chip"
-                RoundButton(self.chips, t, label, lambda e=env_id: self._set_env_filter(e), kind=kind, height=30,
-                            font=t.fonts["small_bold"] if kind == "chip_on" else t.fonts["small"]).pack(
-                    side="left", padx=(0, t.px(6)))
-
-    def _set_state_filter(self, key: str):
-        self.state_filter = key
-        self._build_chips()
         self.render()
 
-    def _set_env_filter(self, env_id: str):
-        self.env_filter = None if self.env_filter == env_id else env_id
-        self._build_chips()
-        self.render()
+    def _commands(self) -> dict:
+        from clai_reopen.launch import claude_commands
 
-    def _row(self, c: Candidate, scan: EnvScan, view: int) -> Row:
+        return claude_commands(self.scans)
+
+    def _row(self, c: Candidate, scan: EnvScan, view: int, cmds: dict) -> Row:
         kind, long_label, short_label = pill_for(c)
         selectable = c.state in (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)
         when = when_before_restart(c.last_active_ms, scan.prev_epoch_end_ms) if view == 0 else when_ago(c.last_active_ms)
+        tool = tools_mod.get(c.tool)
         reasons = [sentence(r) for r in c.reasons]
         if c.status_at_end == "busy" and c.state == ST_INTERRUPTED:
-            reasons.append("Claude was in the middle of a task")
-        why = "  ·  ".join(reasons)
+            reasons.append(f"{tool.live_label()} was in the middle of a task")
+        try:
+            from clai_reopen.launch.spec import LaunchItem
+
+            cmd = (cmds.get((c.env.env_id, c.tool)) or c.tool)
+            line = LaunchItem(c.env, c.session_id, c.cwd, c.title, cmd=cmd, tool=c.tool).command_line()
+            reasons.append(f"resumes with: {line}")
+        except ValueError:
+            pass
         badge = (c.env.label, c.env.kind) if view == 1 else None
         return Row(cand=c, pill_kind=kind, pill_text=long_label, pill_short=short_label, when=when,
-                   selectable=selectable, why=why, env_badge=badge)
+                   selectable=selectable, why="  ·  ".join(reasons), env_badge=badge,
+                   agent=tool.label, tile=self.t.agent_tile(c.tool))
 
-    def _items_before(self) -> tuple[list, int, int]:
+    def _items_before(self, cmds: dict) -> tuple[list, int, int]:
         items: list = []
         shown = total = 0
         order = {ST_INTERRUPTED: 0, ST_REOPENED: 1, ST_RUNNING: 2}
         for s in self.scans:
             cands = [c for c in s.candidates if c.state in order]
             total += len(cands)
-            cands = [c for c in cands if matches(c, self.query)]
+            cands = [c for c in cands if self._visible(c)]
             if not cands:
                 continue
             cands.sort(key=lambda c: (order[c.state], {TIER_A: 0, TIER_B: 1, TIER_C: 2}.get(c.tier, 3),
@@ -506,27 +619,14 @@ class App:
             if n_back:
                 count += f" · {n_back} already running"
             items.append(Group(s.env.env_id, s.env.label, count, icon="monitor"))
-            items += [self._row(c, s, 0) for c in cands]
+            items += [self._row(c, s, 0, cmds) for c in cands]
             shown += len(cands)
         return items, shown, total
 
-    def _items_all(self) -> tuple[list, int, int]:
+    def _items_all(self, cmds: dict) -> tuple[list, int, int]:
         pairs = [(c, s) for s in self.scans for c in s.sessions]
         total = len(pairs)
-        st = self.state_filter
-
-        def keep(c: Candidate, s: EnvScan) -> bool:
-            if self.env_filter and s.env.env_id != self.env_filter:
-                return False
-            if st == "running" and c.state not in (ST_RUNNING, ST_REOPENED):
-                return False
-            if st == "interrupted" and c.state != ST_INTERRUPTED:
-                return False
-            if st == "ended" and c.state not in (ST_CLOSED, ST_DISMISSED):
-                return False
-            return matches(c, self.query)
-
-        pairs = [(c, s) for c, s in pairs if keep(c, s)]
+        pairs = [(c, s) for c, s in pairs if self._visible(c)]
         pairs.sort(key=lambda p: -p[0].last_active_ms)
         pairs = pairs[:ALL_VIEW_LIMIT]
         items: list = []
@@ -538,63 +638,82 @@ class App:
                 bucket = b
                 n = sum(1 for cc, _ in pairs if day_bucket(cc.last_active_ms, now) == b)
                 items.append(Group(f"day:{b}", b, plural(n, "session"), icon=None, selectable=False))
-            items.append(self._row(c, s, 1))
+            items.append(self._row(c, s, 1, cmds))
         return items, len(pairs), total
 
-    def render(self, keep_scroll: bool = True):
-        items, shown, total = self._items_before() if self.view == 0 else self._items_all()
+    def render(self):
+        cmds = self._commands()
+        items, shown, total = self._items_before(cmds) if self.view == 0 else self._items_all(cmds)
         self.list.set_items(items, self.checked_by_view.get(self.view, set()))
-        if self.query:
-            self.search.set_count(plural(shown, "match").replace("matchs", "matches"))
-        else:
-            self.search.set_count("")
+        filtered = self.query or any(self.hidden.values())
+        self.search.set_count(plural(shown, "match").replace("matchs", "matches") if self.query else "")
         n_before = sum(1 for s in self.scans for c in s.candidates if c.state == ST_INTERRUPTED)
         n_all = sum(len(s.sessions) for s in self.scans)
         self.seg.set(labels=[f"Before restart  {n_before}", f"All sessions  {n_all}"])
-        empty = self.view == 0 and not items and not self.scanning
+        self._layout_filters()
+        empty = not items and not self.scanning and (self.view == 0 or filtered)
         if empty:
             self.list.pack_forget()
-            if self.query:
+            if filtered:
                 self.empty_title.configure(text="No matches")
-                self.empty_text.configure(text="No interrupted session matches your filter.")
+                self.empty_text.configure(text=f"{plural(total, 'session')} {'is' if total == 1 else 'are'} "
+                                               "hidden by the search or the filters.")
+                self.empty_btn.configure_button(text="Show all")
+                self.empty_btn.command = self._show_everything
             else:
                 self.empty_title.configure(text="Nothing to reopen")
                 self.empty_text.configure(
                     text="Every session that was open before the restart is running again, "
                          "or none were open. You can still reopen any session from the full list.")
+                self.empty_btn.configure_button(text="Browse all sessions")
+                self.empty_btn.command = lambda: self.set_view(1)
             self.empty.pack(fill="both", expand=True)
         else:
             self.empty.pack_forget()
             self.list.pack(fill="both", expand=True)
-        self._update_header()
+        self._update_header(shown=shown, total=total)
         self._update_footer()
 
-    def _update_header(self):
+    def _show_everything(self):
+        self.search.clear()
+        self.query = ""
+        self._clear_filters()
+
+    def _update_header(self, shown: int | None = None, total: int | None = None):
         if self.scanning or not hasattr(self, "list"):
             return
         c = self.t.c
         scans = self.scans
         errors = [f"Couldn't read {s.env.label}: {e}" for s in scans for e in s.errors]
+        filtered = bool(self.query or any(self.hidden.values()))
         if self.view == 0:
-            groups = [s for s in scans if any(c.state == ST_INTERRUPTED for c in s.candidates)]
-            n = sum(1 for s in scans for c in s.candidates if c.state == ST_INTERRUPTED)
+            groups = [s for s in scans if any(x.state == ST_INTERRUPTED for x in s.candidates)]
+            interrupted = [x for s in scans for x in s.candidates if x.state == ST_INTERRUPTED]
+            n = len(interrupted)
+            agents = [tools_mod.label(t.name) for t in tools_mod.TOOLS if any(x.tool == t.name for x in interrupted)]
             ref = groups[0] if groups else (scans[0] if scans else None)
             when = restart_phrase(ref.epoch_ms) if ref else ""
             who = "Your PC" if ref and ref.env.kind != "wsl" else (ref.env.label if ref else "")
             if n and self.compact:
                 text = f"Restarted {when} · {plural(n, 'session')} {'was' if n == 1 else 'were'} open"
+            elif n and len(agents) > 1:
+                text = (f"{who} restarted {when}. {plural(n, 'session')} from {join_labels(agents)} were open in "
+                        f"{join_labels([s.env.label for s in groups])}.")
             elif n:
                 text = (f"{who} restarted {when}. These sessions were open in "
                         f"{join_labels([s.env.label for s in groups])}.")
             else:
                 text = f"No interrupted sessions since the restart {when}." if when else "No sessions found yet."
         else:
-            total = sum(len(s.sessions) for s in scans)
-            running = sum(1 for s in scans for c in s.sessions if c.state == ST_RUNNING)
+            total_all = sum(len(s.sessions) for s in scans)
+            running = sum(1 for s in scans for x in s.sessions if x.state == ST_RUNNING)
             days = self.cfg.get("all_days", 30)
-            text = f"{plural(total, 'session')} in the last {days} days · {running} running now"
-            if not self.compact:
-                text += " · " + ", ".join(s.env.label for s in scans)
+            if filtered and shown is not None:
+                text = f"Showing {shown} of {plural(total_all, 'session')} from the last {days} days"
+            else:
+                text = f"{plural(total_all, 'session')} in the last {days} days · {running} running now"
+                if not self.compact:
+                    text += " · " + ", ".join(s.env.label for s in scans)
         self.sub.configure(text=text, fg=c["muted"])
         if errors:
             self.warn.configure(text="  ".join(errors))
@@ -621,9 +740,6 @@ class App:
         self.dismiss_btn.configure_button(text="Don't offer" if self.compact else "Don't offer again", enabled=n > 0)
 
     # -- actions ----------------------------------------------------------------------------------
-    def _claude_cmds(self) -> dict[str, str]:
-        return {s.env.env_id: s.claude_cmd for s in self.scans}
-
     def _open(self, cands: list[Candidate]):
         if not cands:
             return
@@ -633,7 +749,7 @@ class App:
             from clai_reopen.launch import open_sessions
 
             try:
-                results = open_sessions(cands, config.load(), self._claude_cmds())
+                results = open_sessions(cands, config.load(), self._commands())
             except Exception as exc:
                 log.exception("open failed")
                 messagebox.showerror(APP_TITLE, f"Could not open the sessions:\n{exc}", parent=self.root)
@@ -693,7 +809,7 @@ class App:
         m.add_command(label="Reopen this session", command=lambda: self.open_one(c),
                       state="normal" if can_open else "disabled")
         m.add_separator()
-        cmd = copy_command(c, self._claude_cmds().get(c.env.env_id, "claude"))
+        cmd = copy_command(c, self._commands().get((c.env.env_id, c.tool), c.tool))
         m.add_command(label="Copy resume command", command=lambda: self._copy(cmd, "Resume command"))
         m.add_command(label="Copy folder path", command=lambda: self._copy(c.cwd, "Folder path"))
         m.add_command(label="Copy session ID", command=lambda: self._copy(c.session_id, "Session ID"))

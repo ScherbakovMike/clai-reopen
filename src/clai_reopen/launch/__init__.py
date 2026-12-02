@@ -14,17 +14,27 @@ from clai_reopen.model import Candidate, EnvScan, now_ms
 log = logging.getLogger(__name__)
 
 
-def claude_commands(scans: list[EnvScan]) -> dict[str, str]:
-    return {s.env.env_id: s.claude_cmd for s in scans}
+def claude_commands(scans: list[EnvScan]) -> dict:
+    """{(env_id, tool): command} for every CLI found in each environment."""
+    out: dict = {}
+    for s in scans:
+        out[(s.env.env_id, "claude")] = s.claude_cmd
+        for tool, cmd in (s.tool_cmds or {}).items():
+            out[(s.env.env_id, tool)] = cmd
+    return out
 
 
-def build_items(candidates: list[Candidate], claude_cmds: dict[str, str],
+def _cmd_for(c: Candidate, cmds: dict) -> str:
+    return cmds.get((c.env.env_id, c.tool)) or (cmds.get(c.env.env_id) if c.tool == "claude" else None) or c.tool
+
+
+def build_items(candidates: list[Candidate], claude_cmds: dict,
                 notes: list[str] | None = None) -> list[LaunchItem]:
     """LaunchItems; a session whose folder no longer exists opens in the env's home folder instead
-    (`claude --resume <id>` finds the transcript from any folder)."""
+    (all three CLIs find a session by its id from any folder)."""
     items = []
     for c in candidates:
-        item = item_from_candidate(c, claude_cmds.get(c.env.env_id, "claude"))
+        item = item_from_candidate(c, _cmd_for(c, claude_cmds))
         p = c.env.reachable_path(item.cwd)
         try:
             missing = p is not None and not p.is_dir()
