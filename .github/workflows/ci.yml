@@ -3,9 +3,11 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:  # by hand: only the real-CLI macOS test runs
 
 jobs:
   test:
+    if: github.event_name != 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -34,6 +36,7 @@ jobs:
           python -m clai_reopen doctor --no-wsl
 
   macos-e2e:
+    if: github.event_name != 'workflow_dispatch'
     # real Terminal.app, launchd, ps/sysctl and Tk on macOS; the CLIs themselves are stand-ins
     # (tests/e2e/macos/fake_cli.py), because nobody can sign in to them on a throwaway runner
     strategy:
@@ -58,6 +61,46 @@ jobs:
         if: always()
         with:
           name: macos-e2e-${{ matrix.os }}
+          path: |
+            tests/e2e/out/*.png
+            tests/e2e/out/*.log
+
+  macos-real-clis:
+    # The real, signed-in Claude Code, Codex and Antigravity on macOS. The sign-ins come from repository
+    # secrets (see tests/e2e/macos/restore_logins.py), so this runs only by hand:
+    #   gh workflow run ci.yml
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: install the real CLIs (official installers) and tmux
+        run: |
+          brew install tmux
+          curl -fsSL https://claude.ai/install.sh | bash
+          npm install -g @openai/codex
+          curl -fsSL https://antigravity.google/cli/install.sh | bash
+          # Terminal.app's login shell must find them too
+          sudo mkdir -p /usr/local/bin
+          for t in "$HOME/.local/bin/claude" "$(npm prefix -g)/bin/codex" "$HOME/.local/bin/agy"; do
+            [ "$(dirname "$t")" = /usr/local/bin ] || sudo ln -sf "$t" /usr/local/bin/
+          done
+          claude --version && codex --version && agy --version
+      - name: restore the sign-ins
+        env:
+          CLAUDE_CREDENTIALS_JSON: ${{ secrets.CLAUDE_CREDENTIALS_JSON }}
+          CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
+          AGY_OAUTH_TOKEN: ${{ secrets.AGY_OAUTH_TOKEN }}
+        run: python tests/e2e/macos/restore_logins.py
+      - run: python tests/e2e/macos/e2e_macos.py --real
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-real-clis
           path: |
             tests/e2e/out/*.png
             tests/e2e/out/*.log

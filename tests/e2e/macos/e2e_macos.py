@@ -1,26 +1,33 @@
 """End-to-end test on macOS (GitHub's macOS runners): Claude Code, Codex and Antigravity sessions.
 
-Nobody can sign in to the real CLIs on a throwaway CI machine, so stand-ins (fake_cli.py, installed as
-`claude`, `codex` and `agy` in /usr/local/bin) write the same files and hold the same locks. Everything
-macOS-specific is real: process liveness (ps), the boot epoch (sysctl), flock lock tests, the Tk window,
-reopening through Terminal.app (osascript) and the LaunchAgent autostart.
+Two modes:
+  (default)  stand-ins: fake_cli.py, installed as `claude`, `codex` and `agy`, writes the same files and
+             holds the same locks as the real CLIs. Needs no sign-in, so it runs on every push.
+  --real     the real CLIs, signed in by restore_logins.py (repository secrets), driven in tmux by the
+             same scripts as the WSL test. Run by hand (workflow_dispatch).
 
-  1. start 4 stand-in sessions: 2 Claude (one is closed cleanly later, like /exit), 1 Codex, 1 Antigravity
-  2. all reported running with the right tool; the agent heartbeat snapshots them
-  3. "power cut": SIGKILL the 3, SIGTERM the 4th; restart simulated with CLAI_REOPEN_FAKE_EPOCH_MS=now
+Everything macOS-specific is real in both: process liveness (ps), the boot epoch (sysctl), flock lock
+tests, the Tk window, reopening through Terminal.app (osascript) and the LaunchAgent autostart.
+
+  1. start 4 sessions: 2 Claude (one is then closed cleanly, like /exit), 1 Codex, 1 Antigravity
+  2. the 3 open ones are reported running with the right tool; the agent heartbeat snapshots them
+  3. "power cut": SIGKILL them (and Codex's background app-server); restart simulated with
+     CLAI_REOPEN_FAKE_EPOCH_MS=now
   4. the 3 are offered as tier A in their folders, the closed one is not preselected
   5. screenshots of the window (light and dark)
-  6. `clai-reopen open` resumes them in Terminal.app: each stand-in reports the command and folder it ran in
+  6. `clai-reopen open` resumes them in Terminal.app and they run again
   7. autostart: the LaunchAgent plist is valid and launchd starts the agent from it
 
-Run on a Mac from the repo root:  python tests/e2e/macos/e2e_macos.py
+Run on a Mac from the repo root:  python tests/e2e/macos/e2e_macos.py [--real]
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import plistlib
+import re
 import shutil
 import signal
 import subprocess
@@ -31,6 +38,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 OUT = REPO / "tests" / "e2e" / "out"
+WSL_SCRIPTS = REPO / "tests" / "e2e" / "wsl"
 sys.path.insert(0, str(REPO / "src"))
 
 from clai_reopen.launch.envclean import clean_env  # noqa: E402
@@ -67,6 +75,11 @@ def find(scans, sid, view):
     return None
 
 
+def states(env, ids):
+    scans = scan(env)
+    return {t: (find(scans, i, "sessions") or {}).get("state") for t, i in ids.items()}
+
+
 def wait_for(pred, timeout, step=1.0):
     end = time.time() + timeout
     while time.time() < end:
@@ -77,7 +90,7 @@ def wait_for(pred, timeout, step=1.0):
 
 
 def marker(kind, tool, sid=None):
-    """The newest ~/.fake-cli/<kind>/<tool>-<sid>.json, as a dict."""
+    """The newest ~/.fake-cli/<kind>/<tool>-<sid>.json of the stand-ins, as a dict."""
     files = sorted((MARKS / kind).glob(f"{tool}-{sid or '*'}.json"), key=lambda p: p.stat().st_mtime)
     return json.loads(files[-1].read_text()) if files else None
 
@@ -88,23 +101,13 @@ def screenshot(name):
     print(f"     screenshot {path.name}: {'ok' if r.returncode == 0 and path.exists() else r.stderr.strip()}")
 
 
-def main() -> int:
-    OUT.mkdir(parents=True, exist_ok=True)
-    state = OUT / "state-macos"
-    shutil.rmtree(state, ignore_errors=True)
-    shutil.rmtree(MARKS, ignore_errors=True)
-    env = dict(clean_env(), CLAI_REOPEN_STATE_DIR=str(state), CLAI_REOPEN_CONFIG_DIR=str(OUT / "config-macos"),
-               PYTHONPATH=str(REPO / "src"))
-    for tool in ("claude", "codex", "agy"):
-        if not check(f"stand-in `{tool}` is on PATH", shutil.which(tool), str(shutil.which(tool))):
-            return report()
+def pgrep(pattern):
+    r = subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True)
+    return [int(x) for x in r.stdout.split() if x.isdigit() and int(x) != os.getpid()]
 
-    # 1. start ----------------------------------------------------------------------------------------
-    base = HOME / "e2e"
-    dirs = {"claude": base / "claude one", "exit": base / "claude-exit", "codex": base / "cx", "agy": base / "ag 1"}
-    for d in dirs.values():
-        d.mkdir(parents=True, exist_ok=True)
-    cl_id, ex_id = str(uuid.uuid4()), str(uuid.uuid4())
+
+# -- starting and stopping sessions --------------------------------------------------------------------
+def start_stand_ins(dirs, cl_id, ex_id):
     logs = open(OUT / "macos-stand-ins.log", "w")
 
     def start(argv, cwd):
@@ -119,8 +122,79 @@ def main() -> int:
     ok = wait_for(lambda: all(marker("started", t) for t in ("claude", "codex", "agy"))
                   and len(list((MARKS / "started").glob("claude-*.json"))) == 2, timeout=30)
     if not check("4 stand-in sessions started", ok):
+        return None
+    procs["exit"].send_signal(signal.SIGTERM)  # a clean exit removes its registry entry, like /exit
+    procs["exit"].wait(timeout=10)
+    return procs, marker("started", "codex")["sid"], marker("started", "agy")["sid"]
+
+
+def start_real(dirs, cl_id, ex_id):
+    env = clean_env()
+    r = subprocess.run(["bash", str(WSL_SCRIPTS / "start-sessions.sh"), f"{cl_id}={dirs['claude']}",
+                        f"{ex_id}={dirs['exit']}"], capture_output=True, text=True, timeout=300, env=env)
+    if not check("2 Claude sessions started and answered", "ALL_STARTED" in r.stdout,
+                 (r.stderr or "").strip()[-800:]):
+        return None
+    for keys in (["/exit", "Enter"], ["Enter"]):  # the slash-command menu may need a second Enter
+        subprocess.run(["tmux", "send-keys", "-t", "cr2", *keys])
+        time.sleep(2)
+    r = subprocess.run(["bash", str(WSL_SCRIPTS / "start-agent-sessions.sh"), str(dirs["codex"]), str(dirs["agy"])],
+                       capture_output=True, text=True, timeout=400, env=env)
+    ids = dict(re.findall(r"(CODEX_ID|AGY_ID)=(\S+)", r.stdout))
+    if not check("Codex and Antigravity sessions started and answered", "AGENTS_STARTED" in r.stdout and len(ids) == 2,
+                 (r.stdout + r.stderr).strip()[-1500:]):
+        return None
+    wait_for(lambda: not any(json.loads(f.read_text()).get("sessionId") == ex_id
+                             for f in (HOME / ".claude" / "sessions").glob("*.json")), timeout=20)
+    return None, ids["CODEX_ID"], ids["AGY_ID"]
+
+
+def power_cut(real, procs, cl_id):
+    if not real:
+        for t in ("claude", "codex", "agy"):
+            procs[t].kill()
+            procs[t].wait(timeout=10)
+        return
+    pids = []
+    for f in (HOME / ".claude" / "sessions").glob("*.json"):
+        d = json.loads(f.read_text())
+        if d.get("sessionId") == cl_id:
+            pids.append(int(d["pid"]))
+    # Codex's background app-server too: a reboot ends it, and it would keep the thread (and lock) alive
+    pids += pgrep("codex") + pgrep(r"(^|/)agy( |$)")
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    subprocess.run(["tmux", "kill-server"], capture_output=True)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--real", action="store_true", help="the real, signed-in CLIs instead of the stand-ins")
+    args = ap.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    state = OUT / "state-macos"
+    shutil.rmtree(state, ignore_errors=True)
+    shutil.rmtree(MARKS, ignore_errors=True)
+    env = dict(clean_env(), CLAI_REOPEN_STATE_DIR=str(state), CLAI_REOPEN_CONFIG_DIR=str(OUT / "config-macos"),
+               PYTHONPATH=str(REPO / "src"))
+    what = "real" if args.real else "stand-in"
+    for tool in ("claude", "codex", "agy"):
+        if not check(f"{what} `{tool}` is on PATH", shutil.which(tool), str(shutil.which(tool))):
+            return report()
+
+    # 1. start ----------------------------------------------------------------------------------------
+    base = HOME / "e2e"
+    dirs = {"claude": base / "claude one", "exit": base / "claude-exit", "codex": base / "cx", "agy": base / "ag 1"}
+    for d in dirs.values():
+        d.mkdir(parents=True, exist_ok=True)
+    cl_id, ex_id = str(uuid.uuid4()), str(uuid.uuid4())
+    started = (start_real if args.real else start_stand_ins)(dirs, cl_id, ex_id)
+    if not started:
         return report()
-    cx_id, ag_id = marker("started", "codex")["sid"], marker("started", "agy")["sid"]
+    procs, cx_id, ag_id = started
     ids = {"claude": cl_id, "codex": cx_id, "agy": ag_id}
     cx_lock = HOME / ".codex" / "thread-writer-locks" / f"{cx_id}.lock"
     ag_lock = HOME / ".gemini" / "antigravity-cli" / "presence" / f"{ag_id}.lock"
@@ -128,27 +202,26 @@ def main() -> int:
 
     # 2. running + snapshot ---------------------------------------------------------------------------
     scans = scan(env)
-    st = {t: (find(scans, i, "sessions") or {}) for t, i in [*ids.items(), ("exit", ex_id)]}
-    check("all 4 reported running (ps liveness for Claude, locks for the others)",
+    st = {t: (find(scans, i, "sessions") or {}) for t, i in ids.items()}
+    check("the 3 open sessions are reported running (ps for Claude, locks for the others)",
           all(v.get("state") == "running" for v in st.values()), str({t: v.get("state") for t, v in st.items()}))
     check("each carries its tool", all(st[t].get("tool") == t for t in ids), str({t: st[t].get("tool") for t in ids}))
+    ex = find(scans, ex_id, "sessions") or {}
+    check("the cleanly closed session is not running", ex.get("state") not in (None, "running"), str(ex.get("state")))
     r = app("snapshot", env=env)
     check("agent heartbeat snapshot", r.returncode == 0, r.stdout.strip())
 
     # 3. power cut + restart --------------------------------------------------------------------------
-    procs["exit"].send_signal(signal.SIGTERM)  # a clean exit: removes its registry entry, like /exit
-    for t in ("claude", "codex", "agy"):
-        procs[t].kill()
-    for p in procs.values():
-        p.wait(timeout=10)
-    check("locks released after the kill", not is_locked(cx_lock) and not is_locked(ag_lock))
+    power_cut(args.real, procs, cl_id)
+    ok = wait_for(lambda: not is_locked(cx_lock) and not is_locked(ag_lock), timeout=20)
+    check("locks released after the kill", ok)
     env_restart = dict(env, CLAI_REOPEN_FAKE_EPOCH_MS=str(int(time.time() * 1000)))
 
     # 4. detection ------------------------------------------------------------------------------------
     scans = scan(env_restart, all_=False)
     found = {t: find(scans, i, "candidates") for t, i in ids.items()}
     for t, c in found.items():
-        print(f"     {t:<7} {c and (c['tier'], c['state'], c['cwd'], c['reasons'])}")
+        print(f"     {t:<7} {c and (c['tier'], c['state'], c['title'], c['cwd'], c['reasons'])}")
     check("Claude, Codex and Antigravity offered as tier A",
           all(c and c["tier"] == "A" and c["preselect"] for c in found.values()),
           str({t: c and c["tier"] for t, c in found.items()}))
@@ -163,7 +236,7 @@ def main() -> int:
         time.sleep(8)
         alive = gui.poll() is None
         check(f"window opens ({theme})", alive, "" if alive else f"exit code {gui.returncode}")
-        screenshot(f"macos-gui-{theme}.png")
+        screenshot(f"macos-{what}-gui-{theme}.png")
         gui.terminate()
         gui.wait(timeout=10)
 
@@ -171,48 +244,46 @@ def main() -> int:
     r = app("open", *ids.values(), env=env_restart, timeout=600)
     print("     " + r.stdout.strip().replace("\n", "\n     "))
     check("open command succeeded", r.returncode == 0 and "ERROR" not in r.stdout, (r.stderr or r.stdout).strip()[-400:])
-    ok = wait_for(lambda: all(marker("resumed", t, i) for t, i in ids.items()), timeout=90)
-    res = {t: marker("resumed", t, i) for t, i in ids.items()}
-    check("all 3 resumed in Terminal.app", ok, str({t: bool(v) for t, v in res.items()}))
-    want = {"claude": ["--resume", cl_id], "codex": ["resume", cx_id], "agy": ["--conversation", ag_id]}
-    check("with the right resume command", all(v and v["argv"] == want[t] for t, v in res.items()),
-          str({t: v and v["argv"] for t, v in res.items()}))
-    check("in the original folders", all(v and Path(v["cwd"]) == dirs[t] for t, v in res.items()),
-          str({t: v and v["cwd"] for t, v in res.items()}))
-    time.sleep(2)
-    screenshot("macos-terminal-after-reopen.png")
-    scans = scan(env_restart)
-    st = {t: (find(scans, i, "sessions") or {}).get("state") for t, i in ids.items()}
-    check("reported running again", all(v in ("running", "reopened") for v in st.values()), str(st))
+    if not args.real:
+        ok = wait_for(lambda: all(marker("resumed", t, i) for t, i in ids.items()), timeout=90)
+        res = {t: marker("resumed", t, i) for t, i in ids.items()}
+        check("all 3 resumed in Terminal.app", ok, str({t: bool(v) for t, v in res.items()}))
+        want = {"claude": ["--resume", cl_id], "codex": ["resume", cx_id], "agy": ["--conversation", ag_id]}
+        check("with the right resume command", all(v and v["argv"] == want[t] for t, v in res.items()),
+              str({t: v and v["argv"] for t, v in res.items()}))
+        check("in the original folders", all(v and Path(v["cwd"]) == dirs[t] for t, v in res.items()),
+              str({t: v and v["cwd"] for t, v in res.items()}))
+    last = {}
+
+    def all_running():
+        last.update(states(env_restart, ids))
+        return all(v == "running" for v in last.values())
+
+    ok = wait_for(all_running, timeout=150, step=5)
+    screenshot(f"macos-{what}-terminal-after-reopen.png")
+    check("all 3 running again after the reopen", ok, str(last))
 
     # 7. autostart ------------------------------------------------------------------------------------
     r = app("autostart", "enable", env=env)
     plist = HOME / "Library" / "LaunchAgents" / "io.github.clai-reopen.agent.plist"
-    plist = next(iter((HOME / "Library" / "LaunchAgents").glob("*clai-reopen*.plist")), plist)
     check("autostart enable writes a LaunchAgent", r.returncode == 0 and plist.exists(), r.stdout.strip())
     if plist.exists():
         lint = subprocess.run(["plutil", "-lint", str(plist)], capture_output=True, text=True)
         check("the plist is valid", lint.returncode == 0, lint.stdout.strip())
         label = plistlib.loads(plist.read_bytes())["Label"]
-        domain = f"gui/{os.getuid()}"
-        subprocess.run(["launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
-        boot = subprocess.run(["launchctl", "bootstrap", domain, str(plist)], capture_output=True, text=True)
+        target = f"gui/{os.getuid()}/{label}"
+        subprocess.run(["launchctl", "bootout", target], capture_output=True)
+        boot = subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(plist)], capture_output=True, text=True)
         running = wait_for(lambda: "state = running" in subprocess.run(
-            ["launchctl", "print", f"{domain}/{label}"], capture_output=True, text=True).stdout, timeout=20)
-        info = subprocess.run(["launchctl", "print", f"{domain}/{label}"], capture_output=True, text=True).stdout
+            ["launchctl", "print", target], capture_output=True, text=True).stdout, timeout=20)
+        info = subprocess.run(["launchctl", "print", target], capture_output=True, text=True).stdout
         check("launchd starts the agent from it", boot.returncode == 0 and running,
               (boot.stderr.strip() or next((ln.strip() for ln in info.splitlines() if "state =" in ln), ""))[:200])
-        subprocess.run(["launchctl", "bootout", f"{domain}/{label}"], capture_output=True)
+        subprocess.run(["launchctl", "bootout", target], capture_output=True)
     r = app("autostart", "disable", env=env)
     check("autostart disable removes it", r.returncode == 0 and not plist.exists(), r.stdout.strip())
 
     print("\n--- doctor ---\n" + app("doctor", env=env_restart).stdout)
-    for v in res.values():  # stop the resumed stand-ins
-        if v:
-            try:
-                os.kill(v["pid"], signal.SIGKILL)
-            except OSError:
-                pass
     return report()
 
 

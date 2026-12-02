@@ -2,6 +2,7 @@
 # Start interactive Claude sessions inside tmux, one per "<session-id>=<dir>" argument, each with a
 # first prompt so a transcript exists. Answers the folder-trust prompt. Run as the test user:
 #   wsl -d claude-reopen-test -e bash start-sessions.sh <uuid>=<dir> ...
+# Also used on macOS (bash 3.2: no associative arrays).
 set -u
 export PATH="$HOME/.local/bin:$PATH"
 CLAUDE="$(command -v claude)"
@@ -20,7 +21,7 @@ done
 
 # Wait for each session: accept the folder-trust prompt if shown (its default is "No, exit", so
 # move the selection to "Yes" first), then wait for the reply.
-declare -A trusted
+trusted=" "
 deadline=$((SECONDS + 150))
 pending=$#
 while [ "$pending" -gt 0 ] && [ $SECONDS -lt $deadline ]; do
@@ -30,14 +31,14 @@ while [ "$pending" -gt 0 ] && [ $SECONDS -lt $deadline ]; do
     i=$((i + 1))
     sid="${spec%%=*}"
     screen="$(tmux capture-pane -p -t "cr$i" 2>/dev/null)"
-    if [ -z "${trusted[$i]:-}" ] && printf '%s' "$screen" | grep -qiE 'trust this folder|Yes, proceed'; then
+    if [ "${trusted#* $i }" = "$trusted" ] && printf '%s' "$screen" | grep -qiE 'trust this folder|Yes, proceed'; then
       selected="$(printf '%s' "$screen" | grep -E '❯' | head -1)"
       if printf '%s' "$selected" | grep -qiE 'No|exit'; then
         tmux send-keys -t "cr$i" Down
         sleep 0.5
       fi
       tmux send-keys -t "cr$i" Enter
-      trusted[$i]=1
+      trusted="$trusted$i "
     fi
     if ls "$HOME"/.claude/projects/*/"$sid".jsonl >/dev/null 2>&1 &&
        grep -q '"type":"assistant"' "$HOME"/.claude/projects/*/"$sid".jsonl 2>/dev/null; then
