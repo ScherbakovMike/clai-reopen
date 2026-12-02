@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -44,6 +45,19 @@ class Env:
     distro: str | None = None
     user: str | None = None
     login_shell: str | None = None  # POSIX envs only
+    fs_root: Path | None = None  # where the env's "/" is reachable from this process (WSL: UNC root)
+
+    def reachable_path(self, native_path: str) -> Path | None:
+        """Map a path inside the env to one this process can stat, if possible."""
+        if not native_path:
+            return None
+        if self.fs_root is not None:  # WSL distro seen from Windows
+            return self.fs_root.joinpath(*[p for p in native_path.split("/") if p])
+        if self.kind == "windows" and sys.platform != "win32":  # Windows host seen from inside WSL
+            if native_path[1:3] == ":\\":
+                return Path("/mnt/" + native_path[0].lower() + "/" + native_path[3:].replace("\\", "/"))
+            return None
+        return Path(native_path)
 
 
 @dataclass

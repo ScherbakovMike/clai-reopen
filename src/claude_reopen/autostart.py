@@ -17,7 +17,11 @@ LAUNCH_AGENT_LABEL = "io.github.claude-reopen.agent"
 def agent_command() -> list[str]:
     """The command line that starts the agent without a console window."""
     if getattr(sys, "frozen", False):  # PyInstaller build
-        return [sys.executable, "agent", "--autostart"]
+        exe = Path(sys.executable)
+        gui = exe.with_name("claude-reopen-gui.exe")
+        if sys.platform == "win32" and gui.exists():
+            exe = gui  # the windowed build: no console window at login
+        return [str(exe), "agent", "--autostart"]
     exe = Path(sys.executable)
     if sys.platform == "win32":
         pyw = exe.with_name("pythonw.exe")

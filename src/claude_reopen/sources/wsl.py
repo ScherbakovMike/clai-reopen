@@ -317,6 +317,7 @@ def distro_sources(distro: WslDistro) -> list[WslSource]:
             distro=distro.name,
             user=u.name,
             login_shell=u.shell or "/bin/bash",
+            fs_root=root,
         )
         out.append(WslSource(env, distro, _claude_path_in(root, u.home)))
     return out

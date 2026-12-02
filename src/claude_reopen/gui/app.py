@@ -225,6 +225,8 @@ class App:
         ttk.Label(bar, textvariable=self.status_var, foreground="#666666").pack(side="right", padx=10)
 
         root.bind("<Escape>", lambda e: root.destroy())
+        root.bind("<Control-Return>", lambda e: self.open_selected())
+        root.bind("<F5>", lambda e: self.refresh())
         self.root.after(100, self.poll)
         self.refresh()
 
@@ -291,6 +293,8 @@ class App:
         if not n_pre and self.nb.index("current") == 0 and not self.autostart:
             self.nb.select(1)
 
+        log.info("scan done (autostart=%s): %d preselected, %d running, envs=%s, errors=%s", self.autostart,
+                 n_pre, n_running, [s.env.env_id for s in scans], errors)
         if self.autostart:
             if n_pre:
                 self.reveal()
@@ -342,6 +346,7 @@ class App:
             messagebox.showerror("claude-reopen", f"Could not open the sessions:\n{exc}")
             return
         errors = [r for r in results if r.startswith("ERROR")]
+        log.info("reopen: %s", results)
         ok = {c.key for c in cands if not any(c.session_id[:8] in e for e in errors)}
         now = now_ms()
         self.tree_before.mark_state(ok, ST_REOPENED, now)

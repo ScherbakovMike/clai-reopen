@@ -18,8 +18,25 @@ def claude_commands(scans: list[EnvScan]) -> dict[str, str]:
     return {s.env.env_id: s.claude_cmd for s in scans}
 
 
-def build_items(candidates: list[Candidate], claude_cmds: dict[str, str]) -> list[LaunchItem]:
-    return [item_from_candidate(c, claude_cmds.get(c.env.env_id, "claude")) for c in candidates]
+def build_items(candidates: list[Candidate], claude_cmds: dict[str, str],
+                notes: list[str] | None = None) -> list[LaunchItem]:
+    """LaunchItems; a session whose folder no longer exists opens in the env's home folder instead
+    (`claude --resume <id>` finds the transcript from any folder)."""
+    items = []
+    for c in candidates:
+        item = item_from_candidate(c, claude_cmds.get(c.env.env_id, "claude"))
+        p = c.env.reachable_path(item.cwd)
+        try:
+            missing = p is not None and not p.is_dir()
+        except OSError:
+            missing = False
+        if missing or not item.cwd:
+            if notes is not None:
+                notes.append(f"note {c.session_id[:8]}: folder {item.cwd or '(unknown)'} not found, "
+                             f"opening in {c.env.native_home or 'home'}")
+            item.cwd = c.env.native_home
+        items.append(item)
+    return items
 
 
 def launch_items(items: list[LaunchItem], cfg: dict, dry_run: bool = False) -> list[str]:
@@ -60,8 +77,9 @@ def open_sessions(candidates: list[Candidate], cfg: dict, claude_cmds: dict[str,
                   dry_run: bool = False, store: Store | None = None) -> list[str]:
     if not candidates:
         return []
-    items = build_items(candidates, claude_cmds or {})
-    results = launch_items(items, cfg, dry_run)
+    notes: list[str] = []
+    items = build_items(candidates, claude_cmds or {}, notes)
+    results = notes + launch_items(items, cfg, dry_run)
     if not dry_run:
         failed = {r.split()[1].rstrip(":") for r in results if r.startswith("ERROR ") and len(r.split()) > 1}
         ok = [c.key for c in candidates if c.session_id[:8] not in failed]

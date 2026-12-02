@@ -112,6 +112,33 @@ def test_linux_match():
     assert not proc.linux_match(e, None, btime, clk, "claude")
 
 
+def test_distro_sources_finds_users_with_claude(tmp_path):
+    root = tmp_path / "distro"
+    (root / "etc").mkdir(parents=True)
+    (root / "etc" / "passwd").write_text("root:x:0:0:root:/root:/bin/bash\n"
+                                         "alice:x:1000:1000::/home/alice:/usr/bin/zsh\n"
+                                         "bob:x:1001:1001::/home/bob:/bin/bash\n")
+    (root / "home" / "alice" / ".claude" / "projects").mkdir(parents=True)
+    (root / "home" / "alice" / ".local" / "bin").mkdir(parents=True)
+    (root / "home" / "alice" / ".local" / "bin" / "claude").write_text("")
+    (root / "home" / "bob").mkdir(parents=True)  # no Claude
+    (root / "root").mkdir()
+    distro = wsl.WslDistro(wsl.DistroInfo("Ubuntu"), running_before=False)
+    distro.root = root
+    srcs = wsl.distro_sources(distro)
+    assert len(srcs) == 1
+    env = srcs[0].env
+    assert (env.env_id, env.kind, env.user, env.login_shell, env.native_home) == (
+        "wsl:Ubuntu:alice", "wsl", "alice", "/usr/bin/zsh", "/home/alice")
+    assert env.claude_dir == root / "home" / "alice" / ".claude"
+    assert env.reachable_path("/home/alice/proj x") == root / "home" / "alice" / "proj x"
+    assert srcs[0].claude_command() == "/home/alice/.local/bin/claude"
+    assert srcs[0].was_stopped
+    # a stopped distro: everything in its registry is dead, epoch = discovery time
+    epoch, alive = srcs[0].epoch_and_liveness([RegistryEntry(pid=5, session_id="s", cwd="/")])
+    assert alive == {5: False} and epoch == distro.discovered_at
+
+
 def test_windows_path_to_wsl():
     assert wsl.windows_path_to_wsl("C:\\Users\\Bob Smith") == "/mnt/c/Users/Bob Smith"
     assert wsl.windows_path_to_wsl("/already/linux") == "/already/linux"

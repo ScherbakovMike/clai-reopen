@@ -20,20 +20,15 @@ def run_doctor(args) -> int:
     print(f"state:  {paths.state_dir()}")
     print(f"autostart: {autostart.status()}")
 
+    running_before: set[str] = set()
     if sys.platform == "win32":
         from claude_reopen.launch.windows import find_wt, windows_shell
 
         print(f"terminal: Windows Terminal = {find_wt() or 'not found'}; shell = {windows_shell(cfg['terminal'].get('windows_shell', 'auto'))}")
-        if cfg.get("wsl", {}).get("enabled", True):
-            from claude_reopen.sources.wsl import list_distros, running_distros
+        if cfg.get("wsl", {}).get("enabled", True) and not getattr(args, "no_wsl", False):
+            from claude_reopen.sources.wsl import running_distros
 
-            running = running_distros()
-            known = Store().load().get("wsl_known", {})
-            for d in list_distros():
-                k = known.get(d.name)
-                users = ", ".join(k.get("users") or []) if k else "?"
-                print(f"  WSL distro {d.name}: {'running' if d.name in running else 'stopped'}; "
-                      f"Claude users: {users or 'none'}")
+            running_before = running_distros()
     elif sys.platform == "darwin":
         from claude_reopen.launch.macos import iterm_installed
 
@@ -49,6 +44,22 @@ def run_doctor(args) -> int:
 
     store = Store()
     sources = discover(cfg, store, include_wsl=not getattr(args, "no_wsl", False))
+    if sys.platform == "win32" and cfg.get("wsl", {}).get("enabled", True) and not getattr(args, "no_wsl", False):
+        import fnmatch
+
+        from claude_reopen.sources.wsl import list_distros
+
+        known = store.load().get("wsl_known", {})
+        excludes = [str(x).lower() for x in cfg.get("wsl", {}).get("exclude", [])]
+        for d in list_distros():
+            if any(fnmatch.fnmatch(d.name.lower(), p) for p in excludes):
+                what = "excluded by config"
+            elif d.name in known:
+                users = ", ".join(known[d.name].get("users") or [])
+                what = f"Claude users: {users}" if users else "no Claude found (not re-checked for a while)"
+            else:
+                what = "not scanned"
+            print(f"  WSL distro {d.name}: {'running' if d.name in running_before else 'stopped'} before scan; {what}")
     for s in sources:
         env = s.env
         print(f"\n[{env.env_id}] {env.label}")
