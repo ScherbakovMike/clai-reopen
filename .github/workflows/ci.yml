@@ -9,7 +9,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-14]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
         python: ["3.10", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
@@ -33,12 +33,41 @@ jobs:
           python -m clai_reopen list --no-wsl
           python -m clai_reopen doctor --no-wsl
 
+  macos-e2e:
+    # real Terminal.app, launchd, ps/sysctl and Tk on macOS; the CLIs themselves are stand-ins
+    # (tests/e2e/macos/fake_cli.py), because nobody can sign in to them on a throwaway runner
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: stand-in CLIs on PATH
+        run: |
+          chmod +x tests/e2e/macos/fake_cli.py
+          for t in claude codex agy; do sudo ln -sf "$PWD/tests/e2e/macos/fake_cli.py" "/usr/local/bin/$t"; done
+          claude --version && codex --version && agy --version
+      - run: python tests/e2e/macos/e2e_macos.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-e2e-${{ matrix.os }}
+          path: |
+            tests/e2e/out/*.png
+            tests/e2e/out/*.log
+
   build:
     needs: test
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-14]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

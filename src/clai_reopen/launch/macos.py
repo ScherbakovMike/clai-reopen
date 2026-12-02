@@ -57,7 +57,12 @@ def launch(items: list[LaunchItem], keep_open: bool, preferred: str = "auto", dr
         if dry_run:
             out.append(f"osascript <{app} script> {shlex.quote(argv[3])} {shlex.quote(argv[4])}")
             continue
-        res = subprocess.run(argv, capture_output=True, text=True, env=clean_env())
+        try:
+            # an unanswered macOS permission prompt holds osascript; Apple events time out after 2 min anyway
+            res = subprocess.run(argv, capture_output=True, text=True, env=clean_env(), timeout=150)
+        except subprocess.TimeoutExpired:
+            out.append(f"ERROR {item.session_id[:8]}: {explain_osascript_error('timed out (-1712)', app)}")
+            continue
         if res.returncode == 0:
             out.append(f"opened in {app}: {item.session_id[:8]} {item.title}")
         else:
@@ -67,7 +72,7 @@ def launch(items: list[LaunchItem], keep_open: bool, preferred: str = "auto", dr
 
 def explain_osascript_error(stderr: str, app: str) -> str:
     target = "iTerm" if app == "iterm" else "Terminal"
-    if "-1743" in stderr or "Not authorized" in stderr or "not allowed" in stderr.lower():
+    if "-1743" in stderr or "-1712" in stderr or "Not authorized" in stderr or "not allowed" in stderr.lower():
         return (f"macOS blocked controlling {target}. Allow it in System Settings → Privacy & Security → "
                 f"Automation (enable {target} under the app running clai-reopen), then try again.")
     if "-1728" in stderr or "-600" in stderr or "isn't running" in stderr or "Can't get application" in stderr:
