@@ -264,10 +264,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
+    argv = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
-    _setup_logging(args.verbose)
     if not getattr(args, "command", None):
-        args = parser.parse_args(["gui", *(argv or [])])
+        args = parser.parse_args([*argv, "gui"])
+    _setup_logging(args.verbose)
     return int(args.func(args) or 0)
 
 

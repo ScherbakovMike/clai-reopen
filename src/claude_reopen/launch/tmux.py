@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 
+from claude_reopen.launch.envclean import clean_env
 from claude_reopen.launch.spec import LaunchItem
 
 SESSION = "claude-reopen"
@@ -48,7 +49,7 @@ def launch(items: list[LaunchItem], keep_open: bool, dry_run: bool = False) -> l
         return [_sh_join(c) for c in cmds]
     out = []
     for c, item in zip(cmds, items, strict=True):
-        res = subprocess.run(c, capture_output=True, text=True)
+        res = subprocess.run(c, capture_output=True, text=True, env=clean_env())
         out.append(f"opened in tmux window '{SESSION}': {item.session_id[:8]} {item.title}" if res.returncode == 0
                    else f"ERROR {item.session_id[:8]}: tmux: {res.stderr.strip()}")
     out.append(f"attach with: tmux attach -t {SESSION}")

@@ -47,7 +47,7 @@ function Wait-VmReady {
     Start-Sleep -Seconds 20
     $ip = Get-VmIp
     if (-not $ip) { continue }
-    $r = cmd /c "ssh -i `"$Key`" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=QUIET tester@$ip `"test -f /var/lib/cloud/instance/claude-reopen-ready && systemctl is-active graphical.target`" 2>nul"
+    $r = cmd /c "ssh -i `"$Key`" -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=5 -o BatchMode=yes -o LogLevel=QUIET tester@$ip `"test -f /var/lib/cloud/instance/claude-reopen-ready && cloud-init status | grep -q done && systemctl is-active gdm`" 2>nul"
     if ($r -eq "active") { $ready = $true; break }
   }
   $ip = Get-VmIp

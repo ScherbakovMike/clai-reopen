@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import shutil
 import subprocess
 import sys
@@ -103,7 +102,12 @@ def main() -> int:
 
     state = OUT / "state"
     shutil.rmtree(state, ignore_errors=True)
-    env = dict(os.environ, CLAUDE_REOPEN_STATE_DIR=str(state), CLAUDE_REOPEN_CONFIG_DIR=str(OUT / "config"),
+    sys.path.insert(0, str(REPO / "src"))
+    from claude_reopen.launch.envclean import clean_env
+
+    # If this test itself runs inside a Claude Code session, test sessions must not inherit its markers
+    # (they would stop saving transcripts and not register).
+    env = dict(clean_env(), CLAUDE_REOPEN_STATE_DIR=str(state), CLAUDE_REOPEN_CONFIG_DIR=str(OUT / "config"),
                PYTHONPATH=str(REPO / "src"), WSL_UTF8="1")
     win_ids = [str(uuid.uuid4()) for _ in range(2)]
     wsl_ids = [str(uuid.uuid4()) for _ in range(3)]
@@ -116,15 +120,27 @@ def main() -> int:
     if args.with_hook:
         r = app("hook", "install", "--env", f"wsl:{args.distro}", env=env)
         check("hook installed in the test distro", r.returncode == 0 and "installed" in r.stdout, r.stdout.strip())
+    else:  # a previous --with-hook run may have left it installed
+        app("hook", "uninstall", "--env", f"wsl:{args.distro}", env=env)
+        subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "sh", "-c", "rm -rf ~/.claude-reopen/events"],
+                       capture_output=True)
 
     # 1. start sessions ------------------------------------------------------------------------
-    print("starting 3 WSL sessions (tmux)…", flush=True)
-    specs = [f"{sid}={d}" for sid, d in zip(wsl_ids, wsl_dirs, strict=True)]
+    # A 4th WSL session is closed deliberately with /exit before the "restart": it must not be preselected.
+    exited_id = str(uuid.uuid4())
+    print("starting 4 WSL sessions (tmux)…", flush=True)
+    specs = [f"{sid}={d}" for sid, d in zip(wsl_ids, wsl_dirs, strict=True)] + [f"{exited_id}=/home/{args.user}/p4"]
     r = subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "bash",
                         to_wsl(HERE / "start-sessions.sh"), *specs], capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=400, env=env)
     if not check("WSL sessions started and answered", "ALL_STARTED" in r.stdout, r.stderr.strip()[-400:]):
         return report()
+    subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "tmux", "send-keys", "-t", "cr4", "/exit", "Enter"],
+                   capture_output=True)
+    time.sleep(1)
+    subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "tmux", "send-keys", "-t", "cr4", "Enter"],
+                   capture_output=True)  # the slash-command menu may need a second Enter
+    time.sleep(6)
 
     print("starting 2 Windows sessions (Windows Terminal)…", flush=True)
     wt = [shutil.which("wt.exe") or "wt.exe", "-w", "claude-reopen-e2e"]
@@ -133,7 +149,7 @@ def main() -> int:
             wt.append(";")
         wt += ["nt", "--title", f"e2e {i + 1}", "-d", str(d), "pwsh", "-NoExit", "-Command", "claude",
                "--session-id", sid, f"'{PROMPT}'"]
-    subprocess.Popen(wt)
+    subprocess.Popen(wt, env=env)
     ok = wait_for(lambda: all(s in windows_registry() for s in win_ids) and all(transcript_answered(s) for s in win_ids),
                   timeout=150)
     if not check("Windows sessions started and answered", ok):
@@ -147,6 +163,8 @@ def main() -> int:
     check("distros without Claude are skipped", not any(e.startswith("wsl:guac") for e in env_ids))
     states = {sid: (find(scans, sid, "sessions") or {}).get("state") for sid in win_ids + wsl_ids}
     check("all 5 test sessions are reported running", all(v == "running" for v in states.values()), str(states))
+    ex = find(scans, exited_id, "sessions") or {}
+    check("the /exit-ed session is not running", ex.get("state") not in (None, "running"), str(ex.get("state")))
 
     # 3. simulated hard restart ----------------------------------------------------------------
     reg = windows_registry()
@@ -164,6 +182,12 @@ def main() -> int:
     for sid, c in found.items():
         if c:
             print(f"     {sid[:8]} {c['env_id']:<32} {c['cwd']:<40} {c['reasons']}")
+    ex = find(scans, exited_id, "candidates")
+    print(f"     /exit-ed session: {ex and (ex['tier'], ex['state'], ex['reasons'])}")
+    check("the /exit-ed session is not preselected", not (ex and ex["preselect"]), str(ex and ex["state"]))
+    if args.with_hook:
+        check("the hook marks the /exit-ed session as closed by the user", bool(ex) and ex["state"] == "closed",
+              str(ex and ex["reasons"]))
     if args.with_hook:
         wsl_reasons = " ".join(" ".join((found[s] or {}).get("reasons", [])) for s in wsl_ids)
         check("tracking hook evidence is used", "tracking hook" in wsl_reasons, wsl_reasons[:200])

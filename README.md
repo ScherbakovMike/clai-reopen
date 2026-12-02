@@ -99,6 +99,14 @@ When run on Windows, claude-reopen:
   `wsl.exe -d <distro> -u <user> --cd <cwd> -e <login shell> -l -i -c "claude --resume <id> || true && exec <shell> -l"`
   in a Windows Terminal tab.
 
+### Running it from inside a Claude session
+
+You can run claude-reopen from a terminal that a Claude session started, for example with
+`! claude-reopen open`. Claude Code marks its child processes with environment variables such as
+`CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`, and a `claude` that inherits them stops saving its
+transcript. claude-reopen removes exactly those per-session markers before opening terminals, so
+reopened sessions behave normally. Your own settings such as `CLAUDE_CODE_USE_BEDROCK` are kept.
+
 ## Configuration
 
 `claude-reopen doctor` prints where the config lives: `%APPDATA%\claude-reopen\config.json`,

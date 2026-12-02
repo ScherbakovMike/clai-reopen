@@ -12,6 +12,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 
+from claude_reopen.launch.envclean import clean_env
 from claude_reopen.launch.spec import LaunchItem
 
 CREATE_NEW_CONSOLE = 0x00000010
@@ -86,7 +87,7 @@ def launch_wt(items: list[LaunchItem], keep_open: bool, shell: str, window: str,
     argv = build_wt_argv(items, keep_open, shell, window, wt)
     if dry_run:
         return [subprocess.list2cmdline(argv)]
-    subprocess.Popen(argv, close_fds=True)
+    subprocess.Popen(argv, close_fds=True, env=clean_env())  # wt passes the caller's env to new tabs
     return [f"opened in Windows Terminal: {it.env.label} {it.session_id[:8]} {it.title}" for it in items]
 
 
@@ -99,7 +100,7 @@ def launch_console(items: list[LaunchItem], keep_open: bool, shell: str, dry_run
             out.append(subprocess.list2cmdline(argv) + (f"   (cwd={cwd})" if cwd else ""))
             continue
         try:
-            subprocess.Popen(argv, cwd=cwd, creationflags=CREATE_NEW_CONSOLE, close_fds=True)
+            subprocess.Popen(argv, cwd=cwd, env=clean_env(), creationflags=CREATE_NEW_CONSOLE, close_fds=True)
             out.append(f"opened in a new console: {item.env.label} {item.session_id[:8]} {item.title}")
         except OSError as exc:
             out.append(f"ERROR {item.session_id[:8]}: {exc}")
