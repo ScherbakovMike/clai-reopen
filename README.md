@@ -117,9 +117,13 @@ When run on Windows, clai-reopen:
 - reads each distro's `/root/.claude` and `/home/*/.claude` over `\\wsl.localhost\<distro>`. Reading a
   stopped distro starts it. Distros found without Claude are not started again for 7 days;
 - checks liveness with one `wsl.exe -d <distro> -u root -e sh -s` probe per running distro;
+- checks whether Codex and Antigravity sessions are live by testing their lock files inside the distro;
 - reopens a WSL session as
   `wsl.exe -d <distro> -u <user> --cd <cwd> -e <login shell> -l -i -c "claude --resume <id> || true && exec <shell> -l"`
-  in a Windows Terminal tab.
+  in a Windows Terminal tab. Codex and Antigravity work the same way, with `codex resume <id>` and
+  `agy --conversation <id>`.
+- calls each CLI by its Linux path (for example `~/.local/bin/codex`). WSL appends the Windows PATH, so a
+  bare `codex` in a distro without its own copy would start the Windows one.
 
 ### Running it from inside a Claude session
 

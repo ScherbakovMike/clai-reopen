@@ -69,7 +69,7 @@ class Pty:
 
 def app(*args, env):
     return subprocess.run([sys.executable, "-m", "clai_reopen", *args], capture_output=True, text=True,
-                          encoding="utf-8", env=env, timeout=300)
+                          encoding="utf-8", errors="replace", env=env, timeout=300)
 
 
 def scan(env, all_=True):
@@ -112,6 +112,7 @@ def pids_with(text: str) -> list[int]:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # screens of the CLIs end up in the log
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()

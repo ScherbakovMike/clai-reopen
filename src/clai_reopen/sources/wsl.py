@@ -229,11 +229,11 @@ class WslDistro:
 
 
 class WslSource(Source):
-    def __init__(self, env: Env, distro: WslDistro, claude_cmd: str):
+    def __init__(self, env: Env, distro: WslDistro, claude_cmd: str = ""):
         super().__init__(env)
         self.distro = distro
         self.was_stopped = not distro.running_before
-        self._claude_cmd = claude_cmd
+        self._cmds: dict[str, str] = {"claude": claude_cmd} if claude_cmd else {}
 
     def epoch_ms(self) -> int:
         return self.distro.epoch_ms()
@@ -270,7 +270,12 @@ class WslSource(Source):
         return epoch, alive
 
     def claude_command(self) -> str:
-        return self._claude_cmd
+        return self.tool_command("claude")
+
+    def tool_command(self, tool: str) -> str:
+        if tool not in self._cmds:
+            self._cmds[tool] = tool_path_in(self.distro.root, self.env.native_home, tool)
+        return self._cmds[tool]
 
     def locked(self, paths: list) -> dict:
         if not paths:
@@ -297,16 +302,28 @@ class WslSource(Source):
         return {p: held.get(n, False) for n, p in native.items()}
 
 
-def _claude_path_in(root: Path, home: str) -> str:
-    for cand in (f"{home}/.local/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude",
-                 f"{home}/.npm-global/bin/claude", f"{home}/.bun/bin/claude"):
-        p = to_unc(root, cand)
+#: Where each CLI's Linux binary usually lives. WSL appends the Windows PATH, so a bare `codex` in a
+#: distro without a Linux copy would run the Windows one (npm shim under /mnt/c) against the wrong
+#: home; an absolute Linux path avoids that.
+TOOL_PATHS = {
+    "claude": ("{home}/.local/bin/claude", "/usr/local/bin/claude", "/usr/bin/claude",
+               "{home}/.npm-global/bin/claude", "{home}/.bun/bin/claude"),
+    "codex": ("{home}/.local/bin/codex", "/usr/local/bin/codex", "/usr/bin/codex",
+              "{home}/.npm-global/bin/codex", "{home}/.bun/bin/codex"),
+    "agy": ("{home}/.local/bin/agy", "/usr/local/bin/agy", "/usr/bin/agy"),
+}
+
+
+def tool_path_in(root: Path, home: str, tool: str) -> str:
+    """The absolute path of a CLI inside the distro, or the bare name (the login shell resolves it)."""
+    for cand in TOOL_PATHS.get(tool, ("{home}/.local/bin/" + tool, "/usr/local/bin/" + tool)):
+        cand = cand.format(home=home)
         try:
-            if os.path.lexists(p):
+            if os.path.lexists(to_unc(root, cand)):
                 return cand
         except OSError:
             continue
-    return "claude"
+    return tool
 
 
 def distro_sources(distro: WslDistro) -> list[WslSource]:
@@ -343,7 +360,7 @@ def distro_sources(distro: WslDistro) -> list[WslSource]:
             login_shell=u.shell or "/bin/bash",
             fs_root=root,
         )
-        out.append(WslSource(env, distro, _claude_path_in(root, u.home)))
+        out.append(WslSource(env, distro))
     return out
 
 

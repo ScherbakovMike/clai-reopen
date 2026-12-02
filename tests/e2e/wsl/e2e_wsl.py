@@ -46,7 +46,7 @@ def to_wsl(p: Path) -> str:
 
 def app(*args: str, env: dict) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, "-m", "clai_reopen", *args], capture_output=True, text=True,
-                          env=env, encoding="utf-8", timeout=300)
+                          env=env, encoding="utf-8", errors="replace", timeout=300)
 
 
 def scan(env: dict, all_: bool = True) -> list[dict]:
@@ -94,6 +94,7 @@ def transcript_answered(sid: str) -> bool:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # screens of the CLIs end up in the log
     ap = argparse.ArgumentParser()
     ap.add_argument("--distro", default="claude-reopen-test")
     ap.add_argument("--user", default="tester")
@@ -187,6 +188,11 @@ def main() -> int:
               str(tools_seen))
     ex = find(scans, exited_id, "sessions") or {}
     check("the /exit-ed session is not running", ex.get("state") not in (None, "running"), str(ex.get("state")))
+    if agent_ids:
+        # the login agent's heartbeat: Antigravity never deletes its presence locks, so after the restart
+        # only this snapshot tells which of its conversations were open
+        r = app("snapshot", env=env)
+        check("agent heartbeat snapshot", r.returncode == 0, r.stdout.strip())
 
     # 3. simulated hard restart ----------------------------------------------------------------
     reg = windows_registry()

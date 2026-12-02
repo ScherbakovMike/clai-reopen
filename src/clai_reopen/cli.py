@@ -267,7 +267,24 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _safe_output() -> None:
+    """Session titles and paths can hold any character. A redirected stdout on Windows uses the ANSI code
+    page (e.g. cp1251), which can't encode many of them: write UTF-8 to pipes and files, and replace
+    what a console can't show instead of crashing."""
+    for stream in (sys.stdout, sys.stderr):
+        if stream is None or not hasattr(stream, "reconfigure"):
+            continue  # pythonw / the windowed build has no console streams
+        try:
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
+            else:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+        except (OSError, ValueError):
+            pass
+
+
 def main(argv: list[str] | None = None) -> int:
+    _safe_output()
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)

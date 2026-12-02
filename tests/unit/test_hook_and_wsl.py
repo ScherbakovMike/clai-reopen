@@ -133,6 +133,11 @@ def test_distro_sources_finds_users_with_claude(tmp_path):
     assert env.claude_dir == root / "home" / "alice" / ".claude"
     assert env.reachable_path("/home/alice/proj x") == root / "home" / "alice" / "proj x"
     assert srcs[0].claude_command() == "/home/alice/.local/bin/claude"
+    # Linux copies are preferred; without one the bare name is left to the login shell
+    (root / "usr" / "local" / "bin").mkdir(parents=True)
+    (root / "usr" / "local" / "bin" / "codex").write_text("")
+    assert srcs[0].tool_command("codex") == "/usr/local/bin/codex"
+    assert srcs[0].tool_command("agy") == "agy"
     assert srcs[0].was_stopped
     # a stopped distro: everything in its registry is dead, epoch = discovery time
     epoch, alive = srcs[0].epoch_and_liveness([RegistryEntry(pid=5, session_id="s", cwd="/")])
