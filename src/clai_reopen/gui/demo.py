@@ -47,13 +47,13 @@ def demo_scans() -> list[EnvScan]:
               9 * MIN, tier=TIER_A, reasons=["Codex still listed it as running at the restart"])
     w3 = cand(win, "8ef6aaed-d991-45a8-860e-ef16a9c4c9f1", "agy", "Redesign the onboarding screens",
               "C:\\code\\mobile-app", "design/onboarding", "Make the second step skippable and keep progress dots",
-              22 * MIN, tier=TIER_A, reasons=[snap])
+              22 * MIN, state=ST_CLOSED)
     w4 = cand(win, "1b7e2d90-3c4f-4a5b-8c6d-7e8f9a0b1c02", "claude", "Write the onboarding guide for new hires",
               "C:\\Users\\sam\\Documents\\handbook", "", "Add a section on getting VPN access on day one", 25 * MIN,
               tier=TIER_B, reasons=["Seen open 30 min before the restart"])
     w5 = cand(win, "01a1c0d5-5b1b-7883-aa56-88d7e518e833", "codex", "Investigate the memory leak in the export worker",
               "D:\\work\\engine", "main", "Profile a 10k-row export and compare heap snapshots", 2 * HOUR,
-              tier=TIER_C, reasons=["Last active 2 h before the restart"])
+              state=ST_CLOSED)
     w6 = cand(win, "3d9a4fb2-5e6b-4c7d-8e8f-9a0b1c2d3e04", "claude", "Speed up the CI cache for Rust builds",
               "D:\\work\\engine", "build/sccache", "Try sccache with the GitHub Actions cache backend", 12 * MIN,
               state=ST_RUNNING, tier=TIER_A, reasons=[snap])
@@ -84,7 +84,9 @@ def demo_scans() -> list[EnvScan]:
                      DAY + 9 * HOUR)]
     tools = ["claude", "codex", "agy"]
     return [
-        EnvScan(env=win, epoch_ms=epoch, prev_epoch_end_ms=end, candidates=[w1, w2, w3, w4, w5, w6],
+        # w3 and w5 ended earlier: they are only under All sessions, so "Before restart" (and the README
+        # screenshot) fits both the Windows and the WSL group
+        EnvScan(env=win, epoch_ms=epoch, prev_epoch_end_ms=end, candidates=[w1, w2, w4, w6],
                 sessions=win_all, claude_cmd="claude", tool_cmds={t: t for t in tools}, tools=tools),
         EnvScan(env=wsl, epoch_ms=epoch, prev_epoch_end_ms=end, candidates=[u1, u2, u3], sessions=wsl_all,
                 claude_cmd="/home/sam/.local/bin/claude", tool_cmds={"claude": "/home/sam/.local/bin/claude",

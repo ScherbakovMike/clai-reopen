@@ -1,5 +1,5 @@
-"""Regression tests for the detection-core review: closes vs snapshots, activity after the restart,
-hook-only evidence, unknown lock state, stale evidence, robust parsing, guessed epochs, state file."""
+"""Detection edge cases: closes vs snapshots, activity after the restart, hook-only evidence, unknown
+lock state, stale evidence, robust parsing, guessed epochs and liveness, the state file."""
 
 import errno
 import json
@@ -45,7 +45,7 @@ def run(**kw):
     return score(ScoreInput(**base))
 
 
-# -- 1: a close seen by the hook beats an older snapshot -------------------------------------------
+# -- a close seen by the hook beats an older snapshot -------------------------------------------
 def test_exit_after_the_last_snapshot_is_closed():
     s = sid()
     end = B - 2 * MIN
@@ -65,7 +65,7 @@ def test_snapshot_taken_after_the_close_means_it_ran_again():
     assert (r.candidates[s].tier, r.candidates[s].state) == (TIER_A, ST_INTERRUPTED)
 
 
-# -- 2: evidence from the current epoch ----------------------------------------------------------
+# -- evidence from the current epoch ----------------------------------------------------------
 def test_used_again_after_the_restart_is_not_preselected():
     s = sid()
     end = B - 2 * MIN
@@ -102,7 +102,7 @@ def test_crash_in_the_current_epoch_stays_tier_a():
     assert r.candidates[s].tier == TIER_A and r.candidates[s].preselect
 
 
-# -- 10: stale evidence --------------------------------------------------------------------------
+# -- stale evidence --------------------------------------------------------------------------
 def test_old_hook_start_is_not_tier_a():
     s, other = sid(), sid()
     end = B - 2 * MIN
@@ -160,7 +160,7 @@ def test_snapshot_long_before_the_end_is_no_evidence():
     assert s not in r.candidates
 
 
-# -- 3: hook-only evidence needs the session file's kind -------------------------------------------
+# -- hook-only evidence needs the session file's kind -------------------------------------------
 def test_hook_only_sdk_run_is_not_offered(fake_home, store):
     s = sid()
     end = B - MIN
@@ -171,7 +171,7 @@ def test_hook_only_sdk_run_is_not_offered(fake_home, store):
     assert s not in {c.session_id for c in scan.candidates}
 
 
-# -- 4: unknown lock state is not "free" ----------------------------------------------------------
+# -- unknown lock state is not "free" ----------------------------------------------------------
 class UnknownLocks(FakeSource):
     def locked(self, paths):
         return {p: None for p in paths}
@@ -235,7 +235,7 @@ def test_posix_lock_errors(tmp_path, monkeypatch):
     assert locks.is_locked(p) is None  # e.g. NFS without lockd: can't tell, not "held"
 
 
-# -- 6: Go timestamps on any Python ----------------------------------------------------------------
+# -- Go timestamps on any Python ----------------------------------------------------------------
 @pytest.mark.parametrize("frac", ["", ".9", ".96", ".961", ".9618", ".96185", ".961856", ".9618567", ".961856789"])
 def test_agy_time_any_fraction_length(frac):
     ms = parse_time_ms(f"2026-12-02 12:32:34{frac}+00:00")
@@ -250,7 +250,7 @@ def test_agy_time_edge_values():
     assert parse_time_ms(1796214754) == 1796214754000
 
 
-# -- 14: Antigravity paths ---------------------------------------------------------------------------
+# -- Antigravity paths ---------------------------------------------------------------------------
 def test_temporary_paths_are_anchored():
     assert looks_temporary("/tmp/scratch-1") and looks_temporary("C:\\Users\\a\\AppData\\Local\\Temp\\x")
     assert looks_temporary("/home/sam/x/fr-agent-12")
@@ -263,7 +263,7 @@ def test_uri_with_host_keeps_it():
     assert uri_to_path("file://localhost/home/sam/app", windows=False) == "/home/sam/app"
 
 
-# -- 11: odd field types -------------------------------------------------------------------------
+# -- odd field types -------------------------------------------------------------------------
 def test_is_session_id_types():
     good = "0f5b9d6e-1111-4c4c-9a9a-123456789abc"
     assert is_session_id(good)
@@ -299,7 +299,7 @@ def test_scan_survives_a_failing_registry_and_history(fake_home, store, monkeypa
     assert any("odd file" in e for e in scan.errors)
 
 
-# -- 9: guessed epochs and unknown liveness ---------------------------------------------------------
+# -- guessed epochs and unknown liveness ---------------------------------------------------------
 class GuessedEpoch(FakeSource):
     epoch_fallback = True
 
@@ -341,7 +341,7 @@ def test_unknown_liveness_is_neither_live_nor_dead(fake_home, store):
     assert {c.session_id: c.tier for c in scan.candidates}[a] == TIER_A
 
 
-# -- 12: state file ---------------------------------------------------------------------------------
+# -- state file ---------------------------------------------------------------------------------
 def test_corrupt_state_file_is_kept_aside(store):
     store.dir.mkdir(parents=True, exist_ok=True)
     store.path.write_bytes(b"\x00" * 64)  # what a power cut can leave behind
@@ -351,7 +351,7 @@ def test_corrupt_state_file_is_kept_aside(store):
     assert store.load()["dismissed"] == {"e": {"s": 1}}
 
 
-# -- 13 + tools filter: the heartbeat and extra Claude dirs ------------------------------------------
+# -- the heartbeat and extra Claude dirs ------------------------------------------
 def test_heartbeat_reads_only_live_markers(fake_home, store, monkeypatch):
     s = sid()
     write_codex_rollout(fake_home.home, s, "/w", B - MIN)
@@ -376,7 +376,7 @@ def test_extra_claude_dir_source_scans_only_claude(fake_home, store):
     assert set(data) == {"claude"}
 
 
-# -- 8: Windows logon time ---------------------------------------------------------------------------
+# -- Windows logon time ---------------------------------------------------------------------------
 def test_windows_epoch_prefers_session_logon_time(monkeypatch):
     logon_ms = 1_796_100_000_000
     monkeypatch.setattr(winapi, "session_logon_filetime", lambda: winapi.unix_ms_to_filetime(logon_ms))

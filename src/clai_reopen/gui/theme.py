@@ -1,4 +1,4 @@
-"""Colors, fonts and scaling for the window (light + dark), following the design canvas."""
+"""Colors, fonts and scaling for the window (light + dark)."""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 """The session list: one canvas, drawn by hand (rows of different heights, pills, ellipsis, hover).
 
-Layout follows the design canvas: per row a checkbox, then title / folder · path · branch / last
+Layout: per row a checkbox, then title / folder · path · branch / last
 prompt (/ why, when focused), and on the right a status pill with the time under it. Below ~700 px
 the row switches to a compact form: title / project · time, short pill.
 """

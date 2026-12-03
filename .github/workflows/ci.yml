@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, windows-latest, macos-latest]
-        python: ["3.10", "3.13"]
+        python: ["3.10", "3.14"]  # the oldest supported and the newest
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[dev]"
-      - run: python -m ruff check src tests
+      - run: python -m ruff check src tests tools packaging
       - name: type check (pyright, as this OS sees the code)
         run: python -m pyright --pythonversion ${{ matrix.python }} src
       - name: unit tests (Linux, with a virtual display for the Tk smoke test)
@@ -112,11 +112,12 @@ jobs:
         run: python tests/e2e/macos/restore_logins.py
       - run: python tests/e2e/macos/e2e_macos.py --real
       - uses: actions/upload-artifact@v7
-        if: always()
+        # screenshots of real, signed-in CLIs (a CLI banner can show the account): only when needed to
+        # debug a failure, and only briefly, since anyone signed in to GitHub can download the artifacts
+        # of a public repository
+        if: failure()
         with:
           name: macos-real-clis
-          # screenshots of real, signed-in CLIs: keep them only briefly (artifacts of a public repository
-          # can be downloaded by anyone signed in to GitHub)
           retention-days: 2
           path: |
             tests/e2e/out/*.png
@@ -151,10 +152,12 @@ jobs:
         shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; else ver="dev-${GITHUB_SHA::7}"; fi
-          # the archive name has no version, so README links to releases/latest/download/<name> always work;
-          # the folder inside it has the version
+          # no version in the archive name, so README links to releases/latest/download/<name> always
+          # work; none in the folder inside either, so unzipping an update over the old one keeps the path
+          # that startup at sign-in remembers
+          echo "packaging clai-reopen $ver"
           name="clai-reopen-${{ matrix.platform }}"
-          dir="clai-reopen-$ver-${{ matrix.platform }}"
+          dir="clai-reopen"
           mkdir -p pkg "stage/$dir"
           cp README.md LICENSE "stage/$dir/"
           case "$RUNNER_OS" in
@@ -181,6 +184,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write  # build provenance attestations
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - name: the tag matches the package version
@@ -193,6 +198,12 @@ jobs:
           path: pkg
           merge-multiple: true
       - run: cd pkg && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: build provenance (gh attestation verify <file> -R <this repo>)
+        # GitHub offers attestations to public repositories (private ones need Enterprise Cloud)
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: pkg/clai-reopen-*
       - name: release notes (this version's CHANGELOG section, then the downloads)
         run: |
           v="${GITHUB_REF_NAME#v}"

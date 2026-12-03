@@ -10,8 +10,8 @@ from conftest import HOUR, FakeSource, sid
 tk = pytest.importorskip("tkinter")
 
 from clai_reopen.gui import app as app_mod  # noqa: E402
-from clai_reopen.gui.app import copy_command  # noqa: E402
 from clai_reopen.gui.settings import parse_lookback  # noqa: E402
+from clai_reopen.launch.resume import copy_command  # noqa: E402
 from clai_reopen.model import ST_INTERRUPTED, ST_REOPENED, Candidate, Env  # noqa: E402
 
 B = 1_796_200_000_000

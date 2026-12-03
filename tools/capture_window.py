@@ -93,8 +93,16 @@ def capture(hwnd: int, path: str) -> tuple[int, int]:
     gdi32.DeleteObject(bmp)
     gdi32.DeleteDC(mem)
     user32.ReleaseDC(0, hdc)
-    write_png(path, w, h, buf.raw)
-    return w, h
+    # GetWindowRect includes the invisible resize borders (they come out black): keep only what DWM
+    # draws, the extended frame bounds
+    left, top, cw, ch = 0, 0, w, h
+    f = wintypes.RECT()
+    if ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(f), ctypes.sizeof(f)) == 0:
+        left, top = max(0, f.left - r.left), max(0, f.top - r.top)
+        cw, ch = min(w - left, f.right - f.left), min(h - top, f.bottom - f.top)
+    data = b"".join(buf.raw[(top + y) * w * 4 + left * 4:(top + y) * w * 4 + (left + cw) * 4] for y in range(ch))
+    write_png(path, cw, ch, data)
+    return cw, ch
 
 
 def main() -> int:

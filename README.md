@@ -16,14 +16,20 @@ tab, in its original folder, with one click.
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
-[**Download**](#download) · [Quick start](#quick-start) · [Command line](#command-line) ·
-[How it works](docs/how-it-works.md) · [Configuration](docs/configuration.md) · [FAQ](#faq)
+**Download:**
+[Windows](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-windows-x64.zip) ·
+[macOS (Apple silicon)](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-arm64.zip) ·
+[macOS (Intel)](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-x64.zip) ·
+[Linux](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-linux-x64.tar.gz)
+
+[Quick start](#quick-start) · [Command line](#command-line) · [How it works](docs/how-it-works.md) ·
+[Configuration](docs/configuration.md) · [FAQ](#faq)
 
 </div>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img alt="The clai-reopen window after a restart: eight sessions from Claude Code, Codex and Antigravity, grouped by Windows and WSL, the six that were open pre-selected, and a Reopen 6 sessions button" src="docs/images/screenshot-light.png">
+  <img alt="The clai-reopen window after a restart: Claude Code, Codex and Antigravity sessions grouped under Windows and WSL Ubuntu, each marked was working, was open, probably open, recently active or running now, with the interrupted ones pre-selected and a Reopen 5 sessions button" src="docs/images/screenshot-light.png">
 </picture>
 
 ## Why
@@ -65,6 +71,25 @@ the machine went down and reopens them for you.
 
 Every version, its release notes and `SHA256SUMS.txt` are on the
 [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
+
+<details>
+<summary><b>Verify a download</b></summary>
+
+Compare the archive's SHA-256 with the line for it in `SHA256SUMS.txt`:
+
+```sh
+sha256sum -c SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-windows-x64.zip -Algorithm SHA256   # Windows (PowerShell)
+```
+
+The archives are built by GitHub Actions from the tagged source. Releases built since the repository
+went public also carry a
+[build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+that proves which workflow run built them:
+`gh attestation verify clai-reopen-windows-x64.zip -R ScherbakovMike/clai-reopen`
+
+</details>
 
 > [!NOTE]
 > The executables are not code-signed yet.
@@ -143,7 +168,7 @@ clai-reopen doctor              # what was found where, and which terminal will 
 <details>
 <summary><b>All commands and options</b></summary>
 
-`-v` / `--verbose` and `--version` work with every command.
+`-v` / `--verbose` works with every command; `clai-reopen --version` prints the version.
 
 | Command | What it does | Options |
 |---|---|---|
@@ -172,11 +197,12 @@ sessions into three tiers:
 
 | Tier | Shown as | Evidence |
 |---|---|---|
-| A | *was open* | Left behind by a process that is gone, seen open in a snapshot just before the restart, or started and never ended (tracking hook) |
+| A | *was open*, or *was working* when it was in the middle of a reply | Left behind by a process that is gone, seen open in a snapshot just before the restart, or started and never ended (tracking hook) |
 | B | *probably open* | Open in an older snapshot, or ended exactly at shutdown time (tracking hook) |
 | C | *recently active* | Used within 12 hours before the restart (configurable) |
 
-Tiers A and B are pre-selected. Sessions that are running now, that you already reopened or dismissed,
+Tiers A and B are pre-selected. Sessions shown as *running now* are still open somewhere and can't be
+selected, so you never get a second copy. Sessions that are running now, that you already reopened or dismissed,
 or that you closed yourself are not offered. The full story, including WSL and the optional tracking
 hook, is in **[How it works](docs/how-it-works.md)**. Every setting is described in
 **[Configuration](docs/configuration.md)**.
@@ -224,6 +250,16 @@ service, and the session is then offered like any other.
 No. Startup at sign-in is per user: a value under `HKCU\…\Run` on Windows,
 `~/.config/autostart/clai-reopen.desktop` on Linux, and `~/Library/LaunchAgents/io.github.clai-reopen.agent.plist`
 on macOS. Inside WSL there is no sign-in, so turn startup on in the Windows app: it covers every distro.
+
+</details>
+
+<details>
+<summary><b>How do I update?</b></summary>
+
+Quit clai-reopen, download the new archive, and unzip it over the old folder (on macOS, replace
+`clai-reopen.app`). The folder inside the archive is always called `clai-reopen`, so startup at sign-in
+keeps pointing at the right place. Your settings and history are kept. Installed with pipx:
+`pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
 
 </details>
 

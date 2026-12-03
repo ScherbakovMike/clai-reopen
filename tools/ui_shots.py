@@ -21,6 +21,9 @@ from capture_window import capture  # noqa: E402
 from clai_reopen.gui.app import App, _dpi_aware  # noqa: E402
 
 SCENARIOS = {
+    # the README hero: tall enough for both the Windows and the WSL group
+    "hero-light": dict(theme="light", view=0, size=(1120, 1010)),
+    "hero-dark": dict(theme="dark", view=0, size=(1120, 1010)),
     "before-light-wide": dict(theme="light", view=0, size=(1120, 780), focus=0),
     "before-light-medium": dict(theme="light", view=0, size=(860, 700)),
     "before-light-narrow": dict(theme="light", view=0, size=(560, 760), focus=1),

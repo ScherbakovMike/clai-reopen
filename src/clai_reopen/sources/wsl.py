@@ -320,12 +320,13 @@ class WslSource(Source):
         from clai_reopen.sysinfo.locks import LOCK_PROBE_PY, LOCK_PROBE_SH, parse_lock_probe
 
         out: dict = {p: None for p in paths}  # None: can't tell
-        root = str(self.distro.root).rstrip("\\")
         native = {}
         for p in paths:
-            s = str(p)
-            if s.lower().startswith(root.lower() + "\\"):
-                native["/" + s[len(root):].lstrip("\\").replace("\\", "/")] = p
+            try:  # Windows paths compare case-insensitively, so \\wsl.localhost vs \\WSL.LOCALHOST is fine
+                rel = Path(p).relative_to(self.distro.root)
+            except ValueError:
+                continue  # not inside this distro: stays None
+            native["/" + rel.as_posix()] = p
         if not native:
             return out
         script = ("if command -v python3 >/dev/null 2>&1; then\npython3 - \"$@\" <<'PYEOF'\n" + LOCK_PROBE_PY +

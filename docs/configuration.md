@@ -5,6 +5,8 @@
 Most people never need to edit anything: the window's **Settings** covers startup, the terminal, the
 lookback, the theme and the tracking hook. Everything else is in a JSON file.
 
+<img src="images/settings-light.png" width="420" alt="The Settings dialog: startup at sign-in, background watching, reopening options, terminal, theme, the tracking hook per environment, and About">
+
 ## The config file
 
 `clai-reopen doctor` prints where it lives:

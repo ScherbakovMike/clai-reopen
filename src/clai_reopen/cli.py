@@ -242,7 +242,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = add("list", help="list interrupted (or all) sessions")
     sp.add_argument("--all", action="store_true", help="all recent sessions, not just interrupted ones")
-    sp.add_argument("--json", action="store_true")
+    sp.add_argument("--json", action="store_true", help="machine-readable output")
     scan_opts(sp)
     sp.set_defaults(func=cmd_list)
 
@@ -255,7 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.set_defaults(func=cmd_open)
 
     sp = add("dismiss", help="stop offering the given sessions")
-    sp.add_argument("ids", nargs="+")
+    sp.add_argument("ids", nargs="+", help="session id prefixes, optionally ENV/ID")
     scan_opts(sp)
     sp.set_defaults(func=cmd_dismiss)
 
@@ -269,19 +269,21 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--view", choices=["before", "all"], default="before", help="which list to open on")
     sp.set_defaults(func=cmd_gui)
 
-    sp = add("agent", help="login agent: offer to reopen, then keep snapshotting in the background")
-    sp.add_argument("--autostart", action="store_true")
+    sp = add("agent", help="sign-in agent: offer to reopen, then keep snapshotting in the background")
+    sp.add_argument("--autostart", action="store_true",
+                    help="started at sign-in: only show the window if there is something to reopen")
     sp.add_argument("--no-window", action="store_true", help="never show the window")
     sp.set_defaults(func=cmd_agent)
 
     sp = add("hook", help="optional Claude Code tracking hook (SessionStart/SessionEnd)")
-    sp.add_argument("action", choices=["install", "uninstall", "status"])
+    sp.add_argument("action", choices=["install", "uninstall", "status"], help="what to do with the hook")
     sp.add_argument("--env", help="only environments whose id contains this text (default: every reachable "
                                       "environment)")
     sp.set_defaults(func=cmd_hook)
 
-    sp = add("autostart", help="run the agent at login")
-    sp.add_argument("action", choices=["enable", "disable", "status"])
+    sp = add("autostart", help="start the agent at sign-in (per user, no admin rights)")
+    sp.add_argument("action", choices=["enable", "disable", "status"],
+                    help="turn startup at sign-in on or off, or show it")
     sp.set_defaults(func=cmd_autostart)
 
     sp = add("doctor", help="diagnose discovery, terminals and hooks")

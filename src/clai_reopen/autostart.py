@@ -1,4 +1,4 @@
-"""Run `clai-reopen agent --autostart` at login (per-user, no admin rights needed)."""
+"""Run `clai-reopen agent --autostart` at sign-in (per user, no admin rights needed)."""
 
 from __future__ import annotations
 
@@ -100,7 +100,7 @@ def _mac_enable(cmd: list[str]) -> str:
     with open(f, "wb") as fh:
         plistlib.dump({"Label": LAUNCH_AGENT_LABEL, "ProgramArguments": cmd, "RunAtLoad": True,
                        "ProcessType": "Interactive"}, fh)
-    return f"enabled ({f}); takes effect at next login"
+    return f"enabled ({f}); takes effect at your next sign-in"
 
 
 # -- public ---------------------------------------------------------------------------------------
@@ -111,7 +111,7 @@ def enable() -> str:
     if sys.platform == "darwin":
         return _mac_enable(cmd)
     if paths.is_wsl():
-        return ("WSL has no login autostart. Enable autostart in the Windows app instead "
+        return ("WSL has no sign-in startup. Turn it on in the Windows app instead "
                 "(it also covers this distro).")
     return _linux_enable(cmd)
 

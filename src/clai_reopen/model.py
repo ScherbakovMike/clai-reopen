@@ -36,7 +36,8 @@ ST_DISMISSED = "dismissed"
 
 @dataclass(frozen=True)
 class Env:
-    """One Claude Code installation context: an OS (or WSL distro) + a user + a Claude config dir."""
+    """One place sessions live: an OS (or WSL distro) + a user. `claude_dir` is that user's Claude Code
+    folder; the other CLIs' folders are found under `home` (see clai_reopen.tools)."""
 
     env_id: str  # "win:HOST", "wsl:Ubuntu:alice", "linux:<machine-id>", "mac:HOST"
     kind: str  # "windows" | "wsl" | "linux" | "macos"

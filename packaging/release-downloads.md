@@ -8,11 +8,15 @@
 | macOS, Intel | `clai-reopen-macos-x64.zip`: `clai-reopen.app`, `clai-reopen` (command line) |
 | Linux x64 (glibc 2.35+) | `clai-reopen-linux-x64.tar.gz`: `clai-reopen` (app and command line) |
 
-Check a download with `SHA256SUMS.txt` (`sha256sum -c SHA256SUMS.txt --ignore-missing`).
+Check a download against `SHA256SUMS.txt`: `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux),
+`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (macOS), or `Get-FileHash <file> -Algorithm SHA256`
+(Windows PowerShell).
 
 The executables are not code-signed yet. **Windows:** if SmartScreen appears, click **More info → Run
 anyway**. **macOS:** Control-click the app and choose **Open** the first time (macOS 15+: System Settings →
 Privacy & Security → **Open Anyway**), or run `xattr -dr com.apple.quarantine clai-reopen.app clai-reopen`.
+
+To update, unzip over the previous version: the folder inside is always `clai-reopen`.
 
 Start it, click **Turn on** to start it at sign-in, and after the next restart it offers to reopen
 what was open. See the [README](https://github.com/ScherbakovMike/clai-reopen#readme) for details.

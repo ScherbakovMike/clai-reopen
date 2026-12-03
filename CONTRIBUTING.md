@@ -42,7 +42,7 @@ uv run pytest                     # unit tests (a Tk smoke test needs a display;
   `sys.platform` checks the type checker understands (`assert sys.platform == "win32"` before
   Windows-only imports).
 - **Tests.** Every fix comes with a test that fails without it. The scoring tests in
-  `tests/unit/test_scoring.py` and `test_core_fixes.py` show how to build a fake restart.
+  `tests/unit/test_scoring.py` and `test_detection_edge_cases.py` show how to build a fake restart.
 - Keep lines at most 110 characters; `ruff` enforces the rest.
 
 ## Project layout
@@ -88,7 +88,7 @@ uv run python tools/ui_shots.py build/shots             # Windows: screenshots o
 
 ## Releasing
 
-1. Update `__version__` in `src/clai_reopen/__init__.py` and `version` in `pyproject.toml`.
+1. Update `__version__` in `src/clai_reopen/__init__.py` (the only place the version is kept).
 2. Add a `## [X.Y.Z]` section to [CHANGELOG.md](CHANGELOG.md); it becomes the release notes.
 3. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 

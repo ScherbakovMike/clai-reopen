@@ -44,7 +44,7 @@ DEFAULTS: dict[str, Any] = {
         "enabled": True,
         # fnmatch patterns of distros never to scan.
         "exclude": ["docker-desktop*", "rancher-desktop*", "podman-machine*"],
-        # Distros found without Claude are not booted again for this many days.
+        # Distros found without any supported CLI are not booted again for this many days.
         "recheck_empty_days": 7,
     },
     # Extra Claude config dirs on the local machine (e.g. a second CLAUDE_CONFIG_DIR).

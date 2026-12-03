@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "clai-reopen"
-version = "0.1.0"
+dynamic = ["version"]  # from src/clai_reopen/__init__.py
 description = "Restore the AI coding CLI sessions (Claude Code, OpenAI Codex, Google Antigravity) that were open before a restart, on Windows, WSL, Linux and macOS."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -29,6 +29,7 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Software Development",
   "Topic :: Utilities",
 ]
@@ -49,6 +50,9 @@ clai-reopen = "clai_reopen.cli:main"
 
 [project.gui-scripts]
 clai-reopen-gui = "clai_reopen.cli:gui_main"
+
+[tool.hatch.version]
+path = "src/clai_reopen/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/clai_reopen"]

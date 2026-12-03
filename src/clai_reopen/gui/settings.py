@@ -333,7 +333,7 @@ class SettingsDialog(tk.Toplevel):
                 msg = autostart.disable()
         except OSError as exc:
             messagebox.showerror("clai-reopen", f"Autostart: {exc}", parent=self)
-        # e.g. "WSL has no login autostart…" or "…takes effect at next login": say so, don't swallow it
+        # e.g. "WSL has no sign-in startup…" or "…takes effect at your next sign-in": say so
         plain = msg.startswith("disabled") or (msg.startswith("enabled") and ";" not in msg)
         if msg and not plain:
             messagebox.showinfo("clai-reopen", f"Autostart: {msg}", parent=self)

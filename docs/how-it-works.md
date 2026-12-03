@@ -2,6 +2,8 @@
 
 [← Back to the README](../README.md)
 
+![The All sessions tab: every session from the last 30 days in every environment, with the ones running now marked](images/all-sessions-dark.png)
+
 - [What each CLI leaves behind](#what-each-cli-leaves-behind)
 - [Tiers: was open, probably open, recently active](#tiers)
 - [Snapshots and the startup agent](#snapshots-and-the-startup-agent)
@@ -31,7 +33,7 @@ session is then offered like any other.
 
 | Tier | Shown as | Evidence |
 |---|---|---|
-| A | *was open* | Claude's registry still lists the session but its process is gone; or Codex's lock file was left behind but is no longer held; or clai-reopen's own snapshot taken just before the restart had it open; or the tracking hook (Claude Code) saw it start but never end |
+| A | *was open* (*was working* if it was in the middle of a reply) | Claude's registry still lists the session but its process is gone; or Codex's lock file was left behind but is no longer held; or clai-reopen's own snapshot taken just before the restart had it open; or the tracking hook (Claude Code) saw it start but never end |
 | B | *probably open* | It was open in an older snapshot, or the hook saw it end exactly at shutdown time |
 | C | *recently active* | Its session file was written to within `lookback_hours` (default 12) before the restart |
 
@@ -108,7 +110,7 @@ Windows host. Startup at sign-in is a Windows feature: turn it on in the Windows
 | Windows | One Windows Terminal window (`wt -w clai-reopen`) with a PowerShell tab per session; without Windows Terminal, a console window each |
 | WSL | A Windows Terminal tab running `wsl.exe` in that distro, as that user, in that folder |
 | Linux | `$TERMINAL`, then the desktop's own terminal (for example Ptyxis or GNOME Terminal, Konsole, Xfce Terminal), then kitty, WezTerm, Alacritty, foot, Tilix, Ghostty and `x-terminal-emulator`; without a display, a tmux session `clai-reopen` with a window per session |
-| macOS | Terminal.app (default) or iTerm2 (`terminal.macos`) |
+| macOS | iTerm2 when it is installed, otherwise Terminal.app (choose with `terminal.macos`) |
 
 Each session runs in an interactive login shell, so `PATH` and aliases from your shell's startup
 files apply, and the tab stays open after the CLI exits (`keep_shell_open`).
