@@ -213,7 +213,7 @@ jobs:
       - name: release notes (this version's CHANGELOG section, then the downloads)
         run: |
           v="${GITHUB_REF_NAME#v}"
-          awk -v v="$v" 'index($0, "## [" v "]") == 1 {f = 1; next} f && /^## \[/ {exit} f' CHANGELOG.md > notes.md
+          awk -v v="$v" 'index($0, "## [" v "]") == 1 {f = 1; next} f && (/^## \[/ || /^\[[^]]+\]: /) {exit} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "CHANGELOG.md has no section for $v"; exit 1; }
           cat packaging/release-downloads.md >> notes.md
           cat notes.md

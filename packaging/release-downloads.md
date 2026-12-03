@@ -1,5 +1,7 @@
 
-### Downloads
+---
+
+### Which file do I need?
 
 | Platform | File |
 |---|---|
@@ -11,6 +13,9 @@
 Check a download against `SHA256SUMS.txt`: `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux),
 `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (macOS), or `Get-FileHash <file> -Algorithm SHA256`
 (Windows PowerShell).
+
+Each archive also carries a build provenance attestation, which proves that GitHub Actions built it from
+this release's tag: `gh attestation verify <file> -R ScherbakovMike/clai-reopen`.
 
 The executables are not code-signed yet. **Windows:** if SmartScreen appears, click **More info → Run
 anyway**. **macOS:** Control-click the app and choose **Open** the first time (macOS 15+: System Settings →
