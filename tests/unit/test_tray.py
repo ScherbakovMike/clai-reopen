@@ -188,6 +188,7 @@ def _minimize(root, app):
         pytest.skip("no window manager here to minimize the window")
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="macOS: minimizing goes to the Dock (next test)")
 def test_minimize_hides_into_the_tray_and_the_icon_brings_it_back(root, dirs):
     app, (tray,) = _app(root)
     _minimize(root, app)
@@ -203,6 +204,15 @@ def test_minimize_hides_into_the_tray_and_the_icon_brings_it_back(root, dirs):
     _minimize(root, app)
     _wait(root, lambda: app.hidden_to_tray)
     assert len(tray.notes) == 1
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the macOS convention")
+def test_macos_minimize_still_goes_to_the_dock(root, dirs):
+    app, (tray,) = _app(root, resident=True)
+    _minimize(root, app)
+    time.sleep(0.2)
+    root.update()
+    assert not app.hidden_to_tray and root.state() == "iconic" and tray.calls == []
 
 
 def test_without_a_visible_icon_minimize_is_a_plain_minimize(root, dirs):

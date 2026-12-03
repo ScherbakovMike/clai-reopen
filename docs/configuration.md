@@ -50,7 +50,7 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 | `lookback_hours` | How long before the restart a session counts as *recently active* (tier C) |
 | `all_days`, `all_max_per_env` | How far back, and how many per environment, the **All sessions** tab lists |
 | `agent_interval_sec`, `agent_resident` | How often the startup agent snapshots live sessions, and whether it keeps running after the window closes |
-| `tray` | Show an icon in the system tray (menu bar on macOS) while the window or the agent runs. Minimizing hides the window there, and so does closing the startup agent's window |
+| `tray` | Show an icon in the system tray (menu bar on macOS) while the window or the agent runs. Minimizing hides the window there (on macOS it goes to the Dock as usual), and so does closing the startup agent's window |
 | `keep_shell_open` | Keep the terminal tab open (in a login shell) after the CLI exits |
 | `theme` | `auto` (match the system), `light` or `dark` |
 | `terminal.windows` | `auto` (Windows Terminal if present), `wt` or `console` |

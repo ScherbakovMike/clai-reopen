@@ -41,8 +41,12 @@ AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in c
 
 def tray_hint(missing: bool) -> str:
     """What the tray switch does, and why no icon may be showing."""
-    text = ("Minimize the window to put it there, and click the icon to bring it back. While clai-reopen "
-            "watches in the background, closing the window puts it there too.")
+    if sys.platform == "darwin":  # minimizing goes to the Dock, as on every Mac
+        text = ("Click the icon to open the window. While clai-reopen watches in the background, closing the "
+                "window puts it there.")
+    else:
+        text = ("Minimize the window to put it there, and click the icon to bring it back. While clai-reopen "
+                "watches in the background, closing the window puts it there too.")
     if sys.platform.startswith("linux"):
         text += " Needs a desktop with a tray (on GNOME, the AppIndicator extension)."
     if missing:

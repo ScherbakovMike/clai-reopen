@@ -799,7 +799,9 @@ class App:
         return self.tray is not None and self.tray.visible
 
     def _on_unmap(self, e):
-        if e.widget is self.root and not self.closed:
+        # macOS keeps its own convention: a minimized window goes to the Dock (and Tk 9 cannot withdraw a
+        # window that is already there; it stays "iconic"). The menu bar icon still opens the window.
+        if e.widget is self.root and not self.closed and sys.platform != "darwin":
             self.root.after_idle(self._minimized)  # the state reads "iconic" once the unmap is done
 
     def _minimized(self):

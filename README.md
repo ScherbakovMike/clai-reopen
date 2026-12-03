@@ -54,8 +54,8 @@ the machine went down and reopens them for you.
 - **Starts with you, if you want.** With startup at sign-in on, the window only appears after a restart
   that interrupted something. It needs no admin rights.
 - **Out of the way in the tray.** While it runs, its icon sits in the system tray (the menu bar on
-  macOS). Minimize the window to put it there, and click the icon to bring it back. Starting the app
-  again brings the open window forward instead of opening a second one.
+  macOS). On Windows and Linux, minimize the window to put it there; click the icon to bring it back.
+  Starting the app again brings the open window forward instead of opening a second one.
 - **Careful by default.**
   - It never changes the CLIs' settings; the tracking hook is opt-in.
   - It never opens a second copy of a session that is still running.
@@ -140,9 +140,10 @@ In the window:
 - **All sessions** browses everything from the last 30 days, in every environment.
 - Keyboard: `Ctrl+Enter` reopens the checked sessions, `Ctrl+F` searches, `Ctrl+1` / `Ctrl+2` switch
   tabs, `F5` scans again.
-- Minimize the window to hide it in the system tray (the menu bar on macOS). Click the icon to bring
-  it back; its menu also has **Quit**. With startup on, closing the window puts it there too, because
-  the background watcher keeps running.
+- On Windows and Linux, minimize the window to hide it in the system tray (on a Mac, minimizing goes
+  to the Dock as usual). Click the icon, in the tray or the macOS menu bar, to bring the window back;
+  its menu also has **Quit**. With startup on, closing the window puts it there too, because the
+  background watcher keeps running.
 
 ## Supported CLIs
 
@@ -239,7 +240,7 @@ its lock files, so only a snapshot taken while it ran can prove it was open.
 - **Windows 11** puts new icons in the overflow behind the **^** next to the clock. Drag the icon onto
   the taskbar to keep it in sight.
 - **macOS** shows it in the menu bar, near the clock. While the window is hidden there, the app has
-  no Dock icon.
+  no Dock icon. Minimizing still sends the window to the Dock, as on any Mac.
 - **Linux** desktops show it if they have a tray: KDE Plasma, XFCE, Cinnamon, MATE, LXQt and Budgie
   do. GNOME needs the AppIndicator extension, which Ubuntu includes. Without a tray, minimizing works
   as usual.

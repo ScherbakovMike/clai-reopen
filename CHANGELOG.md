@@ -12,7 +12,8 @@ All notable changes to clai-reopen are listed here. The format follows
   on Linux (KDE, GNOME with the AppIndicator extension, XFCE and others). It shows the app's own icon.
   Click it to open the window; its menu has **Open** and **Quit**. It is on by default and can be
   turned off in Settings → Startup.
-- Minimizing the window hides it in the tray. The startup agent's window goes there when closed, and
+- On Windows and Linux, minimizing the window hides it in the tray (on macOS it still goes to the
+  Dock). On every platform the startup agent's window goes there when closed, and
   after a sign-in with nothing to offer the agent waits there instead of running invisibly. **Quit**
   stops it until the next sign-in.
 - Starting the app again brings the open (or hidden) window forward instead of opening a second one.
