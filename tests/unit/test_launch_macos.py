@@ -66,6 +66,46 @@ def test_terminal_failure_is_reported_and_file_removed(tmp_path, monkeypatch):
     assert not list(tmp_path.glob("*.command"))
 
 
+
+TIMED_OUT = "_LSOpenURLsWithCompletionHandler() failed ... with error -1712 for the file x.command."
+
+
+def test_timed_out_open_that_terminal_ran_later_is_not_opened_again(tmp_path, monkeypatch):
+    """-1712 while Terminal is busy: it may still run the script (which deletes itself): no second copy."""
+    monkeypatch.setattr(macos.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(macos, "RAN_WAIT_S", 0.5)
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        os.unlink(argv[3])  # Terminal handles the late event and the script deletes itself
+        return SimpleNamespace(returncode=1, stderr=TIMED_OUT)
+
+    monkeypatch.setattr(macos.subprocess, "run", run)
+    assert macos.launch([item()], keep_open=True, preferred="terminal") == [f"opened in Terminal: {SID[:8]}"]
+    assert len(calls) == 1
+
+
+def test_timed_out_open_is_tried_again_when_the_script_did_not_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(macos.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(macos, "RAN_WAIT_S", 0.3)
+    results = [SimpleNamespace(returncode=1, stderr=TIMED_OUT), SimpleNamespace(returncode=0, stderr="")]
+    calls = []
+    monkeypatch.setattr(macos.subprocess, "run", lambda argv, **kw: calls.append(argv) or results.pop(0))
+    assert macos.launch([item()], keep_open=True, preferred="terminal") == [f"opened in Terminal: {SID[:8]}"]
+    assert len(calls) == 2 and calls[0] == calls[1]
+
+
+def test_open_that_keeps_timing_out_is_an_error(tmp_path, monkeypatch):
+    monkeypatch.setattr(macos.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(macos, "RAN_WAIT_S", 0.1)
+    calls = []
+    monkeypatch.setattr(macos.subprocess, "run",
+                        lambda argv, **kw: calls.append(argv) or SimpleNamespace(returncode=1, stderr=TIMED_OUT))
+    out = macos.launch([item()], keep_open=True, preferred="terminal")
+    assert out[0].startswith(f"ERROR {SID[:8]}: Terminal could not be opened") and len(calls) == macos.OPEN_ATTEMPTS
+    assert not list(tmp_path.glob("*.command"))
+
 def test_iterm_permission_refused_falls_back_to_terminal_once(tmp_path, monkeypatch):
     monkeypatch.setattr(macos.tempfile, "tempdir", str(tmp_path))
     calls = []

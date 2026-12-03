@@ -16,6 +16,7 @@ import os
 import shlex
 import subprocess
 import tempfile
+import time
 
 from clai_reopen.launch.envclean import clean_env
 from clai_reopen.launch.spec import LaunchItem
@@ -39,6 +40,9 @@ end run
 
 # osascript waits for an unanswered permission prompt; Apple events give up after 2 minutes anyway
 OSASCRIPT_TIMEOUT = 150
+# `open -a Terminal` tries per session, and how long to wait for a script whose open event timed out
+OPEN_ATTEMPTS = 3
+RAN_WAIT_S = 5.0
 
 
 def iterm_installed() -> bool:
@@ -84,15 +88,36 @@ def iterm_argv(item: LaunchItem) -> list[str]:
     return ["osascript", "-e", ITERM_SCRIPT, _cwd(item), item.command_line()]
 
 
+def _ran(path: str, wait_s: float) -> bool:
+    """Whether Terminal ran the script (it deletes itself first thing), waiting up to wait_s."""
+    deadline = time.monotonic() + wait_s
+    while os.path.exists(path):
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.25)
+    return True
+
+
 def _open_in_terminal(item: LaunchItem, keep_open: bool) -> str:
     path = write_command_file(item, keep_open)
-    try:
-        res = subprocess.run(open_argv(path), capture_output=True, text=True, env=clean_env(), timeout=60)
+    ok = f"opened in Terminal: {item.session_id[:8]}"
+    err = ""
+    for _ in range(OPEN_ATTEMPTS):
+        try:
+            res = subprocess.run(open_argv(path), capture_output=True, text=True, env=clean_env(), timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            err = str(exc)
+            break
         if res.returncode == 0:
-            return f"opened in Terminal: {item.session_id[:8]}"
+            return ok
         err = res.stderr.strip() or f"open exited with {res.returncode}"
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        err = str(exc)
+        # -1712: the Apple event timed out, typically while Terminal is still busy opening the windows
+        # before this one. It may yet handle the late event: only open again if the script did not run,
+        # so a session is never opened twice
+        if "-1712" not in err:
+            break
+        if _ran(path, RAN_WAIT_S):
+            return ok
     try:
         os.unlink(path)
     except OSError:

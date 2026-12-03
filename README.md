@@ -72,6 +72,14 @@ the machine went down and reopens them for you.
 Every version, its release notes and `SHA256SUMS.txt` are on the
 [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
+
+> [!NOTE]
+> The executables are not code-signed yet.
+> - **Windows:** if SmartScreen says *Windows protected your PC*, click **More info → Run anyway**.
+> - **macOS:** the first time, Control-click `clai-reopen.app` and choose **Open**. On macOS 15 or
+>   later, try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
+>   Alternatively: `xattr -dr com.apple.quarantine clai-reopen.app clai-reopen`
+
 <details>
 <summary><b>Verify a download</b></summary>
 
@@ -90,13 +98,6 @@ that proves which workflow run built them:
 `gh attestation verify clai-reopen-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
-
-> [!NOTE]
-> The executables are not code-signed yet.
-> - **Windows:** if SmartScreen says *Windows protected your PC*, click **More info → Run anyway**.
-> - **macOS:** the first time, Control-click `clai-reopen.app` and choose **Open**. On macOS 15 or
->   later, try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
->   Alternatively: `xattr -dr com.apple.quarantine clai-reopen.app clai-reopen`
 
 <details>
 <summary><b>Install from source instead</b> (Python 3.10 or newer)</summary>
