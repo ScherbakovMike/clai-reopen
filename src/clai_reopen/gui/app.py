@@ -766,7 +766,20 @@ class App:
         self.root.lift()
         self.root.attributes("-topmost", True)
         self.root.after(1500, lambda: self.closed or self.root.attributes("-topmost", False))
-        self.root.focus_force()
+        self._focus_when_mapped()
+
+    def _focus_when_mapped(self, tries: int = 40):
+        """Take the keyboard focus once the window is on screen. X11 maps windows asynchronously, and
+        `focus -force` on one that is not mapped yet does nothing useful (Tk 8.6 can even crash)."""
+        if self.closed:
+            return
+        try:
+            if self.root.winfo_ismapped():
+                self.root.focus_force()
+            elif tries:
+                self.root.after(50, lambda: self._focus_when_mapped(tries - 1))
+        except tk.TclError:
+            pass
 
     # -- tray ---------------------------------------------------------------------------------------
     def start_tray(self):

@@ -13,6 +13,19 @@ from clai_reopen import tray as tray_mod
 from clai_reopen.tray import icon
 
 
+@pytest.fixture(autouse=True)
+def _no_forced_focus_on_x11(monkeypatch):
+    """Tk 8.6 on X11 crashes in `focus -force` once an earlier root in the same process was hidden and then
+    destroyed (Ubuntu's Tk 8.6.12 under Xvfb). The app has one root per process and exits after Quit, and
+    hide/show cycles on one root are fine, so only these tests (a new root each) meet it."""
+    if sys.platform.startswith("linux"):
+        try:
+            from clai_reopen.gui import app as app_mod
+        except ImportError:  # no tkinter: the window tests skip anyway
+            return
+        monkeypatch.setattr(app_mod.App, "_focus_when_mapped", lambda self, tries=40: None)
+
+
 @pytest.fixture
 def dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(tmp_path / "state"))
