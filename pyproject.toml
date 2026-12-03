@@ -60,6 +60,8 @@ packages = ["src/clai_reopen"]
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
 addopts = "-q"
+# a test still running after 2 minutes has hung: print every thread's stack (CI's job timeout ends it)
+faulthandler_timeout = 120
 
 [tool.ruff]
 line-length = 110

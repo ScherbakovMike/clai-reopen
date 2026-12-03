@@ -25,6 +25,7 @@ jobs:
         os: [ubuntu-22.04, windows-latest, macos-latest]
         python: ["3.10", "3.14"]  # the oldest supported and the newest
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15  # the tests take about a minute; a hang must fail fast, not after 6 hours
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -135,6 +136,7 @@ jobs:
           - { os: macos-latest, platform: macos-arm64 }
           - { os: macos-15-intel, platform: macos-x64 }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -182,6 +184,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [build, macos-e2e]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
       id-token: write  # build provenance attestations
