@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import uuid
 from pathlib import Path
 
@@ -159,3 +160,28 @@ def store(tmp_path):
     from clai_reopen.detect.store import Store
 
     return Store(tmp_path / "state")
+
+
+@pytest.fixture
+def root():
+    """A Tk root for one GUI test, hidden like the window of an autostart.
+
+    Except with Tk 8.6 on macOS, where it stays shown: there, once an earlier root in the same process
+    was destroyed (every GUI test after the first), a hidden root's `update()` never returns after a
+    rescan. Tk's macOS event loop keeps posting itself a redraw (seen with Tk 8.6.13 and 8.6.16; fine
+    with Tk 9). The app makes one root per process, so only tests meet this.
+    """
+    tk = pytest.importorskip("tkinter")
+    try:
+        r = tk.Tk()
+    except tk.TclError as exc:
+        pytest.skip(f"no display: {exc}")
+    except RuntimeError as exc:  # a Python built against other Tk headers than the Tk it loads
+        pytest.skip(f"this Python's Tk is broken: {exc}")
+    if not (sys.platform == "darwin" and tk.TkVersion < 9):
+        r.withdraw()
+    yield r
+    try:
+        r.destroy()
+    except tk.TclError:
+        pass

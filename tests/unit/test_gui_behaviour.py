@@ -18,20 +18,6 @@ B = 1_796_200_000_000
 
 
 @pytest.fixture
-def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f"no display: {exc}")
-    r.withdraw()
-    yield r
-    try:
-        r.destroy()
-    except tk.TclError:
-        pass
-
-
-@pytest.fixture
 def dirs(tmp_path, monkeypatch):
     monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("CLAI_REOPEN_CONFIG_DIR", str(tmp_path / "cfg"))
@@ -239,3 +225,15 @@ def test_copy_command_quoting():
     lin = Env("linux:x", "linux", "Linux", Path("."), Path("."))
     c = Candidate(env=lin, session_id=ID, state=ST_INTERRUPTED, cwd="/home/u/it's here", tool="codex")
     assert copy_command(c, "codex") == f"cd '/home/u/it'\"'\"'s here' && codex resume {ID}"
+
+
+@pytest.mark.parametrize("error", [tk.TclError("no display name"),
+                                   RuntimeError("tk.h version (8.5) doesn't match libtk.a version (8.6)")])
+def test_no_usable_tk_is_a_message_not_a_traceback(monkeypatch, capsys, error):
+    def broken(*a, **kw):
+        raise error
+
+    monkeypatch.setattr(app_mod.tk, "Tk", broken)
+    monkeypatch.setattr(app_mod.tk, "TkVersion", 8.6)
+    assert app_mod.run_gui() == 2
+    assert "cannot open a window" in capsys.readouterr().err

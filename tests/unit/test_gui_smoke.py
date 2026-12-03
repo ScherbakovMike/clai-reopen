@@ -10,20 +10,6 @@ tk = pytest.importorskip("tkinter")
 B = 1_796_200_000_000
 
 
-@pytest.fixture
-def root():
-    try:
-        r = tk.Tk()
-    except tk.TclError as exc:
-        pytest.skip(f"no display: {exc}")
-    r.withdraw()
-    yield r
-    try:
-        r.destroy()
-    except tk.TclError:
-        pass
-
-
 def _wait(root, app):
     for _ in range(300):
         root.update()

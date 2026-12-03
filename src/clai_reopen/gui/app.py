@@ -1138,7 +1138,8 @@ def run_gui(autostart: bool = False, demo: bool = False, theme: str | None = Non
     _dpi_aware()
     try:
         root = tk.Tk(className="clai-reopen")
-    except tk.TclError as exc:
+    except (tk.TclError, RuntimeError) as exc:  # RuntimeError: Python built against other Tk headers
+        log.error("cannot open a window: %s", exc)
         print(f"clai-reopen: cannot open a window ({exc}). Use `clai-reopen list` / `open` instead.",
               file=sys.stderr)
         return 2
