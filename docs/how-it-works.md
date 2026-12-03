@@ -1,0 +1,127 @@
+# How clai-reopen works
+
+[← Back to the README](../README.md)
+
+- [What each CLI leaves behind](#what-each-cli-leaves-behind)
+- [Tiers: was open, probably open, recently active](#tiers)
+- [Snapshots and the startup agent](#snapshots-and-the-startup-agent)
+- [The restart point (epoch)](#the-restart-point-epoch)
+- [The optional tracking hook](#the-optional-tracking-hook-claude-code)
+- [WSL](#wsl)
+- [Reopening](#reopening)
+- [Running it from inside a Claude session](#running-it-from-inside-a-claude-session)
+
+## What each CLI leaves behind
+
+| CLI | While a session runs | After a crash or restart |
+|---|---|---|
+| **Claude Code** | A registry entry per running session (`~/.claude/sessions/<pid>.json`) and a transcript (`~/.claude/projects/<folder>/<session-id>.jsonl`) | The registry entry stays behind until the next `claude` start prunes it; its process is gone |
+| **Codex** | Holds `thread-writer-locks/<id>.lock` and deletes it on a clean exit | The lock file is still there, but nobody holds it |
+| **Antigravity** | Holds `presence/<id>.lock` while a conversation is open | The lock file stays forever, so it proves nothing after a restart |
+
+Non-interactive runs are skipped: `claude -p`, `codex exec`, and Antigravity print runs whose only
+workspace is a temporary folder.
+
+**Codex's background service.** When a Codex terminal is closed without `/exit`, the Codex app-server
+keeps the session alive, so clai-reopen shows it as *running*. Use `codex resume <id>`, or
+`clai-reopen open --force <id>`, to attach a terminal again. A restart ends that service, and the
+session is then offered like any other.
+
+## Tiers
+
+| Tier | Shown as | Evidence |
+|---|---|---|
+| A | *was open* | Claude's registry still lists the session but its process is gone; or Codex's lock file was left behind but is no longer held; or clai-reopen's own snapshot taken just before the restart had it open; or the tracking hook (Claude Code) saw it start but never end |
+| B | *probably open* | It was open in an older snapshot, or the hook saw it end exactly at shutdown time |
+| C | *recently active* | Its session file was written to within `lookback_hours` (default 12) before the restart |
+
+Tiers A and B are pre-selected in the window and are what `clai-reopen open` reopens by default.
+Not offered:
+- sessions that are running right now (checked again just before launching);
+- sessions already reopened, by this or another clai-reopen window;
+- sessions you dismissed;
+- sessions you closed yourself (`/exit`, `/clear`), when the tracking hook is installed.
+
+Evidence older than the previous restart, or more than a week old, is ignored, so leftovers from an
+older crash are not offered again.
+
+## Snapshots and the startup agent
+
+The next time any `claude` starts, Claude Code prunes the registry entries of dead sessions, and
+Antigravity's lock files never tell anything after a restart. So the startup agent keeps watching in
+the background: every 60 seconds it records which sessions of every CLI are live. That is cheap, and
+it never wakes a stopped WSL distro. After a reboot those snapshots still say what was open, even if
+you started a CLI before opening clai-reopen.
+
+This is why Antigravity conversations can only be offered as *was open* when the agent was running
+before the restart. Without it they are at best *recently active*.
+
+## The restart point (epoch)
+
+"Before the restart" means before the start of the current epoch:
+
+| Environment | Epoch start |
+|---|---|
+| Windows | The sign-in time of your Windows session, so Fast Startup (which skips a real boot) doesn't confuse it |
+| macOS | Boot time (`kern.boottime`) |
+| Linux and WSL | Boot time plus the start of PID 1, so `wsl --shutdown` or `wsl -t <distro>` counts as a restart of that distro |
+
+## The optional tracking hook (Claude Code)
+
+`clai-reopen hook install` (or **Settings → Tracking hook → Install** for each environment) adds a
+`SessionStart` and `SessionEnd` hook to Claude Code's settings (`~/.claude/settings.json`, or the one
+in `$CLAUDE_CONFIG_DIR`) in every reachable environment; `--env TEXT` limits it to some.
+
+- The hook is a one-line command that writes its JSON input to `~/.clai-reopen/events/`. It does not
+  call clai-reopen, so the app doesn't have to be installed inside WSL distros.
+- Windows runs it with PowerShell; Linux, macOS and WSL with `sh`.
+- A timestamped backup of `settings.json` is made first, and `hook uninstall` removes exactly what was
+  added. A `settings.json` that isn't valid JSON is never touched.
+- Installing or uninstalling starts stopped WSL distros.
+- Claude Code only runs hooks in folders you have trusted.
+- Codex and Antigravity have no such hook; their lock files and the snapshots provide the evidence.
+
+## WSL
+
+Run on Windows, one clai-reopen covers the host and every WSL distro. It:
+- lists the distros from the registry, excluding `docker-desktop*`, `rancher-desktop*` and
+  `podman-machine*` (see `wsl.exclude` in the [configuration](configuration.md));
+- finds each distro's users in its `/etc/passwd` (root and uids 1000 to 59999) and reads their
+  `~/.claude`, `~/.codex` and `~/.gemini/antigravity-cli` over `\\wsl.localhost\<distro>`;
+- reading a stopped distro starts it, so distros where none of the three CLIs was found are not
+  started again for 7 days (`wsl.recheck_empty_days`), and the background agent never starts a
+  stopped distro;
+- checks Claude's liveness with one `wsl.exe -d <distro> -u root -e sh -s` probe per running distro,
+  and tests Codex's and Antigravity's lock files inside the distro;
+- reopens a WSL session in a Windows Terminal tab as
+  `wsl.exe -d <distro> -u <user> --cd <cwd> -e <login shell> -l -i -c "<cli> <resume args> || true && exec <shell> -l"`;
+- calls each CLI by its Linux path (for example `~/.local/bin/codex`). WSL appends the Windows `PATH`,
+  so a bare `codex` in a distro without its own copy would start the Windows one.
+
+Run inside WSL (the window needs WSLg, included with Windows 11), it covers its own distro and the
+Windows host. Startup at sign-in is a Windows feature: turn it on in the Windows app.
+
+## Reopening
+
+| Where the session ran | How it reopens |
+|---|---|
+| Windows | One Windows Terminal window (`wt -w clai-reopen`) with a PowerShell tab per session; without Windows Terminal, a console window each |
+| WSL | A Windows Terminal tab running `wsl.exe` in that distro, as that user, in that folder |
+| Linux | `$TERMINAL`, then the desktop's own terminal (for example Ptyxis or GNOME Terminal, Konsole, Xfce Terminal), then kitty, WezTerm, Alacritty, foot, Tilix, Ghostty and `x-terminal-emulator`; without a display, a tmux session `clai-reopen` with a window per session |
+| macOS | Terminal.app (default) or iTerm2 (`terminal.macos`) |
+
+Each session runs in an interactive login shell, so `PATH` and aliases from your shell's startup
+files apply, and the tab stays open after the CLI exits (`keep_shell_open`).
+
+**macOS.** Terminal.app opens each session through a temporary, self-deleting `.command` file
+(`open -a Terminal`), so macOS asks for no permission. iTerm2 is driven with AppleScript, so macOS asks
+once for permission to control iTerm. If you refuse, clai-reopen falls back to Terminal. You can
+change that choice under System Settings → Privacy & Security → Automation.
+
+## Running it from inside a Claude session
+
+You can run clai-reopen from a terminal that a Claude session started, for example with
+`! clai-reopen open`. Claude Code marks its child processes with environment variables such as
+`CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`, and a `claude` that inherits them stops saving its
+transcript. clai-reopen removes exactly those per-session markers before opening terminals, so
+reopened sessions behave normally. Your own settings, such as `CLAUDE_CODE_USE_BEDROCK`, are kept.

@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an idea, or support for another CLI or terminal
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would it solve?
+      placeholder: I use WezTerm on Windows and would like sessions to open there...
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried or considered instead?

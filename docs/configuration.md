@@ -1,0 +1,97 @@
+# Configuration
+
+[← Back to the README](../README.md)
+
+Most people never need to edit anything: the window's **Settings** covers startup, the terminal, the
+lookback, the theme and the tracking hook. Everything else is in a JSON file.
+
+## The config file
+
+`clai-reopen doctor` prints where it lives:
+
+| Windows | Linux and WSL | macOS |
+|---|---|---|
+| `%APPDATA%\clai-reopen\config.json` | `~/.config/clai-reopen/config.json` | `~/Library/Application Support/clai-reopen/config.json` |
+
+The keys, with their defaults:
+
+```json
+{
+  "lookback_hours": 12,
+  "all_days": 30,
+  "all_max_per_env": 300,
+  "agent_interval_sec": 60,
+  "agent_resident": true,
+  "keep_shell_open": true,
+  "theme": "auto",
+  "terminal": {
+    "windows": "auto",          "windows_shell": "auto",
+    "linux": "auto",            "macos": "auto",
+    "template": null,           "wt_window": "clai-reopen"
+  },
+  "wsl": {
+    "enabled": true,
+    "exclude": ["docker-desktop*", "rancher-desktop*", "podman-machine*"],
+    "recheck_empty_days": 7
+  },
+  "extra_claude_dirs": [],
+  "include_windows_host_from_wsl": true
+}
+```
+
+Missing keys keep their defaults and objects are merged key by key, but **a list replaces the default
+list**: to exclude one more distro, repeat the three default patterns and add yours.
+
+| Key | Meaning |
+|---|---|
+| `lookback_hours` | How long before the restart a session counts as *recently active* (tier C) |
+| `all_days`, `all_max_per_env` | How far back, and how many per environment, the **All sessions** tab lists |
+| `agent_interval_sec`, `agent_resident` | How often the startup agent snapshots live sessions, and whether it keeps running after the window closes |
+| `keep_shell_open` | Keep the terminal tab open (in a login shell) after the CLI exits |
+| `theme` | `auto` (match the system), `light` or `dark` |
+| `terminal.windows` | `auto` (Windows Terminal if present), `wt` or `console` |
+| `terminal.windows_shell` | Shell for Windows-native tabs: `auto` (pwsh, then powershell), `pwsh`, `powershell` or `cmd` |
+| `terminal.linux` | `auto`, `gnome-terminal`, `ptyxis`, `konsole`, `xfce4-terminal`, `kitty`, `wezterm`, `alacritty`, `foot`, `tilix`, `ghostty`, `x-terminal-emulator` or `tmux` |
+| `terminal.macos` | `auto` (iTerm2 if installed, else Terminal), `terminal` or `iterm` |
+| `terminal.template` | An argv list for any other terminal. Placeholders: `{cwd}`, `{cmd}`, `{title}`, `{shell}`, `{session_id}`. Example: `["kitty", "--directory", "{cwd}", "sh", "-c", "{cmd}"]` |
+| `terminal.wt_window` | The Windows Terminal window that new tabs go to |
+| `wsl.enabled`, `wsl.exclude`, `wsl.recheck_empty_days` | Scan WSL distros; which ones to skip (glob patterns); how long to leave alone a distro where no CLI was found |
+| `extra_claude_dirs` | More Claude Code config folders on this machine (for example a second `CLAUDE_CONFIG_DIR`) |
+| `include_windows_host_from_wsl` | When run inside WSL, also show the Windows host's sessions |
+
+## Files and environment variables
+
+| What | Windows | Linux and WSL | macOS |
+|---|---|---|---|
+| Config | `%APPDATA%\clai-reopen\` | `$XDG_CONFIG_HOME/clai-reopen/` (`~/.config/clai-reopen/`) | `~/Library/Application Support/clai-reopen/` |
+| State (`state.json`) and log (`clai-reopen.log`) | `%LOCALAPPDATA%\clai-reopen\` | `$XDG_STATE_HOME/clai-reopen/` (`~/.local/state/clai-reopen/`) | `~/Library/Application Support/clai-reopen/` |
+| Hook events (Claude Code) | `%USERPROFILE%\.clai-reopen\events\` | `~/.clai-reopen/events/` | `~/.clai-reopen/events/` |
+| Startup at sign-in | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\clai-reopen` | `~/.config/autostart/clai-reopen.desktop` | `~/Library/LaunchAgents/io.github.clai-reopen.agent.plist` |
+
+What the files hold:
+- `state.json`: session ids, folders, session names and titles, and timestamps (snapshots, reopened
+  and dismissed sessions);
+- `clai-reopen.log`: what was scanned and launched (never prompt text);
+- the hook's event files (Claude Code only): the hook input of each session start and end (session
+  id, folder, transcript path). Old ones are deleted.
+
+When SQLite can't open Antigravity's database over `\\wsl.localhost`, clai-reopen reads a temporary
+copy and deletes it right away.
+
+Environment variables:
+- `CLAI_REOPEN_CONFIG_DIR` and `CLAI_REOPEN_STATE_DIR` override the config and state folders.
+- `CLAUDE_CONFIG_DIR` (Claude Code's folder, default `~/.claude`) and `CODEX_HOME` (Codex's folder,
+  default `~/.codex`) are honoured for the local environment.
+- `CLAI_REOPEN_FAKE_EPOCH_MS` is for tests only: it pretends the machine restarted at that time.
+
+## Uninstalling completely
+
+```sh
+clai-reopen autostart disable
+clai-reopen hook uninstall      # only if you installed the tracking hook (all environments)
+pipx uninstall clai-reopen      # or: uv tool uninstall clai-reopen, or delete the downloaded files
+```
+
+Then delete the config and state folders above and `~/.clai-reopen/` in each environment.
+`hook install` leaves timestamped backups (`settings.json.clai-reopen-<time>.bak`) next to Claude
+Code's `settings.json`; delete them when you no longer need them.

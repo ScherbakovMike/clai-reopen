@@ -1,0 +1,74 @@
+name: Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this! Before pasting any output, look it over: it can contain folder names and session titles.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      placeholder: After a restart, a Codex session that was open in WSL was not offered...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open two Claude Code sessions in WSL
+        2. Restart Windows
+        3. Open clai-reopen
+  - type: input
+    id: version
+    attributes:
+      label: clai-reopen version
+      description: "`clai-reopen --version`"
+      placeholder: clai-reopen 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Where does it run?
+      multiple: true
+      options:
+        - Windows
+        - WSL
+        - Linux
+        - macOS
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it?
+      options:
+        - Downloaded executable
+        - pipx / uv tool from git
+        - From a source checkout
+    validations:
+      required: true
+  - type: dropdown
+    id: clis
+    attributes:
+      label: Which CLIs are involved?
+      multiple: true
+      options:
+        - Claude Code
+        - Codex
+        - Antigravity
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `clai-reopen doctor` and `clai-reopen list -v`
+      description: Edit out anything private.
+      render: text
+  - type: textarea
+    id: log
+    attributes:
+      label: Relevant lines from clai-reopen.log
+      description: "`clai-reopen doctor` prints where the log is. It never contains prompt text."
+      render: text

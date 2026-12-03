@@ -1,0 +1,96 @@
+# Contributing to clai-reopen
+
+Thanks for helping! Bug reports, ideas and pull requests are all welcome.
+
+- **Found a bug?** [Open an issue](https://github.com/ScherbakovMike/clai-reopen/issues/new/choose) with
+  your OS, how you installed clai-reopen, and the output of `clai-reopen doctor` and `clai-reopen list -v`
+  (look it over first: it contains folder names and session titles).
+- **Have an idea?** Open an issue before a large pull request, so we can agree on the approach.
+- **Security problem?** Please don't open a public issue; see [SECURITY.md](SECURITY.md).
+
+## Development setup
+
+You need Python 3.10 or newer and [uv](https://docs.astral.sh/uv/) (or plain `pip`).
+
+```sh
+git clone https://github.com/ScherbakovMike/clai-reopen
+cd clai-reopen
+uv sync --extra dev               # .venv with pytest, ruff and pyright
+uv run clai-reopen gui --demo     # the window with made-up sessions: safe to click around
+uv run clai-reopen list -v        # the real thing, read-only
+```
+
+Without uv: `python -m venv .venv`, activate it, then `pip install -e ".[dev]"`.
+
+## Checks
+
+CI runs these on Windows, Linux and macOS with Python 3.10 and 3.13. Please run them before pushing:
+
+```sh
+uv run ruff check src tests tools
+uv run pyright src                # strict about platforms: CI type-checks as each OS
+uv run pytest                     # unit tests (a Tk smoke test needs a display; CI uses xvfb on Linux)
+```
+
+## Guidelines
+
+- **Standard library only** at runtime. Dev tools may add dependencies.
+- **Never lose or duplicate a session.** When the app can't tell whether a session is running, it must
+  not offer a second copy. When evidence is a guess, it must not be recorded as a snapshot.
+- **Privacy.** No network calls. Never write prompt text to the log; ids and outcomes are fine.
+- **Cross-platform.** Code paths for Windows, WSL, Linux and macOS are all exercised in CI. Use
+  `sys.platform` checks the type checker understands (`assert sys.platform == "win32"` before
+  Windows-only imports).
+- **Tests.** Every fix comes with a test that fails without it. The scoring tests in
+  `tests/unit/test_scoring.py` and `test_core_fixes.py` show how to build a fake restart.
+- Keep lines at most 110 characters; `ruff` enforces the rest.
+
+## Project layout
+
+| Path | What |
+|---|---|
+| `src/clai_reopen/cli.py` | Command line (`list`, `open`, `dismiss`, `agent`, `hook`, `autostart`, `doctor`) |
+| `src/clai_reopen/tools/` | One module per CLI (Claude Code, Codex, Antigravity): where its sessions live, how to resume |
+| `src/clai_reopen/sources/` | Environments: this machine, WSL distros, the Windows host seen from WSL |
+| `src/clai_reopen/detect/` | Scanning, scoring into tiers, and the state store (snapshots, reopened, dismissed) |
+| `src/clai_reopen/launch/` | Terminal launchers per OS (Windows Terminal, WSL, Linux terminals, tmux, macOS) |
+| `src/clai_reopen/sysinfo/` | Boot time, process liveness, lock-file probes |
+| `src/clai_reopen/gui/` | The Tkinter window (`--demo` shows made-up data) |
+| `packaging/` | PyInstaller build, icons (`make_icons.py`), release notes footer |
+| `tests/unit/` | Unit tests (pytest) |
+| `tests/e2e/` | End-to-end tests with real CLIs (see below) |
+| `tools/` | Developer tools: window screenshots for the docs |
+
+## End-to-end tests
+
+The tests in `tests/e2e/` start and kill real CLI sessions, so **run them only on test machines and
+throwaway WSL distros**, never next to sessions you care about:
+
+- `wsl/e2e_wsl.py` (on the Windows host): real Claude sessions on Windows and in a throwaway WSL
+  distro (`setup-distro.sh`). It kills them, then checks detection and reopening. `--agents` adds Codex
+  and Antigravity sessions in the distro (`install-agents.sh`; sign in once); `--with-hook` adds the
+  tracking hook.
+- `agents/e2e_agents.py`: Codex and Antigravity on the Windows host. Needs `pywinpty`.
+- `hyperv/`: `New-TestVM.ps1` creates an Ubuntu desktop VM in Hyper-V; `e2e_vm.py` restarts it (hard
+  or graceful) and checks the startup window and the reopen.
+- `macos/e2e_macos.py`: runs on GitHub's macOS runners with stand-in CLIs on every push. With `--real`
+  it uses the real, signed-in CLIs; that run is started by hand (`gh workflow run ci.yml`) with
+  sign-ins from repository secrets. It refuses to run outside CI unless given
+  `--i-know-this-is-a-throwaway-mac`.
+
+## Building the executables
+
+```sh
+uv run --with pyinstaller python packaging/build.py     # into dist/ for the current OS
+uv run --with pillow python packaging/make_icons.py     # regenerate the icons
+uv run python tools/ui_shots.py build/shots             # Windows: screenshots of the window in demo mode
+```
+
+## Releasing
+
+1. Update `__version__` in `src/clai_reopen/__init__.py` and `version` in `pyproject.toml`.
+2. Add a `## [X.Y.Z]` section to [CHANGELOG.md](CHANGELOG.md); it becomes the release notes.
+3. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+
+The `ci` workflow tests, builds Windows x64, Linux x64, macOS arm64 and macOS Intel, and publishes a
+GitHub Release with the archives and `SHA256SUMS.txt`.

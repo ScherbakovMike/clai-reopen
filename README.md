@@ -1,190 +1,278 @@
+<div align="center">
+
+<img src="packaging/icons/clai-reopen.svg" width="112" alt="clai-reopen icon">
+
 # clai-reopen
 
-Restore the AI coding CLI sessions that were open before your PC restarted.
+**Your PC restarted and took your AI coding sessions with it. clai-reopen brings them back.**
+
+It finds the Claude Code, OpenAI Codex and Google Antigravity CLI sessions that were open before a
+restart (on Windows, in every WSL distro, on Linux and on macOS) and reopens each one in a terminal
+tab, in its original folder, with one click.
+
+[![CI](https://github.com/ScherbakovMike/clai-reopen/actions/workflows/ci.yml/badge.svg)](https://github.com/ScherbakovMike/clai-reopen/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/ScherbakovMike/clai-reopen?sort=semver&label=release)](https://github.com/ScherbakovMike/clai-reopen/releases/latest)
+[![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20WSL%20%C2%B7%20Linux%20%C2%B7%20macOS-5b6470)](#download)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
+
+[**Download**](#download) · [Quick start](#quick-start) · [Command line](#command-line) ·
+[How it works](docs/how-it-works.md) · [Configuration](docs/configuration.md) · [FAQ](#faq)
+
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
+  <img alt="The clai-reopen window after a restart: eight sessions from Claude Code, Codex and Antigravity, grouped by Windows and WSL, the six that were open pre-selected, and a Reopen 6 sessions button" src="docs/images/screenshot-light.png">
+</picture>
+
+## Why
+
+If you keep many AI CLI sessions open at once, a restart (Windows Update, a crash, a flat battery)
+closes every terminal, and with them your memory of which sessions were open and where. Each CLI can
+resume a session, but only if you know its id. clai-reopen works out which sessions were open when
+the machine went down and reopens them for you.
+
+## Features
+
+- **One list for the whole machine.** On Windows it covers the host *and* every WSL distro and user.
+  Inside WSL it covers the distro and the Windows host. It also runs natively on Linux and macOS.
+- **Knows what was open, not just what was recent.** Registry entries left behind, lock files nobody
+  holds any more and its own snapshots separate interrupted sessions from the ones you closed. Every
+  row says why it is offered.
+- **Reopens in one click.** Each session opens in its own folder with its own resume command:
+  - Windows Terminal: one window with a tab per session.
+  - WSL: `wsl.exe` in the right distro, as the right user.
+  - Linux: your terminal emulator, or tmux when there is no display.
+  - macOS: Terminal.app or iTerm2.
+- **Starts with you, if you want.** With startup at sign-in on, the window only appears after a restart
+  that interrupted something. It needs no admin rights.
+- **Careful by default.**
+  - It never changes the CLIs' settings; the tracking hook is opt-in.
+  - It never opens a second copy of a session that is still running.
+  - It makes no network connections and sends no telemetry.
+- **Lightweight.** It uses only the Python standard library, and the downloads are standalone
+  executables with no installer.
+
+## Download
+
+| Platform | Download | What's inside |
+|---|---|---|
+| **Windows** 10 / 11, x64 | [clai-reopen-windows-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-windows-x64.zip) | `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
+| **macOS**, Apple silicon | [clai-reopen-macos-arm64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-arm64.zip) | `clai-reopen.app`, `clai-reopen` (command line) |
+| **macOS**, Intel | [clai-reopen-macos-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-x64.zip) | `clai-reopen.app`, `clai-reopen` (command line) |
+| **Linux**, x64 (glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36 or newer) | [clai-reopen-linux-x64.tar.gz](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-linux-x64.tar.gz) | `clai-reopen` (app and command line in one file) |
+
+Every version, its release notes and `SHA256SUMS.txt` are on the
+[Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
+
+> [!NOTE]
+> The executables are not code-signed yet.
+> - **Windows:** if SmartScreen says *Windows protected your PC*, click **More info → Run anyway**.
+> - **macOS:** the first time, Control-click `clai-reopen.app` and choose **Open**. On macOS 15 or
+>   later, try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
+>   Alternatively: `xattr -dr com.apple.quarantine clai-reopen.app clai-reopen`
+
+<details>
+<summary><b>Install from source instead</b> (Python 3.10 or newer)</summary>
+
+```sh
+pipx install git+https://github.com/ScherbakovMike/clai-reopen
+# or
+uv tool install git+https://github.com/ScherbakovMike/clai-reopen
+```
+
+This installs `clai-reopen` and `clai-reopen-gui` (the window without a console window on Windows).
+Tkinter must be available:
+- **Linux:** `sudo apt install python3-tk` or `sudo dnf install python3-tkinter`.
+- **macOS:** use Python from python.org, or Homebrew Python with `brew install python-tk`.
+  Apple's `/usr/bin/python3` ships Tk 8.5, which does not work.
+
+</details>
+
+## Quick start
+
+1. **Unzip** to a folder where it will stay (for example `%LOCALAPPDATA%\Programs\clai-reopen` or
+   `~/Applications`). Startup at sign-in remembers this location.
+2. **Start it:** `clai-reopen-gui.exe` on Windows, `clai-reopen.app` on macOS, `./clai-reopen` on
+   Linux.
+3. **Click Turn on** when it offers to start when you sign in (it is also under Settings → Startup).
+
+That's it. After the next restart the window appears by itself if any session was interrupted:
+check the ones you want back and click **Reopen**.
+
+> [!TIP]
+> Keep startup on. Its background watcher (one snapshot a minute) is what lets clai-reopen tell a
+> session that was *open* from one that was merely *recent*.
+
+In the window:
+- Double-click a row to reopen just that session.
+- Right-click a row to copy its resume command, folder or id, or to stop offering it.
+- **All sessions** browses everything from the last 30 days, in every environment.
+- Keyboard: `Ctrl+Enter` reopens the checked sessions, `Ctrl+F` searches, `Ctrl+1` / `Ctrl+2` switch
+  tabs, `F5` scans again.
 
 ## Supported CLIs
 
-| CLI | Sessions read from | Live check | Reopened with |
+| CLI | Sessions read from | "Still running" check | Reopened with |
 |---|---|---|---|
-| Claude Code | `~/.claude/sessions/*.json` (live registry), `~/.claude/projects/**/*.jsonl` | Process id + start time | `claude --resume <id>` |
-| Codex | `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` (`$CODEX_HOME`) | `thread-writer-locks/<id>.lock` is held | `codex resume <id>` |
-| Antigravity | `~/.gemini/antigravity-cli/conversation_summaries.db` | `presence/<id>.lock` is held | `agy --conversation <id>` |
+| [Claude Code](https://docs.anthropic.com/en/docs/claude-code) | `~/.claude/sessions/*.json`, `~/.claude/projects/**/*.jsonl` | process id + start time | `claude --resume <id>` |
+| [OpenAI Codex](https://github.com/openai/codex) | `~/.codex/sessions/**/rollout-*.jsonl` | `thread-writer-locks/<id>.lock` is held | `codex resume <id>` |
+| [Google Antigravity](https://antigravity.google/) (`agy`) | `~/.gemini/antigravity-cli/conversation_summaries.db` | `presence/<id>.lock` is held | `agy --conversation <id>` |
 
-All three show up in one list, each with a small agent tile (CC / CX / AG). Detection works the same
-way for all of them, and the filter toolbar can switch any agent or environment off.
+Non-interactive runs (`claude -p`, `codex exec`, Antigravity print runs in a temporary folder) are
+skipped. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are honoured.
 
-**Non-interactive runs are skipped:** `claude -p`, `codex exec`, and Antigravity print runs whose only
-workspace is a temp folder.
+## Command line
 
-**Codex runs a background service.** When a Codex terminal is closed without `/exit`, the Codex
-app-server keeps the session alive, so clai-reopen shows it as *running*. Use `codex resume <id>`, or
-`clai-reopen open --force <id>`, to attach a terminal again. A restart ends that service, and the
-session is then offered like any other.
-
-If you keep many `claude` sessions open (on Windows, inside WSL distros, on Linux or macOS), a reboot
-wipes out the terminals, and with them your memory of which sessions were open. **clai-reopen**
-finds them and reopens each one with `claude --resume <id>`, in its original folder and environment.
-
-- **Finds every session on the machine.** On Windows it covers the host *and* every WSL distro and
-  user, all in one list. Inside WSL it covers the distro and the Windows host. It also runs natively
-  on Linux and macOS.
-- **Knows which sessions were open at the restart**, not just which were recent (see *How detection works*).
-- **Reopens in one click.** Windows Terminal gets one window with a tab per session; WSL sessions open
-  in their distro with `wsl.exe`. On Linux it uses your terminal emulator (or tmux when there's no
-  display); on macOS, Terminal.app or iTerm2.
-- **Runs at login** and only shows its window when there is something to reopen.
-- **Zero-touch by default.** It never changes Claude's configuration. A tracking hook for exact
-  results is optional.
-- Pure Python standard library (Tkinter GUI) with no dependencies.
-
-## Install
+The same app works from a terminal: `clai-reopen` (`clai-reopen.exe` on Windows).
 
 ```sh
-pipx install clai-reopen        # or: uv tool install clai-reopen
-clai-reopen autostart enable    # run at login (recommended)
+clai-reopen                     # the window
+clai-reopen list                # what was open before the restart
+clai-reopen list -v             # ... and the evidence for each session
+clai-reopen list --all          # every recent session, including running ones
+clai-reopen open                # reopen everything that was certainly or probably open
+clai-reopen open 65d31cc9       # reopen specific sessions (an id prefix, or ENV/ID)
+clai-reopen open --dry-run      # print the terminal commands instead of running them
+clai-reopen dismiss 65d31       # stop offering a session
+clai-reopen autostart enable    # start at sign-in (what the Turn on button does)
+clai-reopen doctor              # what was found where, and which terminal will be used
 ```
 
-From a checkout: `pipx install .` or `pip install -e .`
+<details>
+<summary><b>All commands and options</b></summary>
 
-**Linux:** Tkinter must be installed (`sudo apt install python3-tk` / `dnf install python3-tkinter`).
-**macOS:** use Python from python.org, or Homebrew Python with `brew install python-tk`. Apple's
-`/usr/bin/python3` ships Tk 8.5, which doesn't work. The first reopen asks for permission to control
-Terminal/iTerm; you can change that later under System Settings → Privacy & Security → Automation.
-**WSL:** for the GUI inside WSL you need WSLg (included with Windows 11). Running the app on the
-Windows host already covers every distro.
+`-v` / `--verbose` and `--version` work with every command.
 
-Standalone binaries built with PyInstaller can be produced with `packaging/build.py` (see *Development*).
+| Command | What it does | Options |
+|---|---|---|
+| `gui` (the default) | the window | `--theme auto\|light\|dark`, `--view before\|all`, `--demo` (made-up sessions), `--autostart` (only show the window if there is something to reopen) |
+| `list` | interrupted sessions | `--all` (every session from the last 30 days), `--json`, `--env TEXT`, `--no-wsl` |
+| `open [ID ...]` | reopen sessions | `--tier A,B,C` (when no ids are given; default `A,B`), `--force` (also sessions that are running: a second copy), `--dry-run`, `--env TEXT`, `--no-wsl` |
+| `dismiss ID ...` | stop offering sessions | `--env TEXT`, `--no-wsl` |
+| `snapshot` | record which sessions are live right now (the agent does this every 60 s) | |
+| `agent` | the sign-in agent: offer to reopen, then keep snapshotting in the background | `--autostart`, `--no-window` |
+| `hook install\|uninstall\|status` | the optional Claude Code tracking hook | `--env TEXT` |
+| `autostart enable\|disable\|status` | start the agent at sign-in (per user, no admin rights) | |
+| `doctor` | diagnose discovery, terminals and hooks | `--no-wsl`, `--env` |
 
-## Use
+`--env TEXT` keeps only environments whose id contains the text. Ids look like `win:<host>`,
+`wsl:<distro>:<user>`, `linux:<machine-id>` and `mac:<host>`. `--no-wsl` skips the WSL distros (on
+Windows) or the Windows host (inside WSL).
 
-```sh
-clai-reopen                 # the window
-clai-reopen list            # what was open before the restart (-v shows why)
-clai-reopen list --all      # every recent session, including running ones
-clai-reopen open            # reopen everything that was certainly/probably open (tiers A,B)
-clai-reopen open 65d31cc9   # reopen specific sessions (id prefix, or ENV/ID)
-clai-reopen open --dry-run  # print the terminal commands instead
-clai-reopen dismiss 65d31   # stop offering a session
-clai-reopen doctor          # what was found where, which terminal will be used
-```
+</details>
 
-The window has two tabs:
-- **Before restart** lists the interrupted sessions. Sessions that were certainly or probably open
-  are pre-checked.
-- **All sessions** is a browser over every environment. It shows which sessions are running right now,
-  and any of the others can be reopened.
+## How it works
 
-Double-click a row to reopen just that session. **Copy command** puts the resume command on the clipboard.
-
-## How detection works
-
-Claude Code keeps a small registry of running sessions (`~/.claude/sessions/<pid>.json`) and a
-transcript per session (`~/.claude/projects/<folder>/<session-id>.jsonl`). clai-reopen combines:
+Each CLI leaves traces while a session runs: Claude Code a registry entry per running session, Codex a
+lock file it deletes on a clean exit, and Antigravity a presence lock. After a restart, clai-reopen
+compares those traces with what is actually running and with its own snapshots, and sorts the
+sessions into three tiers:
 
 | Tier | Shown as | Evidence |
 |---|---|---|
-| A | *was open* | Either the session is still listed in Claude's registry but its process is gone, or clai-reopen's own snapshot taken just before the restart had it open, or the tracking hook saw it start but never end |
-| B | *probably open* | It was open in an older snapshot, or the hook saw it end exactly at shutdown time |
-| C | *recently active* | Its transcript was written to within `lookback_hours` (default 12) before the restart |
+| A | *was open* | Left behind by a process that is gone, seen open in a snapshot just before the restart, or started and never ended (tracking hook) |
+| B | *probably open* | Open in an older snapshot, or ended exactly at shutdown time (tracking hook) |
+| C | *recently active* | Used within 12 hours before the restart (configurable) |
 
-Sessions that are running now, that you already reopened, that you dismissed, or that you closed
-yourself (`/exit`, when the hook is installed) are not offered.
-
-**Why snapshots?** The next time any `claude` starts, Claude Code prunes the registry entries of
-dead sessions. The login agent therefore keeps watching in the background and snapshots the live
-sessions every 60 s (cheap, and it never wakes a stopped WSL distro). After a reboot those snapshots
-still say what was open, even if you started `claude` before opening clai-reopen.
-
-**The epoch.** The restart point is the logon time on Windows (so Fast Startup doesn't confuse it),
-boot time on macOS, and boot time plus the start of PID 1 on Linux/WSL (so `wsl --shutdown` or
-`wsl -t` counts as a restart of that distro).
-
-### Optional tracking hook
-
-`clai-reopen hook install` (or **Settings… → Install** per environment) adds a `SessionStart` +
-`SessionEnd` hook to each environment's `~/.claude/settings.json`. The hook is a one-liner that writes
-the hook's JSON input to `~/.clai-reopen/events/`. It does not call clai-reopen, so the app
-doesn't need to be installed inside WSL distros.
-- Windows: PowerShell. Linux/macOS/WSL: `sh`.
-- A timestamped backup of settings.json is made first, and `hook uninstall` removes exactly what was added.
-- Claude Code only runs hooks in folders you have trusted.
-
-## WSL details
-
-When run on Windows, clai-reopen:
-- lists distros from the registry. `docker-desktop*`, `rancher-desktop*` and `podman-machine*` are
-  excluded; see `wsl.exclude` in the config;
-- reads each distro's `/root/.claude` and `/home/*/.claude` over `\\wsl.localhost\<distro>`. Reading a
-  stopped distro starts it. Distros found without Claude are not started again for 7 days;
-- checks liveness with one `wsl.exe -d <distro> -u root -e sh -s` probe per running distro;
-- checks whether Codex and Antigravity sessions are live by testing their lock files inside the distro;
-- reopens a WSL session as
-  `wsl.exe -d <distro> -u <user> --cd <cwd> -e <login shell> -l -i -c "claude --resume <id> || true && exec <shell> -l"`
-  in a Windows Terminal tab. Codex and Antigravity work the same way, with `codex resume <id>` and
-  `agy --conversation <id>`.
-- calls each CLI by its Linux path (for example `~/.local/bin/codex`). WSL appends the Windows PATH, so a
-  bare `codex` in a distro without its own copy would start the Windows one.
-
-### Running it from inside a Claude session
-
-You can run clai-reopen from a terminal that a Claude session started, for example with
-`! clai-reopen open`. Claude Code marks its child processes with environment variables such as
-`CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`, and a `claude` that inherits them stops saving its
-transcript. clai-reopen removes exactly those per-session markers before opening terminals, so
-reopened sessions behave normally. Your own settings such as `CLAUDE_CODE_USE_BEDROCK` are kept.
-
-## Configuration
-
-`clai-reopen doctor` prints where the config lives: `%APPDATA%\clai-reopen\config.json`,
-`~/.config/clai-reopen/config.json`, or `~/Library/Application Support/clai-reopen/config.json`.
-Useful keys:
-
-```json
-{
-  "lookback_hours": 12,
-  "keep_shell_open": true,
-  "agent_resident": true,
-  "terminal": {
-    "windows": "auto",          "windows_shell": "auto",
-    "linux": "auto",            "macos": "auto",
-    "template": null
-  },
-  "wsl": { "enabled": true, "exclude": ["docker-desktop*"] },
-  "extra_claude_dirs": []
-}
-```
-
-`terminal.template` is an argv list for any other terminal. Placeholders: `{cwd}`, `{cmd}`, `{title}`,
-`{shell}`, `{session_id}`. For example: `["kitty", "--directory", "{cwd}", "sh", "-c", "{cmd}"]`.
+Tiers A and B are pre-selected. Sessions that are running now, that you already reopened or dismissed,
+or that you closed yourself are not offered. The full story, including WSL and the optional tracking
+hook, is in **[How it works](docs/how-it-works.md)**. Every setting is described in
+**[Configuration](docs/configuration.md)**.
 
 ## Privacy
 
-Everything stays on your machine. clai-reopen reads only metadata from transcripts: cwd, branch,
-title and last prompt. It never logs prompt text. Its own state is a JSON file of session ids, folders
-and timestamps.
+Everything stays on your machine: clai-reopen makes no network connections. It reads metadata from
+the CLIs' session files (folder, git branch, title, first and last prompt) to show them in the window,
+and never writes prompt text to its log. Its own state is a small JSON file of session ids, folders,
+titles and timestamps. See [what it stores and where](docs/configuration.md#files-and-environment-variables).
+
+## FAQ
+
+<details>
+<summary><b>A session I expected is missing</b></summary>
+
+Run `clai-reopen list --all -v` to see every session found and why each one was or wasn't offered,
+and `clai-reopen doctor` to see which folders were read in which environment. Without the startup
+agent, Antigravity conversations can only be offered as *recently active*: Antigravity never deletes
+its lock files, so only a snapshot taken while it ran can prove it was open.
+
+</details>
+
+<details>
+<summary><b>It offers a session I closed on purpose</b></summary>
+
+Select it and click **Don't offer again** (or `clai-reopen dismiss <id>`). To have closed sessions
+never offered at all, install the optional Claude Code tracking hook in Settings
+(or with `clai-reopen hook install`).
+
+</details>
+
+<details>
+<summary><b>A Codex session shows as running although its terminal is closed</b></summary>
+
+Codex runs a background app-server that keeps a session alive after its terminal closes without
+`/exit`. Attach to it with `codex resume <id>` or `clai-reopen open --force <id>`. A restart ends that
+service, and the session is then offered like any other.
+
+</details>
+
+<details>
+<summary><b>Does it need admin rights or sudo?</b></summary>
+
+No. Startup at sign-in is per user: a value under `HKCU\…\Run` on Windows,
+`~/.config/autostart/clai-reopen.desktop` on Linux, and `~/Library/LaunchAgents/io.github.clai-reopen.agent.plist`
+on macOS. Inside WSL there is no sign-in, so turn startup on in the Windows app: it covers every distro.
+
+</details>
+
+<details>
+<summary><b>I moved the app and startup stopped working</b></summary>
+
+Startup remembers where the app was. Open it from its new place and turn **Start clai-reopen when I sign
+in** off and on again in Settings (or run `clai-reopen autostart enable`).
+
+</details>
+
+<details>
+<summary><b>How do I uninstall it?</b></summary>
+
+```sh
+clai-reopen autostart disable
+clai-reopen hook uninstall      # only if you installed the tracking hook
+```
+
+Then delete the app (or `pipx uninstall clai-reopen`), and optionally its
+[config and state folders](docs/configuration.md#files-and-environment-variables) and `~/.clai-reopen/`.
+
+</details>
 
 ## Limitations
 
-- The resumed session starts with default flags. `--model`, permission mode and `--add-dir` from the
-  original command line are not restored yet.
-- Claude Code's registry and transcript formats are internal and change between versions, so parsing
-  is defensive. If something looks off, `clai-reopen doctor` and `list -v` show what was read.
+- A resumed session starts with the CLI's default flags. Claude's `--model`, permission mode and
+  `--add-dir`, and Codex's and Antigravity's model and sandbox options, are not restored yet.
+- The CLIs' session formats are internal and change between versions. Parsing is defensive, and
+  `clai-reopen doctor` and `list -v` show what was read.
 - Background sessions (`claude --bg`) are out of scope; Claude Code has `claude respawn` for those.
-- macOS launchers are covered by unit tests only.
+- Reopening in Terminal.app is tested end to end on GitHub's macOS runners. The iTerm2 launcher is
+  covered by unit tests only.
 
-## Development
+## Contributing
 
-```sh
-uv venv && uv pip install -e ".[dev]"
-.venv/bin/pytest                       # unit tests
-uvx ruff check src tests
-python packaging/build.py              # PyInstaller one-file builds into dist/
-```
+Bug reports, ideas and pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). To report a
+security problem, follow [SECURITY.md](SECURITY.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
-The end-to-end test scripts live in `tests/e2e/`:
-- `wsl/` creates a throwaway WSL distro, starts real sessions, kills them, then checks detection and reopening.
-- `hyperv/` creates an Ubuntu desktop VM in Hyper-V for native Linux testing.
+## Author
+
+Made by **Mikhail Shcherbakov**:
+[mikescherbakov.com](https://mikescherbakov.com) ·
+[LinkedIn](https://www.linkedin.com/in/mikescherbakov/) ·
+[scherbakov.mike@gmail.com](mailto:scherbakov.mike@gmail.com)
+
+If clai-reopen saved your sessions, a ⭐ on GitHub helps others find it.
 
 ## License
 
-MIT
+[MIT](LICENSE). Claude Code, Codex and Antigravity are trademarks of their owners. clai-reopen is an
+independent project and is not affiliated with Anthropic, OpenAI or Google.

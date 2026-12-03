@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # the workflow's actions; the app itself has no runtime dependencies
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
