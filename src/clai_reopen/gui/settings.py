@@ -1,14 +1,27 @@
-"""Settings dialog: startup, reopening, appearance, and the per-environment tracking hook."""
+"""Settings dialog: startup, reopening, appearance, the per-environment tracking hook, and About."""
 
 from __future__ import annotations
 
+import math
 import sys
 import tkinter as tk
-from tkinter import messagebox
+from tkinter import messagebox, ttk
 
-from clai_reopen import autostart, config, hook
+from clai_reopen import (
+    AUTHOR,
+    AUTHOR_EMAIL,
+    AUTHOR_LINKEDIN,
+    AUTHOR_WEBSITE,
+    ISSUES_URL,
+    REPO_URL,
+    __version__,
+    autostart,
+    config,
+    hook,
+    paths,
+)
 from clai_reopen.gui.theme import Theme, title_bar
-from clai_reopen.gui.widgets import RoundButton, Segmented, icon, round_rect
+from clai_reopen.gui.widgets import LinkLabel, RoundButton, Segmented, has_focus, icon, round_rect
 from clai_reopen.model import EnvScan
 
 TERMINALS = {
@@ -18,25 +31,55 @@ TERMINALS = {
 LINUX_TERMINALS = ["auto", "gnome-terminal", "ptyxis", "konsole", "xfce4-terminal", "kitty", "wezterm",
                    "alacritty", "foot", "tilix", "ghostty", "x-terminal-emulator", "tmux"]
 THEMES = [("auto", "Match system"), ("light", "Light"), ("dark", "Dark")]
+LOOKBACK_MIN, LOOKBACK_MAX = 1, 168  # hours
+AUTOSTART_HINT = ("After each restart it checks for interrupted sessions and shows this window only if there "
+                  "is something to reopen. Just for your account: no administrator rights needed.")
+AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in clai-reopen on Windows, which "
+                      "also covers your WSL distros.")
+
+
+def parse_lookback(text: str) -> float | None:
+    """The lookback in hours, clamped to 1..168; None if `text` is not a finite number."""
+    try:
+        v = float(text.strip())
+    except ValueError:
+        return None
+    if not math.isfinite(v):
+        return None
+    v = min(float(LOOKBACK_MAX), max(float(LOOKBACK_MIN), v))
+    return int(v) if v.is_integer() else v
 
 
 class CheckRow(tk.Frame):
-    """A checkbox drawn like the ones in the session list, with a label and an optional hint."""
+    """A checkbox drawn like the ones in the session list, with a label and an optional hint.
+    Keyboard: Tab to it, Space to toggle."""
 
     def __init__(self, master, theme: Theme, text: str, value: bool, hint: str = ""):
         c = theme.c
         super().__init__(master, bg=c["window"], cursor="hand2")
         self.t, self.value = theme, value
-        self.box = tk.Canvas(self, width=theme.px(20), height=theme.px(20), bg=c["window"], highlightthickness=0)
-        self.box.grid(row=0, column=0, sticky="n", pady=(theme.px(1), 0))
+        self.box = tk.Canvas(self, width=theme.px(24), height=theme.px(24), bg=c["window"], highlightthickness=0,
+                             takefocus=1)
+        self.box.grid(row=0, column=0, sticky="n")
         tk.Label(self, text=text, font=theme.fonts["body"], fg=c["text"], bg=c["window"], anchor="w").grid(
-            row=0, column=1, sticky="w", padx=(theme.px(10), 0))
+            row=0, column=1, sticky="w", padx=(theme.px(8), 0))
         if hint:
             tk.Label(self, text=hint, font=theme.fonts["small"], fg=c["muted"], bg=c["window"], anchor="w",
-                     justify="left", wraplength=theme.px(470)).grid(row=1, column=1, sticky="w", padx=(theme.px(10), 0))
+                     justify="left", wraplength=theme.px(470)).grid(row=1, column=1, sticky="w", padx=(theme.px(8), 0))
         for w in (self, self.box, *self.winfo_children()):
-            w.bind("<Button-1>", lambda e: self.toggle())
+            w.bind("<Button-1>", self._click)
+        self.box.bind("<space>", self._key)
+        self.box.bind("<FocusIn>", lambda e: self.draw())
+        self.box.bind("<FocusOut>", lambda e: self.draw())
         self.draw()
+
+    def _click(self, _e=None):
+        self.box.focus_set()
+        self.toggle()
+
+    def _key(self, _e=None) -> str:
+        self.toggle()
+        return "break"
 
     def toggle(self):
         self.value = not self.value
@@ -45,33 +88,53 @@ class CheckRow(tk.Frame):
     def draw(self):
         cv, t = self.box, self.t
         cv.delete("all")
-        s = t.px(18)
+        o, s = t.px(3), t.px(18)
         on = self.value
-        round_rect(cv, 1, 1, s, s, t.px(4), fill=t.c["accent"] if on else t.c["window"],
+        if has_focus(cv):
+            round_rect(cv, 1, 1, o + s + t.px(2), o + s + t.px(2), t.px(6), fill="", outline=t.c["accent"], width=2)
+        round_rect(cv, o, o, o + s, o + s, t.px(4), fill=t.c["accent"] if on else t.c["window"],
                    outline=t.c["accent"] if on else t.c["check_border"], width=max(1, t.px(1.3)))
         if on:
-            icon(cv, "check", t.px(2), t.px(2), s - t.px(3), t.c["on_accent"], width=t.px(2.2))
+            icon(cv, "check", o + t.px(1), o + t.px(1), s - t.px(2), t.c["on_accent"], width=t.px(2.2))
 
 
 class SettingsDialog(tk.Toplevel):
     def __init__(self, master, theme: Theme, scans: list[EnvScan], on_saved=None, demo: bool = False):
         super().__init__(master)
         self.t = theme
+        self.demo = demo
         c, px, f = theme.c, theme.px, theme.fonts
-        self.title("clai-reopen settings")
+        self.title("clai-reopen settings" + (" (demo: not saved)" if demo else ""))
         self.configure(bg=c["window"])
         title_bar(self, theme)
         self.transient(master)
         self.resizable(False, False)
         self.on_saved = on_saved
         self.cfg = config.load()
-        body = tk.Frame(self, bg=c["window"])
+
+        # the footer first: if the screen is too short, pack shrinks the body (it scrolls), never Save/Cancel
+        foot = tk.Frame(self, bg=c["chrome"])
+        foot.pack(fill="x", side="bottom")
+        tk.Frame(foot, bg=c["border"], height=1).pack(fill="x")
+        fi = tk.Frame(foot, bg=c["chrome"])
+        fi.pack(fill="x", padx=px(28), pady=px(12))
+        RoundButton(fi, theme, "Save", self.save, kind="primary", bg=c["chrome"], height=38).pack(side="right")
+        RoundButton(fi, theme, "Cancel", self.destroy, bg=c["chrome"], height=38, font=f["button2"]).pack(
+            side="right", padx=(0, px(10)))
+
+        holder = tk.Frame(self, bg=c["window"])
+        holder.pack(fill="both", expand=True)
+        self.canvas = tk.Canvas(holder, bg=c["window"], highlightthickness=0, bd=0)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        inner = tk.Frame(self.canvas, bg=c["window"])
+        self.canvas.create_window(0, 0, window=inner, anchor="nw")
+        body = tk.Frame(inner, bg=c["window"])
         body.pack(fill="both", expand=True, padx=px(28), pady=(px(22), px(8)))
         tk.Label(body, text="Settings", font=f["h1_compact"], fg=c["text"], bg=c["window"]).pack(anchor="w")
 
-        self._section(body, "When you sign in")
-        self.c_autostart = CheckRow(body, theme, "Offer to restore sessions after a restart", autostart.is_enabled(),
-                                    "Runs at login and only shows this window when something was interrupted.")
+        self._section(body, "Startup")
+        self.c_autostart = CheckRow(body, theme, "Start clai-reopen when I sign in", autostart.is_enabled(),
+                                    AUTOSTART_HINT_WSL if paths.is_wsl() else AUTOSTART_HINT)
         self.c_autostart.pack(anchor="w", fill="x")
         self.c_resident = CheckRow(body, theme, "Keep watching in the background",
                                    bool(self.cfg.get("agent_resident", True)),
@@ -88,10 +151,11 @@ class SettingsDialog(tk.Toplevel):
         tk.Label(row, text="Also list sessions active up to", font=f["body"], fg=c["text"], bg=c["window"]).pack(
             side="left")
         self.v_lookback = tk.StringVar(value=str(self.cfg.get("lookback_hours", 12)))
-        tk.Spinbox(row, from_=0, to=168, width=4, textvariable=self.v_lookback, font=f["body"], relief="flat",
-                   bg=c["input_bg"], fg=c["text"], buttonbackground=c["btn_bg"], insertbackground=c["text"],
-                   highlightthickness=1, highlightbackground=c["input_border"], highlightcolor=c["accent"]).pack(
-            side="left", padx=px(8))
+        self.spin = tk.Spinbox(row, from_=LOOKBACK_MIN, to=LOOKBACK_MAX, width=4, textvariable=self.v_lookback,
+                               font=f["body"], relief="flat", bg=c["input_bg"], fg=c["text"],
+                               buttonbackground=c["btn_bg"], insertbackground=c["text"], highlightthickness=1,
+                               highlightbackground=c["input_border"], highlightcolor=c["accent"])
+        self.spin.pack(side="left", padx=px(8))
         tk.Label(row, text="hours before the restart", font=f["body"], fg=c["text"], bg=c["window"]).pack(side="left")
 
         key, choices = TERMINALS.get(sys.platform, ("linux", [(x, x) for x in LINUX_TERMINALS]))
@@ -99,17 +163,17 @@ class SettingsDialog(tk.Toplevel):
         current = str(self.cfg.get("terminal", {}).get(key, "auto"))
         tk.Label(body, text="Open sessions in", font=f["body"], fg=c["text"], bg=c["window"]).pack(
             anchor="w", pady=(px(14), px(6)))
+        self.term_values = [k for k, _ in choices]
+        self.term_seg: Segmented | None = None
+        self.v_term: tk.StringVar | None = None
         if len(choices) <= 3:
-            self.term_values = [k for k, _ in choices]
             idx = self.term_values.index(current) if current in self.term_values else 0
             self.term_seg = Segmented(body, theme, [lbl for _, lbl in choices], lambda i: None)
             self.term_seg.set(index=idx)
             self.term_seg.pack(anchor="w")
-            self.v_term = None
         else:
-            self.term_seg = None
             self.v_term = tk.StringVar(value=current)
-            om = tk.OptionMenu(body, self.v_term, *[k for k, _ in choices])
+            om = tk.OptionMenu(body, self.v_term, *self.term_values)
             om.configure(font=f["body"], bg=c["btn_bg"], fg=c["text"], activebackground=c["btn_hover"],
                          activeforeground=c["text"], relief="flat", highlightthickness=1,
                          highlightbackground=c["btn_border"])
@@ -145,20 +209,72 @@ class SettingsDialog(tk.Toplevel):
             self.hook_rows[s.env.env_id] = (lbl, btn)
             self._show_hook(s.env.env_id, installed)
 
-        foot = tk.Frame(self, bg=c["chrome"])
-        foot.pack(fill="x", side="bottom")
-        tk.Frame(foot, bg=c["border"], height=1).pack(fill="x")
-        fi = tk.Frame(foot, bg=c["chrome"])
-        fi.pack(fill="x", padx=px(28), pady=px(12))
-        RoundButton(fi, theme, "Save", self.save, kind="primary", bg=c["chrome"], height=38).pack(side="right")
-        RoundButton(fi, theme, "Cancel", self.destroy, bg=c["chrome"], height=38, font=f["button2"]).pack(
-            side="right", padx=(0, px(10)))
+        self._section(body, "About")
+        self._about(body)
+
+        self._fit_to_screen(holder, inner, foot)
         self.bind("<Escape>", lambda e: self.destroy())
-        self.update_idletasks()
+        self.bind("<Return>", lambda e: self.save())
         x = master.winfo_rootx() + max(0, (master.winfo_width() - self.winfo_reqwidth()) // 2)
         y = master.winfo_rooty() + max(0, (master.winfo_height() - self.winfo_reqheight()) // 3)
+        x = max(0, min(x, self.winfo_screenwidth() - self.winfo_reqwidth()))
+        y = max(0, min(y, self.winfo_screenheight() - self.winfo_reqheight() - px(80)))
         self.geometry(f"+{x}+{y}")
-        self.grab_set()
+        self.c_autostart.box.focus_set()
+        if master.winfo_viewable():  # a transient of a hidden window stays hidden: waiting would hang
+            try:
+                self.wait_visibility()  # X11: grabbing a window that is not mapped yet fails
+                self.grab_set()
+            except tk.TclError:
+                pass
+
+    def _fit_to_screen(self, holder: tk.Frame, inner: tk.Frame, foot: tk.Frame):
+        """Size the scrolling body to its content, but no taller than the screen allows (small or highly
+        scaled screens, many WSL distros in the hook list): then it scrolls."""
+        px = self.t.px
+        self.update_idletasks()
+        bw, bh = inner.winfo_reqwidth(), inner.winfo_reqheight()
+        room = self.winfo_screenheight() - foot.winfo_reqheight() - px(140)  # title bar, taskbar, margin
+        ch = min(bh, max(px(240), room))
+        self.canvas.configure(width=bw, height=ch, scrollregion=(0, 0, bw, bh))
+        if bh > ch:
+            sb = ttk.Scrollbar(holder, orient="vertical", command=self.canvas.yview,
+                               style="Reopen.Vertical.TScrollbar")
+            sb.pack(side="right", fill="y", before=self.canvas)
+            self.canvas.configure(yscrollcommand=sb.set)
+            self.bind("<MouseWheel>", self._wheel)
+            self.bind("<Button-4>", lambda e: self._scroll(-3))
+            self.bind("<Button-5>", lambda e: self._scroll(3))
+        self.update_idletasks()
+
+    def _scroll(self, units: int) -> str:
+        self.canvas.yview_scroll(units, "units")
+        return "break"  # not the session list behind the dialog too
+
+    def _wheel(self, e) -> str:
+        if sys.platform == "darwin":
+            return self._scroll(-e.delta)
+        return self._scroll(-1 if e.delta > 0 else 1) if e.delta else "break"
+
+    def _about(self, parent):
+        t = self.t
+        c, f, px = t.c, t.fonts, t.px
+        tk.Label(parent, text=f"clai-reopen {__version__}  ·  free and open source (MIT license)", font=f["body"],
+                 fg=c["text"], bg=c["window"]).pack(anchor="w")
+        made = tk.Frame(parent, bg=c["window"])
+        made.pack(anchor="w", pady=(px(4), 0))
+        tk.Label(made, text="Made by", font=f["body"], fg=c["muted"], bg=c["window"]).pack(side="left")
+        LinkLabel(made, t, AUTHOR, AUTHOR_WEBSITE, font=f["body_bold"]).pack(side="left", padx=(px(4), 0))
+        for links in ((("Website", AUTHOR_WEBSITE), ("LinkedIn", AUTHOR_LINKEDIN),
+                       (AUTHOR_EMAIL, f"mailto:{AUTHOR_EMAIL}")),
+                      (("Source code on GitHub", REPO_URL), ("Report a problem", ISSUES_URL))):
+            row = tk.Frame(parent, bg=c["window"])
+            row.pack(anchor="w", pady=(px(6), 0))
+            for i, (label, url) in enumerate(links):
+                if i:
+                    tk.Label(row, text="·", font=f["body"], fg=c["faint"], bg=c["window"]).pack(side="left",
+                                                                                               padx=px(8))
+                LinkLabel(row, t, label, url).pack(side="left")
 
     def _section(self, parent, text: str):
         t = self.t
@@ -172,6 +288,8 @@ class SettingsDialog(tk.Toplevel):
         btn.configure_button(text="Remove" if installed else "Install")
 
     def _hook(self, env):
+        if self.demo:
+            return
         p = hook.settings_path_for(env)
         installed = hook.is_installed(p)
         try:
@@ -183,25 +301,42 @@ class SettingsDialog(tk.Toplevel):
         messagebox.showinfo("clai-reopen", msg + "\n\nIt applies to sessions started from now on.", parent=self)
 
     def save(self):
-        try:
-            lookback = max(0.0, float(self.v_lookback.get()))
-        except ValueError:
-            lookback = 12
+        lookback = parse_lookback(self.v_lookback.get())
+        if lookback is None:
+            messagebox.showerror("clai-reopen", f"Enter a number of hours from {LOOKBACK_MIN} to {LOOKBACK_MAX}.",
+                                 parent=self)
+            self.spin.focus_set()
+            return
+        if self.demo:  # demo mode shows made-up data: never touch the real config or autostart
+            messagebox.showinfo("clai-reopen", "Demo mode: settings are not saved.", parent=self)
+            self.destroy()
+            return
         self.cfg["lookback_hours"] = lookback
         self.cfg["agent_resident"] = self.c_resident.value
         self.cfg["keep_shell_open"] = self.c_keep.value
-        term = (self.term_values[self.term_seg.index] if self.term_seg is not None
-                else self.v_term.get() if self.v_term is not None else "auto")
+        if self.term_seg is not None:
+            term = self.term_values[self.term_seg.selected]
+        else:
+            term = self.v_term.get() if self.v_term is not None else "auto"
         self.cfg.setdefault("terminal", {})[self.term_key] = term
-        self.cfg["theme"] = self.theme_values[self.theme_seg.index]
-        config.save(self.cfg)
+        self.cfg["theme"] = self.theme_values[self.theme_seg.selected]
+        try:
+            config.save(self.cfg)
+        except OSError as exc:
+            messagebox.showerror("clai-reopen", f"Could not save the settings: {exc}", parent=self)
+            return
+        msg = ""
         try:
             if self.c_autostart.value and not autostart.is_enabled():
-                autostart.enable()
+                msg = autostart.enable()
             elif not self.c_autostart.value and autostart.is_enabled():
-                autostart.disable()
+                msg = autostart.disable()
         except OSError as exc:
             messagebox.showerror("clai-reopen", f"Autostart: {exc}", parent=self)
+        # e.g. "WSL has no login autostart…" or "…takes effect at next login": say so, don't swallow it
+        plain = msg.startswith("disabled") or (msg.startswith("enabled") and ";" not in msg)
+        if msg and not plain:
+            messagebox.showinfo("clai-reopen", f"Autostart: {msg}", parent=self)
         self.destroy()
         if self.on_saved:
             self.on_saved()

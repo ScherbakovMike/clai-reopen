@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import logging
+import logging.handlers
 import sys
 
-from clai_reopen import __version__, config, paths
+from clai_reopen import AUTHOR, AUTHOR_WEBSITE, REPO_URL, __version__, config, paths
 from clai_reopen.model import (
     ST_INTERRUPTED,
     ST_RUNNING,
@@ -18,11 +20,23 @@ from clai_reopen.model import (
 from clai_reopen.util import fmt_time
 
 
+class _LogFileHandler(logging.handlers.RotatingFileHandler):
+    """1 MB x 3 rotation for the resident agent's log. On Windows the rename fails while another
+    clai-reopen process has the file open: then keep appending instead of dropping records."""
+
+    def doRollover(self) -> None:
+        try:
+            super().doRollover()
+        except OSError:
+            if self.stream is None:
+                self.stream = self._open()
+
+
 def _setup_logging(verbose: bool) -> None:
     handlers: list[logging.Handler] = []
     try:
         paths.state_dir().mkdir(parents=True, exist_ok=True)
-        fh = logging.FileHandler(paths.log_file(), encoding="utf-8")
+        fh = _LogFileHandler(paths.log_file(), maxBytes=1_000_000, backupCount=3, encoding="utf-8")
         fh.setLevel(logging.INFO)
         handlers.append(fh)
     except OSError:
@@ -42,10 +56,8 @@ def do_scan(args, want_all: bool = True, progress=None) -> tuple[dict, list[EnvS
 
     cfg = config.load()
     store = Store()
-    sources = discover(cfg, store, include_wsl=not getattr(args, "no_wsl", False))
-    env_filter = getattr(args, "env", None)
-    if env_filter:
-        sources = [s for s in sources if env_filter.lower() in s.env.env_id.lower()]
+    sources = discover(cfg, store, include_wsl=not getattr(args, "no_wsl", False),
+                       env_filter=getattr(args, "env", None))
     return cfg, scan_all(cfg, store, sources, want_all=want_all, progress=progress)
 
 
@@ -133,7 +145,7 @@ def cmd_open(args) -> int:
     from clai_reopen.launch import claude_commands, open_sessions
 
     cfg, scans = do_scan(args, want_all=bool(args.ids))
-    tiers = set((args.tier or "A,B").upper().split(","))
+    tiers: set[str] = {t.strip() for t in (args.tier or "A,B").upper().split(",") if t.strip()}
     chosen = _select(scans, args.ids, tiers, include_all_states=False)
     running = [c for c in chosen if c.state == ST_RUNNING]
     if running and not args.force:
@@ -209,22 +221,32 @@ def cmd_doctor(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="clai-reopen",
-                                description="Find the Claude Code sessions that were open before a restart and reopen them.")
+                                description="Find the AI CLI sessions (Claude Code, Codex, Antigravity) that were "
+                                            "open before a restart and reopen them.",
+                                epilog=f"Made by {AUTHOR} ({AUTHOR_WEBSITE}). Source, releases and issues: {REPO_URL}")
     p.add_argument("--version", action="version", version=f"clai-reopen {__version__}")
     p.add_argument("-v", "--verbose", action="store_true", help="show reasons and debug logging")
+    # -v also after the command (`clai-reopen list -v`); SUPPRESS keeps a top-level -v when it's absent here
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("-v", "--verbose", action="store_true", default=argparse.SUPPRESS,
+                        help="show reasons and debug logging")
     sub = p.add_subparsers(dest="command")
+
+    def add(name: str, **kw) -> argparse.ArgumentParser:
+        return sub.add_parser(name, parents=[common], **kw)
 
     def scan_opts(sp):
         sp.add_argument("--no-wsl", action="store_true", help="skip WSL distros / the Windows host")
-        sp.add_argument("--env", help="only environments whose id contains this text")
+        sp.add_argument("--env", help="only environments whose id contains this text (others are not scanned; "
+                                      "e.g. win: skips every WSL distro)")
 
-    sp = sub.add_parser("list", help="list interrupted (or all) sessions")
+    sp = add("list", help="list interrupted (or all) sessions")
     sp.add_argument("--all", action="store_true", help="all recent sessions, not just interrupted ones")
     sp.add_argument("--json", action="store_true")
     scan_opts(sp)
     sp.set_defaults(func=cmd_list)
 
-    sp = sub.add_parser("open", help="reopen interrupted sessions (default: tiers A,B) or the given ids")
+    sp = add("open", help="reopen interrupted sessions (default: tiers A,B) or the given ids")
     sp.add_argument("ids", nargs="*", help="session id prefixes, optionally ENV/ID")
     sp.add_argument("--tier", help="comma-separated tiers to open when no ids are given (default A,B)")
     sp.add_argument("--dry-run", action="store_true", help="print the commands instead of running them")
@@ -232,36 +254,37 @@ def build_parser() -> argparse.ArgumentParser:
     scan_opts(sp)
     sp.set_defaults(func=cmd_open)
 
-    sp = sub.add_parser("dismiss", help="stop offering the given sessions")
+    sp = add("dismiss", help="stop offering the given sessions")
     sp.add_argument("ids", nargs="+")
     scan_opts(sp)
     sp.set_defaults(func=cmd_dismiss)
 
-    sp = sub.add_parser("snapshot", help="record which sessions are live right now")
+    sp = add("snapshot", help="record which sessions are live right now")
     sp.set_defaults(func=cmd_snapshot)
 
-    sp = sub.add_parser("gui", help="open the window (default when no command is given)")
+    sp = add("gui", help="open the window (default when no command is given)")
     sp.add_argument("--autostart", action="store_true", help="only show the window if there is something to reopen")
     sp.add_argument("--demo", action="store_true", help="show made-up sessions (screenshots, trying the UI)")
     sp.add_argument("--theme", choices=["auto", "light", "dark"], help="override the theme setting")
     sp.add_argument("--view", choices=["before", "all"], default="before", help="which list to open on")
     sp.set_defaults(func=cmd_gui)
 
-    sp = sub.add_parser("agent", help="login agent: offer to reopen, then keep snapshotting in the background")
+    sp = add("agent", help="login agent: offer to reopen, then keep snapshotting in the background")
     sp.add_argument("--autostart", action="store_true")
     sp.add_argument("--no-window", action="store_true", help="never show the window")
     sp.set_defaults(func=cmd_agent)
 
-    sp = sub.add_parser("hook", help="optional Claude Code tracking hook (SessionStart/SessionEnd)")
+    sp = add("hook", help="optional Claude Code tracking hook (SessionStart/SessionEnd)")
     sp.add_argument("action", choices=["install", "uninstall", "status"])
-    sp.add_argument("--env", help="environment id (default: all reachable environments for status, local for install)")
+    sp.add_argument("--env", help="only environments whose id contains this text (default: every reachable "
+                                      "environment)")
     sp.set_defaults(func=cmd_hook)
 
-    sp = sub.add_parser("autostart", help="run the agent at login")
+    sp = add("autostart", help="run the agent at login")
     sp.add_argument("action", choices=["enable", "disable", "status"])
     sp.set_defaults(func=cmd_autostart)
 
-    sp = sub.add_parser("doctor", help="diagnose discovery, terminals and hooks")
+    sp = add("doctor", help="diagnose discovery, terminals and hooks")
     scan_opts(sp)
     sp.set_defaults(func=cmd_doctor)
     return p
@@ -272,8 +295,8 @@ def _safe_output() -> None:
     page (e.g. cp1251), which can't encode many of them: write UTF-8 to pipes and files, and replace
     what a console can't show instead of crashing."""
     for stream in (sys.stdout, sys.stderr):
-        if stream is None or not hasattr(stream, "reconfigure"):
-            continue  # pythonw / the windowed build has no console streams
+        if not isinstance(stream, io.TextIOWrapper):
+            continue  # pythonw / the windowed build has no console streams (None)
         try:
             if stream.isatty():
                 stream.reconfigure(errors="replace")

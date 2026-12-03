@@ -5,27 +5,44 @@ build-backend = "hatchling.build"
 [project]
 name = "clai-reopen"
 version = "0.1.0"
-description = "Restore the AI coding CLI sessions (Claude Code today; Codex and Antigravity planned) that were open before a restart, on Windows, WSL, Linux and macOS."
+description = "Restore the AI coding CLI sessions (Claude Code, OpenAI Codex, Google Antigravity) that were open before a restart, on Windows, WSL, Linux and macOS."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Mikhail Shcherbakov" }]
-keywords = ["claude", "claude-code", "codex", "antigravity", "cli", "sessions", "restore", "wsl", "terminal"]
+authors = [{ name = "Mikhail Shcherbakov", email = "scherbakov.mike@gmail.com" }]
+keywords = ["claude", "claude-code", "codex", "antigravity", "ai", "cli", "sessions", "restore", "reopen", "wsl",
+            "terminal"]
 classifiers = [
+  "Development Status :: 4 - Beta",
   "Environment :: Console",
   "Environment :: X11 Applications",
   "Environment :: Win32 (MS Windows)",
   "Environment :: MacOS X",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
   "Operating System :: Microsoft :: Windows",
   "Operating System :: POSIX :: Linux",
   "Operating System :: MacOS",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development",
   "Topic :: Utilities",
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/ScherbakovMike/clai-reopen"
+Download = "https://github.com/ScherbakovMike/clai-reopen/releases/latest"
+Changelog = "https://github.com/ScherbakovMike/clai-reopen/blob/main/CHANGELOG.md"
+Issues = "https://github.com/ScherbakovMike/clai-reopen/issues"
+Author = "https://mikescherbakov.com"
+
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1.400"]
 
 [project.scripts]
 clai-reopen = "clai_reopen.cli:main"

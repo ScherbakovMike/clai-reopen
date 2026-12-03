@@ -3,11 +3,16 @@
 Pure logic: all inputs are passed in, so it is fully unit-testable.
 
 Tiers
-  A  certainly open: left in Claude's registry with a dead process; or in our last snapshot of the
-     previous epoch (taken close to its end); or the hook saw SessionStart and never SessionEnd.
+  A  certainly open: left in the CLI's registry (or lock files) with a dead process; or in our last
+     snapshot of the previous epoch (taken close to its end); or the hook saw SessionStart and never
+     SessionEnd.
   B  probably open: in an older snapshot of the previous epoch; or the hook saw SessionEnd with
      reason "other" right at the end of the previous epoch (shutdown).
   C  recently active: transcript touched within `lookback` before the end of the previous epoch.
+
+Evidence from before the previous epoch (a start event or lock file left by an older restart, a
+snapshot taken long before the end) says nothing about the last restart. A session the user closed
+after the evidence was taken, or used again after the restart, is not "interrupted".
 """
 
 from __future__ import annotations
@@ -30,12 +35,18 @@ from clai_reopen.model import (
     TranscriptFile,
 )
 from clai_reopen.parsing.events import last_event_per_session
-from clai_reopen.util import fmt_delta, fmt_time
+from clai_reopen.util import as_int, fmt_delta, fmt_time
 
 # SessionEnd reasons that mean the user deliberately left the session.
 USER_CLOSE_REASONS = {"prompt_input_exit", "clear", "logout", "resume"}
 SNAPSHOT_FRESH_MS = 5 * 60 * 1000  # snapshot this close to E counts as "at the end"
 SHUTDOWN_END_WINDOW_MS = 2 * 60 * 1000
+# A snapshot taken longer than max(this, lookback) before E (the agent was not running at the end)
+# is no evidence by itself.
+SNAPSHOT_MAX_AGE_MS = 12 * 3600 * 1000
+# When our snapshot doesn't tell when the previous epoch started: hook starts and lock files older
+# than E - this belong to an older restart.
+STALE_EVIDENCE_MS = 7 * 24 * 3600 * 1000
 
 
 @dataclass
@@ -55,6 +66,8 @@ class ScoreInput:
     tool_label: str = "Claude"
     # end of the previous epoch for the whole environment (all CLIs); computed from this input if None
     prev_epoch_end_ms: int | None = None
+    # a transcript's mtime changes only when its session is used (False for agy: times come from a DB)
+    mtime_is_activity: bool = True
 
 
 def entry_alive(inp: ScoreInput, e: RegistryEntry) -> bool:
@@ -68,6 +81,9 @@ class ScoreResult:
     live_sids: set[str]
     prev_epoch_end_ms: int
     registry_by_sid: dict[str, RegistryEntry]
+    # sessions with registry / snapshot evidence, which only ever holds interactive sessions; hook
+    # events and transcripts carry no session kind, so those candidates still need their file checked
+    vetted: set[str] = field(default_factory=set)
 
 
 def _snapshot_interactive(s: dict) -> bool:
@@ -78,7 +94,7 @@ def previous_epoch_end(inp: ScoreInput) -> int:
     b = inp.epoch_ms
     times: list[int] = []
     if inp.prev_snapshot:
-        times.append(int(inp.prev_snapshot.get("taken_at", 0)))
+        times.append(as_int(inp.prev_snapshot.get("taken_at")))
     times += [e.updated_at for e in inp.registry if 0 < e.updated_at < b]
     times += [tf.mtime_ms for tf in inp.transcripts.values() if tf.mtime_ms < b]
     times += [ev.at_ms for ev in inp.events if ev.at_ms < b]
@@ -100,25 +116,37 @@ def score(inp: ScoreInput) -> ScoreResult:
     dead_reg = {sid: e for sid, e in reg_by_sid.items() if sid not in live and e.interactive}
 
     prev = inp.prev_snapshot or {}
-    prev_taken = int(prev.get("taken_at", 0))
-    prev_sessions = {sid: s for sid, s in (prev.get("sessions") or {}).items() if _snapshot_interactive(s)}
+    prev_taken = as_int(prev.get("taken_at"))
+    raw_sessions = prev.get("sessions")
+    prev_sessions = ({sid: s for sid, s in raw_sessions.items() if isinstance(s, dict) and _snapshot_interactive(s)}
+                     if isinstance(raw_sessions, dict) else {})
     last_ev = last_event_per_session(inp.events)
     end = inp.prev_epoch_end_ms if inp.prev_epoch_end_ms is not None else previous_epoch_end(inp)
     lookback_from = end - inp.lookback_ms
+    # start of the previous epoch, recorded with our snapshot; evidence from before it is about an older restart
+    prev_start = as_int(prev.get("epoch"))
+    stale_before = prev_start if 0 < prev_start <= prev_taken else end - STALE_EVIDENCE_MS
+    snap_usable = prev_taken >= end - max(inp.lookback_ms, SNAPSHOT_MAX_AGE_MS)
 
-    sids: set[str] = set(dead_reg) | set(prev_sessions)
+    sids: set[str] = set(dead_reg) | (set(prev_sessions) if snap_usable else set())
     sids |= {sid for sid, ev in last_ev.items() if ev.event == "SessionStart"}
     sids |= {sid for sid, tf in inp.transcripts.items() if lookback_from <= tf.mtime_ms <= end and tf.mtime_ms < b}
 
     out: dict[str, Candidate] = {}
+    vetted: set[str] = set()
     for sid in sids:
         tf = inp.transcripts.get(sid)
         reasons: list[str] = []
         tier: str | None = None
-        closed = False
 
         reg = dead_reg.get(sid)
+        # a lock-file entry (pid 0) may be an old file reused by a later run: its newest sign of life is
+        # the rollout's mtime, not the lock's own
+        reg_seen = 0
         if reg is not None:
+            reg_seen = max(reg.started_at, reg.updated_at) if reg.pid == 0 else reg.started_at
+        reg_counts = reg is not None and not (0 < reg_seen < stale_before)
+        if reg is not None and reg_counts:
             tier = TIER_A
             if reg.started_at and reg.started_at >= b:
                 reasons.append("Its process ended unexpectedly")
@@ -126,7 +154,8 @@ def score(inp: ScoreInput) -> ScoreResult:
                 reasons.append(f"{inp.tool_label} still listed it as running at the restart")
 
         snap = prev_sessions.get(sid)
-        if snap is not None:
+        snap_counts = snap is not None and snap_usable
+        if snap_counts:
             when = fmt_time(prev_taken, inp.now_ms)
             if prev_taken >= end - SNAPSHOT_FRESH_MS:
                 tier = tier or TIER_A
@@ -136,23 +165,40 @@ def score(inp: ScoreInput) -> ScoreResult:
                 reasons.append(f"Seen open at {when}")
 
         ev = last_ev.get(sid)
+        closed_at: int | None = None
         if ev is not None:
             ev_when = fmt_time(ev.at_ms, inp.now_ms)
             if ev.event == "SessionStart":
-                if sid not in live:
+                if sid not in live and ev.at_ms >= stale_before:
                     tier = TIER_A
                     reasons.append(f"Started {ev_when} and never closed (tracking hook)")
             elif ev.reason in USER_CLOSE_REASONS:
-                closed = True
+                closed_at = ev.at_ms
                 how = {"prompt_input_exit": "with /exit", "clear": "with /clear", "logout": "by logging out",
                        "resume": "by switching with /resume"}.get(ev.reason, f"({ev.reason})")
                 reasons.append(f"You closed it {how} at {ev_when}")
+            elif ev.at_ms >= b:
+                closed_at = ev.at_ms
+                reasons.append(f"Ended at {ev_when}, after the restart")
             elif ev.at_ms >= end - SHUTDOWN_END_WINDOW_MS:
                 tier = tier or TIER_B
                 reasons.append(f"Ended at shutdown, {ev_when} (tracking hook)")
-            elif reg is None and snap is None:
-                closed = True
+            elif not reg_counts and not snap_counts:
+                closed_at = ev.at_ms
                 reasons.append(f"Ended at {ev_when}, well before the restart")
+
+        closed = False
+        if closed_at is not None:
+            # the end beats the evidence it postdates; a registry entry started later, or a snapshot
+            # taken later, means the session ran again after that end
+            ran_again = ((reg is not None and reg_counts and reg.started_at > closed_at)
+                         or (snap_counts and prev_taken > closed_at))
+            if not ran_again:
+                closed = True
+                tier = None
+            else:  # it ran again: "you closed it" no longer explains anything
+                reasons = [r for r in reasons
+                           if not (r.startswith("You closed it") or r.endswith("well before the restart"))]
 
         if tier is None and tf is not None and lookback_from <= tf.mtime_ms <= end and tf.mtime_ms < b:
             tier = TIER_C
@@ -165,24 +211,32 @@ def score(inp: ScoreInput) -> ScoreResult:
         if tf is None:
             continue  # no transcript -> nothing to resume
 
-        snap_status = (snap or {}).get("status", "")
-        last_active = max(
-            tf.mtime_ms,
-            reg.updated_at if reg else 0,
-            int((snap or {}).get("updatedAt") or 0),
-        )
+        if (tier in (TIER_A, TIER_B) and not closed and sid not in live and inp.mtime_is_activity
+                and tf.mtime_ms >= b):
+            # used again after the restart (resumed by hand, since ended): the old evidence no longer
+            # means "interrupted". Keep it listed, but don't preselect it.
+            current_run = ((reg is not None and reg_counts and reg.started_at >= b)
+                           or (ev is not None and ev.event == "SessionStart" and ev.at_ms >= b))
+            if not current_run:
+                tier = TIER_C
+                reasons.append(f"Used again after the restart, last at {fmt_time(tf.mtime_ms, inp.now_ms)}")
+
+        if reg_counts or snap_counts:
+            vetted.add(sid)
+        snap_d = snap or {}
+        last_active = max(tf.mtime_ms, reg.updated_at if reg else 0, as_int(snap_d.get("updatedAt")))
         if sid in live:
             state = ST_RUNNING
-        elif inp.reopened.get(sid, 0) >= b:
+        elif as_int(inp.reopened.get(sid)) >= b:
             state = ST_REOPENED
-        elif closed and tier != TIER_A:
+        elif closed:
             state = ST_CLOSED
-        elif inp.dismissed.get(sid, 0) >= last_active:
+        elif 0 < as_int(inp.dismissed.get(sid)) >= last_active:
             state = ST_DISMISSED
         else:
             state = ST_INTERRUPTED
 
-        cwd = (reg.cwd if reg else "") or (snap or {}).get("cwd", "") or (ev.cwd if ev else "")
+        cwd = (reg.cwd if reg else "") or str(snap_d.get("cwd") or "") or (ev.cwd if ev else "")
         out[sid] = Candidate(
             env=inp.env,
             session_id=sid,
@@ -190,10 +244,11 @@ def score(inp: ScoreInput) -> ScoreResult:
             tier=tier,
             reasons=reasons,
             cwd=cwd,
-            title=(reg.name if reg else "") or (snap or {}).get("name", ""),
+            title=(reg.name if reg else "") or str(snap_d.get("name") or ""),
             last_active_ms=last_active,
-            status_at_end=(reg.status if reg else "") or snap_status,
+            status_at_end=(reg.status if reg else "") or str(snap_d.get("status") or ""),
             transcript=tf.path,
             tool=inp.tool,
         )
-    return ScoreResult(candidates=out, live_sids=live, prev_epoch_end_ms=end, registry_by_sid=reg_by_sid)
+    return ScoreResult(candidates=out, live_sids=live, prev_epoch_end_ms=end, registry_by_sid=reg_by_sid,
+                       vetted=vetted)

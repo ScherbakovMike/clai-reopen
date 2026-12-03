@@ -52,7 +52,7 @@ def read_events(home: Path, now_ms: int | None = None, prune: bool = False) -> l
         try:
             raw = Path(de.path).read_bytes().decode("utf-8-sig", "replace")
             data = json.loads(raw)
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):  # e.g. a file the hook is still writing
             continue
         if not isinstance(data, dict):
             continue

@@ -68,9 +68,9 @@ def test_codex_stale_lock_is_tier_a_and_held_lock_is_running(fake_home, store):
 # -- Antigravity -------------------------------------------------------------------------------------
 def test_agy_helpers():
     assert parse_time_ms("2026-12-02 12:32:34.9618567+00:00") == 1796214754961
-    assert uri_to_path("file:///C:/Users/admin/My%20Proj", windows=True) == "C:\\Users\\admin\\My Proj"
+    assert uri_to_path("file:///C:/Users/me/My%20Proj", windows=True) == "C:\\Users\\me\\My Proj"
     assert uri_to_path("file:///home/sam/src/x", windows=False) == "/home/sam/src/x"
-    assert looks_temporary("C:\\Users\\admin\\AppData\\Local\\Temp\\claude\\scratchpad")
+    assert looks_temporary("C:\\Users\\me\\AppData\\Local\\Temp\\claude\\scratchpad")
     assert not looks_temporary("/home/sam/src/x")
 
 

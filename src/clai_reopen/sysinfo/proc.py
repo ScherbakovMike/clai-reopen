@@ -16,6 +16,22 @@ START_TOLERANCE_MS = 120_000
 FILETIME_TOLERANCE = 2 * 10_000_000  # 2 s in 100ns units
 
 
+def clk_tck() -> int:
+    """Clock ticks per second for /proc times (os.sysconf does not exist on Windows)."""
+    sysconf = getattr(os, "sysconf", None)
+    if sysconf is None:
+        return 100
+    try:
+        return int(sysconf("SC_CLK_TCK")) or 100
+    except (ValueError, OSError):
+        return 100
+
+
+def _read_text(path: str) -> str:
+    with open(path, encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
 def stat_starttime_ticks(stat_text: str) -> int | None:
     """Field 22 (starttime) of /proc/<pid>/stat. The comm field may contain spaces/parens."""
     try:
@@ -67,19 +83,19 @@ def _windows_alive(entry: RegistryEntry, epoch_ms: int) -> bool:
 
 def _linux_alive(entry: RegistryEntry) -> bool:
     try:
-        stat = open(f"/proc/{entry.pid}/stat", encoding="utf-8", errors="replace").read()
+        stat = _read_text(f"/proc/{entry.pid}/stat")
     except OSError:
         return False
     try:
-        cmdline = open(f"/proc/{entry.pid}/cmdline", "rb").read().replace(b"\0", b" ").decode("utf-8", "replace")
+        with open(f"/proc/{entry.pid}/cmdline", "rb") as f:
+            cmdline = f.read().replace(b"\0", b" ").decode("utf-8", "replace")
     except OSError:
         cmdline = ""
     try:
-        btime = proc_btime(open("/proc/stat", encoding="utf-8").read())
+        btime = proc_btime(_read_text("/proc/stat"))
     except OSError:
         btime = None
-    clk = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
-    return linux_match(entry, stat_starttime_ticks(stat), btime, clk, cmdline)
+    return linux_match(entry, stat_starttime_ticks(stat), btime, clk_tck(), cmdline)
 
 
 def parse_etime(etime: str) -> int | None:
@@ -90,8 +106,13 @@ def parse_etime(etime: str) -> int | None:
     days = 0
     if "-" in etime:
         d, etime = etime.split("-", 1)
+        if not d.isdigit():
+            return None
         days = int(d)
-    parts = [int(p) for p in etime.split(":")]
+    try:
+        parts = [int(p) for p in etime.split(":")]
+    except ValueError:
+        return None
     while len(parts) < 3:
         parts.insert(0, 0)
     h, m, s = parts[-3:]
@@ -107,7 +128,7 @@ def _macos_alive_many(entries: list[RegistryEntry]) -> dict[int, bool]:
         res = subprocess.run(["ps", "-o", "pid=,etime=,command=", "-p", ",".join(pids)],
                              capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
-        return out
+        return {}  # can't tell: the scan drops these entries rather than call running sessions dead
     now = time.time()
     rows = {}
     for line in res.stdout.splitlines():

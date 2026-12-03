@@ -7,12 +7,14 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeGuard
 
-UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
-def is_session_id(value: str | None) -> bool:
-    return bool(value) and bool(UUID_RE.match(value))
+def is_session_id(value: object) -> TypeGuard[str]:
+    """A session / conversation id: a UUID string and nothing else (JSON may hold any type here)."""
+    return isinstance(value, str) and UUID_RE.fullmatch(value) is not None
 
 
 def now_ms() -> int:
@@ -77,7 +79,7 @@ class RegistryEntry:
     name_source: str = ""
     status: str = ""
     path: Path | None = None
-    alive: bool | None = None  # set when liveness comes from a lock file rather than a pid
+    alive: bool | None = None  # True/False once liveness is known; None: decide by pid (scoring.entry_alive)
 
     @property
     def interactive(self) -> bool:

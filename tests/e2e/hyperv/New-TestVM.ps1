@@ -62,7 +62,7 @@ if (Get-VM -Name $Name -ErrorAction SilentlyContinue) { throw "VM '$Name' alread
 
 # 1. SSH key + console password ------------------------------------------------------------------
 if (-not (Test-Path $Key)) {
-  cmd /c "ssh-keygen -q -t ed25519 -N `"`" -C claude-reopen-test -f `"$Key`"" | Out-Null
+  cmd /c "ssh-keygen -q -t ed25519 -N `"`" -C clai-reopen-test -f `"$Key`"" | Out-Null
 }
 $PubKey = (Get-Content "$Key.pub" -Raw).Trim()
 if (-not (Test-Path $PwFile)) {

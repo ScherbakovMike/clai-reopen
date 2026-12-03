@@ -32,6 +32,16 @@ def _wait(root, app):
         time.sleep(0.01)
 
 
+def _settle(root, app):
+    """Wait for a launch / dismiss running on a worker thread to report back."""
+    for _ in range(500):
+        root.update()
+        if not app.busy and app.q.empty():
+            return
+        time.sleep(0.01)
+    raise AssertionError("the worker never reported back")
+
+
 def test_window_lists_and_preselects(root, fake_home, tmp_path, monkeypatch):
     monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(tmp_path / "state"))
     monkeypatch.setenv("CLAI_REOPEN_CONFIG_DIR", str(tmp_path / "cfg"))
@@ -59,8 +69,11 @@ def test_window_lists_and_preselects(root, fake_home, tmp_path, monkeypatch):
     assert rows[a].cand.last_prompt == "do the thing"
     assert app.open_btn.text == "Reopen 1 session"
     app.open_selected()
+    assert app.busy and not app.open_btn.enabled  # launching on a worker thread: no second click meanwhile
+    _settle(root, app)
     assert [c.session_id for c in opened] == [a]
     assert rows[a].pill_kind == "reopened" and not rows[a].selectable
+    assert app.status.cget("text") == "Opened 1 session."
 
 
 @pytest.mark.parametrize("view,width", [(0, 1120), (0, 560), (1, 1120), (1, 900), (1, 560)])

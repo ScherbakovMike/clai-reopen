@@ -7,8 +7,10 @@ the distro's default shell.
 Touching a stopped distro (UNC or wsl.exe) boots it, so:
 - we record which distros were running *before* we touched them: every registry entry inside a
   distro that was stopped is dead by definition;
-- distros previously found without Claude are not re-checked for a while;
+- distros previously found without any supported CLI are not re-checked for a while;
 - the background agent never touches stopped distros (boot_stopped=False).
+
+A probe that fails never makes a session look dead: that would offer a second copy of a live one.
 """
 
 from __future__ import annotations
@@ -48,6 +50,9 @@ def _run_wsl(args: list[str], input_text: str | None = None, timeout: float = 20
     kwargs = {}
     if sys.platform == "win32":
         kwargs["creationflags"] = CREATE_NO_WINDOW
+    if input_text is None:
+        # never inherit the console: wsl.exe without WSL installed asks "press any key to install"
+        kwargs["stdin"] = subprocess.DEVNULL
     return subprocess.run(
         ["wsl.exe", *args],
         input=input_text.encode("utf-8") if input_text is not None else None,
@@ -77,25 +82,27 @@ class DistroInfo:
     base_path: str = ""
 
 
-def list_distros() -> list[DistroInfo]:
-    out: list[DistroInfo] = []
-    if sys.platform == "win32":
-        import winreg
+def _registry_distros() -> list[DistroInfo]:
+    """Distros registered for this user (HKCU\\...\\Lxss); [] off Windows or without the key."""
+    if sys.platform != "win32":
+        return []
+    import winreg
 
-        try:
-            root = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Lxss")
-        except OSError:
-            root = None
-        if root is not None:
-            i = 0
-            while True:
-                try:
-                    sub = winreg.EnumKey(root, i)
-                except OSError:
-                    break
-                i += 1
-                try:
-                    k = winreg.OpenKey(root, sub)
+    out: list[DistroInfo] = []
+    try:
+        root = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Lxss")
+    except OSError:
+        return out
+    with root:
+        i = 0
+        while True:
+            try:
+                sub = winreg.EnumKey(root, i)
+            except OSError:
+                break
+            i += 1
+            try:
+                with winreg.OpenKey(root, sub) as k:
 
                     def val(name, default=None, _k=k):
                         try:
@@ -107,16 +114,29 @@ def list_distros() -> list[DistroInfo]:
                     if name:
                         out.append(DistroInfo(name, int(val("Version", 2) or 2), int(val("DefaultUid", 0) or 0),
                                               str(val("BasePath", "") or "")))
-                except OSError:
-                    continue
+            except OSError:
+                continue
+    return out
+
+
+def _distro_names(text: str) -> list[str]:
+    """Names from `wsl -l -q` output. Distro names never contain whitespace, so any line that does is
+    a message (e.g. "Windows Subsystem for Linux has no installed distributions.")."""
+    names = [n.strip() for n in text.splitlines()]
+    return [n for n in names if n and not any(c.isspace() for c in n)]
+
+
+def list_distros() -> list[DistroInfo]:
+    out = _registry_distros()
     if out:
         return out
     try:  # fallback: wsl.exe -l -q
         res = _run_wsl(["-l", "-q"])
-        names = [n.strip() for n in decode_wsl_output(res.stdout).splitlines() if n.strip()]
-        return [DistroInfo(n) for n in names]
     except (OSError, subprocess.SubprocessError):
         return []
+    if res.returncode != 0:  # no WSL / no distros: stdout is an error message, not a list
+        return []
+    return [DistroInfo(n) for n in _distro_names(decode_wsl_output(res.stdout))]
 
 
 def running_distros() -> set[str]:
@@ -126,7 +146,7 @@ def running_distros() -> set[str]:
         return set()
     if res.returncode != 0:
         return set()
-    return {n.strip() for n in decode_wsl_output(res.stdout).splitlines() if n.strip()}
+    return set(_distro_names(decode_wsl_output(res.stdout)))
 
 
 def unc_root(distro: str) -> Path:
@@ -210,9 +230,15 @@ class WslDistro:
         self._epoch: int | None = None
 
     def probe(self, pids: list[int]) -> ProbeResult:
+        """One `sh -s` run inside the distro. Raises OSError when it produced no usable answer
+        (wsl.exe error, distro in a bad state): an empty answer must not read as "nothing alive"."""
         res = _run_wsl(["-d", self.name, "-u", "root", "-e", "sh", "-s", "--", *[str(p) for p in pids]],
                        input_text=PROBE_SCRIPT, timeout=PROBE_TIMEOUT)
         r = parse_probe(res.stdout.decode("utf-8", "replace"))
+        if r.btime is None:
+            detail = (decode_wsl_output(res.stderr) or decode_wsl_output(res.stdout)).strip().splitlines()
+            raise OSError(f"no answer from {self.name} (exit {res.returncode})"
+                          + (f": {detail[0][:200]}" if detail else ""))
         if r.epoch_ms:
             self._epoch = r.epoch_ms
         return r
@@ -229,14 +255,31 @@ class WslDistro:
 
 
 class WslSource(Source):
-    def __init__(self, env: Env, distro: WslDistro, claude_cmd: str = ""):
+    def __init__(self, env: Env, distro: WslDistro, claude_cmd: str = "", strict: bool = False):
         super().__init__(env)
         self.distro = distro
         self.was_stopped = not distro.running_before
+        #: strict: a failed probe raises (the agent then skips this snapshot instead of recording a
+        #: guess); otherwise registry entries count as alive, so nothing live is offered twice.
+        self.strict = strict
         self._cmds: dict[str, str] = {"claude": claude_cmd} if claude_cmd else {}
 
     def epoch_ms(self) -> int:
         return self.distro.epoch_ms()
+
+    def _unknown(self, entries: list[RegistryEntry], exc: Exception) -> dict[int, bool]:
+        if self.strict:
+            raise OSError(f"probe of {self.distro.name} failed: {exc}") from exc
+        log.warning("probe of %s failed: %s; treating its %d registry entries as alive",
+                    self.distro.name, exc, len(entries))
+        return {e.pid: True for e in entries}
+
+    def _match(self, r: ProbeResult, entries: list[RegistryEntry]) -> dict[int, bool]:
+        out = {}
+        for e in entries:
+            ticks, cmdline = r.procs.get(e.pid, (None, ""))
+            out[e.pid] = proc.linux_match(e, ticks, r.btime, r.clk, cmdline)
+        return out
 
     def liveness(self, entries: list[RegistryEntry], epoch_ms: int) -> dict[int, bool]:
         if not self.distro.running_before or not entries:
@@ -244,14 +287,8 @@ class WslSource(Source):
         try:
             r = self.distro.probe([e.pid for e in entries])
         except (OSError, subprocess.SubprocessError) as exc:
-            log.warning("probe of %s failed: %s", self.distro.name, exc)
-            # Unknown: treat entries started in this epoch as alive (safer than offering duplicates).
-            return {e.pid: e.started_at >= epoch_ms for e in entries}
-        out = {}
-        for e in entries:
-            ticks, cmdline = r.procs.get(e.pid, (None, ""))
-            out[e.pid] = proc.linux_match(e, ticks, r.btime, r.clk, cmdline)
-        return out
+            return self._unknown(entries, exc)
+        return self._match(r, entries)
 
     def epoch_and_liveness(self, entries: list[RegistryEntry]) -> tuple[int, dict[int, bool]]:
         if not self.distro.running_before:
@@ -259,15 +296,13 @@ class WslSource(Source):
         try:
             r = self.distro.probe([e.pid for e in entries])
         except (OSError, subprocess.SubprocessError) as exc:
-            log.warning("probe of %s failed: %s", self.distro.name, exc)
-            epoch = self.distro.discovered_at
-            return epoch, {e.pid: e.started_at >= epoch for e in entries}
-        epoch = r.epoch_ms or self.distro.discovered_at
-        alive = {}
-        for e in entries:
-            ticks, cmdline = r.procs.get(e.pid, (None, ""))
-            alive[e.pid] = proc.linux_match(e, ticks, r.btime, r.clk, cmdline)
-        return epoch, alive
+            alive = self._unknown(entries, exc)
+            # even with a known epoch: the liveness above is a guess, and a guess must never be recorded
+            # as a snapshot (it would offer long-dead sessions as interrupted after the next restart)
+            self.epoch_fallback = True
+            return self.distro._epoch or self.distro.discovered_at, alive
+        self.epoch_fallback = not r.epoch_ms
+        return r.epoch_ms or self.distro.discovered_at, self._match(r, entries)
 
     def claude_command(self) -> str:
         return self.tool_command("claude")
@@ -284,12 +319,15 @@ class WslSource(Source):
             return {p: False for p in paths}  # a stopped distro holds no locks
         from clai_reopen.sysinfo.locks import LOCK_PROBE_PY, LOCK_PROBE_SH, parse_lock_probe
 
+        out: dict = {p: None for p in paths}  # None: can't tell
         root = str(self.distro.root).rstrip("\\")
         native = {}
         for p in paths:
             s = str(p)
-            if s.lower().startswith(root.lower()):
+            if s.lower().startswith(root.lower() + "\\"):
                 native["/" + s[len(root):].lstrip("\\").replace("\\", "/")] = p
+        if not native:
+            return out
         script = ("if command -v python3 >/dev/null 2>&1; then\npython3 - \"$@\" <<'PYEOF'\n" + LOCK_PROBE_PY +
                   "\nPYEOF\nelse\n" + LOCK_PROBE_SH + "\nfi\n")
         args = ["-d", self.distro.name] + (["-u", self.env.user] if self.env.user else [])
@@ -297,9 +335,14 @@ class WslSource(Source):
             res = _run_wsl([*args, "-e", "sh", "-s", "--", *native], input_text=script, timeout=PROBE_TIMEOUT)
         except (OSError, subprocess.SubprocessError) as exc:
             log.warning("lock probe in %s failed: %s", self.distro.name, exc)
-            return {p: False for p in paths}
+            return out
         held = parse_lock_probe(res.stdout.decode("utf-8", "replace"))
-        return {p: held.get(n, False) for n, p in native.items()}
+        if not held and res.returncode != 0:
+            log.warning("lock probe in %s failed (exit %s)", self.distro.name, res.returncode)
+            return out
+        for n, p in native.items():
+            out[p] = held.get(n)  # a path the probe did not report (missing file) stays None
+        return out
 
 
 #: Where each CLI's Linux binary usually lives. WSL appends the Windows PATH, so a bare `codex` in a
@@ -326,12 +369,16 @@ def tool_path_in(root: Path, home: str, tool: str) -> str:
     return tool
 
 
-def distro_sources(distro: WslDistro) -> list[WslSource]:
+def distro_sources(distro: WslDistro, strict: bool = False) -> list[WslSource]:
+    """One source per user with CLI data. Raises OSError when the distro's files can't be reached at
+    all, so the caller doesn't remember it as "no CLI here" because of a transient UNC failure."""
     root = distro.root
     try:
         passwd = to_unc(root, "/etc/passwd").read_text(encoding="utf-8", errors="replace")
         users = parse_passwd(passwd)
     except OSError as exc:
+        if not os.path.isdir(to_unc(root, "/etc")):
+            raise OSError(f"{root} is not reachable ({exc})") from exc
         log.info("cannot read /etc/passwd of %s: %s", distro.name, exc)
         users = []
     if not users:  # fall back to /home/* + /root
@@ -360,7 +407,7 @@ def distro_sources(distro: WslDistro) -> list[WslSource]:
             login_shell=u.shell or "/bin/bash",
             fs_root=root,
         )
-        out.append(WslSource(env, distro))
+        out.append(WslSource(env, distro, strict=strict))
     return out
 
 
@@ -379,7 +426,20 @@ def _has_claude(root: Path, home: str) -> bool:
     return False
 
 
-def wsl_sources(cfg: dict, store: Store, boot_stopped: bool = True) -> list[WslSource]:
+def distro_may_match(env_filter: str | None, distro: str) -> bool:
+    """Could `wsl:<distro>:<user>` contain env_filter for some user? (User names have no ':'.)
+    Lets `--env win:...` skip every distro without booting it."""
+    if not env_filter:
+        return True
+    f = env_filter.lower()
+    prefix = f"wsl:{distro.lower()}:"
+    if f in prefix or ":" not in f:
+        return True  # inside the prefix, or possibly inside the user name
+    return any(f.startswith(prefix[i:]) and ":" not in f[len(prefix) - i:] for i in range(len(prefix)))
+
+
+def wsl_sources(cfg: dict, store: Store, boot_stopped: bool = True,
+                env_filter: str | None = None) -> list[WslSource]:
     wcfg = cfg.get("wsl", {})
     excludes = [str(x) for x in wcfg.get("exclude", [])]
     recheck_ms = int(wcfg.get("recheck_empty_days", 7)) * 24 * 3600 * 1000
@@ -390,16 +450,19 @@ def wsl_sources(cfg: dict, store: Store, boot_stopped: bool = True) -> list[WslS
     for info in list_distros():
         if any(fnmatch.fnmatch(info.name.lower(), pat.lower()) for pat in excludes):
             continue
+        if not distro_may_match(env_filter, info.name):
+            continue
         is_running = info.name in running
         k = known.get(info.name)
         if not is_running:
             if not boot_stopped:
                 continue
             if k is not None and not k.get("users") and now - k.get("checked_at", 0) < recheck_ms:
-                continue  # known to have no Claude; don't boot it
+                continue  # known to have no supported CLI; don't boot it
         distro = WslDistro(info, running_before=is_running)
         try:
-            srcs = distro_sources(distro)
+            # the agent (boot_stopped=False) must not record a guessed liveness as a snapshot
+            srcs = distro_sources(distro, strict=not boot_stopped)
         except OSError as exc:
             log.warning("scanning %s failed: %s", info.name, exc)
             continue

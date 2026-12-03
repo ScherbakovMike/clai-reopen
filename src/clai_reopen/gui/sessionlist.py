@@ -81,8 +81,9 @@ class SessionList(tk.Frame):
         self.width = 0
         self.compact = False
         self._redraw_job = None
-        self.tooltip = Tooltip(self.canvas, theme, lambda: None, delay=600)
+        self.tooltip = Tooltip(self.canvas, theme, lambda: None, bind=False)  # shown per row by _motion
         self._tip_job = None
+        self._wheel_acc = 0
 
         cv = self.canvas
         cv.bind("<Configure>", self._on_configure)
@@ -102,7 +103,8 @@ class SessionList(tk.Frame):
             cv.bind(key, fn)
 
     # -- data -------------------------------------------------------------------------------------
-    def set_items(self, items: list[Group | Row], checked: set[tuple[str, str]] | None = None):
+    def set_items(self, items: list[Group | Row], checked: set[tuple[str, str]] | None = None,
+                  keep_scroll: bool = False):
         self.items = items
         keys = {it.key for it in items if isinstance(it, Row) and it.selectable}
         if checked is not None:
@@ -112,7 +114,8 @@ class SessionList(tk.Frame):
         if self.focused not in {it.key for it in items if isinstance(it, Row)}:
             self.focused = None
         self.hover_index = None
-        self.canvas.yview_moveto(0)
+        if not keep_scroll:
+            self.canvas.yview_moveto(0)
         self.redraw()
 
     def rows(self) -> list[Row]:
@@ -120,12 +123,6 @@ class SessionList(tk.Frame):
 
     def selected(self) -> list[Candidate]:
         return [r.cand for r in self.rows() if r.key in self.checked]
-
-    def focused_candidate(self) -> Candidate | None:
-        for r in self.rows():
-            if r.key == self.focused:
-                return r.cand
-        return None
 
     def set_all(self, on: bool):
         self.checked = {r.key for r in self.rows() if r.selectable} if on else set()
@@ -287,10 +284,8 @@ class SessionList(tk.Frame):
         # title (+ environment badge in the "All sessions" view)
         tf = f["title_compact" if compact else "title"]
         title_y = top
-        badge_w = 0
-        if r.env_badge and not compact:
-            label, kind = r.env_badge
-            badge_w = f["small_bold"].measure(label) + px(14)
+        badge = r.env_badge if not compact else None
+        badge_w = (f["small_bold"].measure(badge[0]) + px(14)) if badge else 0
         agent_w = 0
         if r.agent and not r.env_badge and not compact:
             agent_w = f["small"].measure(r.agent) + px(8)
@@ -299,11 +294,11 @@ class SessionList(tk.Frame):
         title_fg = c["muted"] if not r.selectable and r.pill_kind in ("running", "reopened") else c["text"]
         cv.create_text(mid_x, title_y, text=title, anchor="nw", font=tf, fill=title_fg)
         truncated = title != (cand.title or cand.session_id[:8])
-        if badge_w:
+        if badge:
             bx = mid_x + tf.measure(title) + px(8)
-            bb, bf = t.env_badge(r.env_badge[1])
+            bb, bf = t.env_badge(badge[1])
             round_rect(cv, bx, title_y + px(1), bx + badge_w, title_y + px(21), px(5), fill=bb, outline=bb)
-            cv.create_text(bx + badge_w / 2, title_y + px(11), text=r.env_badge[0], font=f["small_bold"], fill=bf)
+            cv.create_text(bx + badge_w / 2, title_y + px(11), text=badge[0], font=f["small_bold"], fill=bf)
         if agent_w:
             cv.create_text(mid_x + tf.measure(title) + px(8), title_y + px(3), text=r.agent, anchor="nw",
                            font=f["small"], fill=c["faint"])
@@ -361,9 +356,17 @@ class SessionList(tk.Frame):
                 return i
         return None
 
+    def _row_at(self, y_screen: int) -> tuple[int, Row] | None:
+        i = self._hit(y_screen)
+        if i is None:
+            return None
+        it = self.items[i]
+        return (i, it) if isinstance(it, Row) else None
+
     def _click(self, e):
+        self._cancel_tip()
         self.canvas.focus_set()
-        tags = self.canvas.gettags(self.canvas.find_withtag("current"))
+        tags = self.canvas.gettags("current")
         for tg in tags:
             if tg.startswith("grouplink:"):
                 gi = int(tg.split(":")[1])
@@ -374,30 +377,32 @@ class SessionList(tk.Frame):
                 self.redraw()
                 self.on_change()
                 return
-        i = self._hit(e.y)
-        if i is None or not isinstance(self.items[i], Row):
+        hit = self._row_at(e.y)
+        if hit is None:
             return
-        r = self.items[i]
-        meta = self.row_meta.get(i, {})
-        if e.x < meta.get("mid_x", 0) - self.t.px(6):
+        i, r = hit
+        if e.x < self.row_meta.get(i, {}).get("mid_x", 0) - self.t.px(6):
             self._toggle(i)
             return
         self.focused = None if self.focused == r.key else r.key
         self.redraw()
 
     def _double(self, e):
-        i = self._hit(e.y)
-        if i is not None and isinstance(self.items[i], Row) and self.items[i].selectable:
-            meta = self.row_meta.get(i, {})
-            if e.x >= meta.get("mid_x", 0) - self.t.px(6):
-                self.on_activate(self.items[i].cand)
+        self._cancel_tip()
+        hit = self._row_at(e.y)
+        if hit is not None and hit[1].selectable:
+            i, r = hit
+            if e.x >= self.row_meta.get(i, {}).get("mid_x", 0) - self.t.px(6):
+                self.on_activate(r.cand)
 
     def _context(self, e):
-        i = self._hit(e.y)
-        if i is not None and isinstance(self.items[i], Row):
-            self.focused = self.items[i].key
+        self._cancel_tip()
+        hit = self._row_at(e.y)
+        if hit is not None:
+            r = hit[1]
+            self.focused = r.key
             self.redraw()
-            self.on_context(self.items[i].cand, e)
+            self.on_context(r.cand, e)
 
     def _toggle(self, i: int):
         r = self.items[i]
@@ -415,22 +420,29 @@ class SessionList(tk.Frame):
         self.after_idle(self.redraw)
         self.on_change()
 
-    def _motion(self, e):
-        i = self._hit(e.y)
-        if i is not None and not isinstance(self.items[i], Row):
-            i = None
-        if i == self.hover_index:
-            return
-        prev, self.hover_index = self.hover_index, i
-        for j in (prev, i):
-            if j is not None and j < len(self.items) and isinstance(self.items[j], Row):
-                self.canvas.itemconfigure(f"bg:{j}", fill=self._row_bg(j, self.items[j]))
-        self.tooltip._hide()
+    def _repaint_bg(self, j: int | None):
+        if j is not None and j < len(self.items):
+            it = self.items[j]
+            if isinstance(it, Row):
+                self.canvas.itemconfigure(f"bg:{j}", fill=self._row_bg(j, it))
+
+    def _cancel_tip(self):
         if self._tip_job:
             self.after_cancel(self._tip_job)
             self._tip_job = None
-        if i is not None and self.row_meta.get(i, {}).get("truncated"):
-            cand = self.items[i].cand
+        self.tooltip.hide()
+
+    def _motion(self, e):
+        hit = self._row_at(e.y)
+        i = hit[0] if hit else None
+        if i == self.hover_index:
+            return
+        prev, self.hover_index = self.hover_index, i
+        self._repaint_bg(prev)
+        self._repaint_bg(i)
+        self._cancel_tip()
+        if hit is not None and self.row_meta.get(hit[0], {}).get("truncated"):
+            cand = hit[1].cand
             text = f"{cand.title}\n{cand.cwd}"
             x, y = e.x_root + self.t.px(12), e.y_root + self.t.px(16)
             self._tip_job = self.after(700, lambda: self.tooltip.show(text, x, y))
@@ -440,13 +452,9 @@ class SessionList(tk.Frame):
         self._motion_clear()
 
     def _motion_clear(self):
-        if self._tip_job:
-            self.after_cancel(self._tip_job)
-            self._tip_job = None
-        self.tooltip._hide()
+        self._cancel_tip()
         prev, self.hover_index = self.hover_index, None
-        if prev is not None and prev < len(self.items) and isinstance(self.items[prev], Row):
-            self.canvas.itemconfigure(f"bg:{prev}", fill=self._row_bg(prev, self.items[prev]))
+        self._repaint_bg(prev)
 
     def _bind_wheel(self, on: bool):
         if on:
@@ -460,9 +468,16 @@ class SessionList(tk.Frame):
 
     def _wheel(self, e):
         if sys.platform == "darwin":
-            self.canvas.yview_scroll(-e.delta, "units")
+            steps = -e.delta
         else:
-            self.canvas.yview_scroll(int(-e.delta / 120 * 3), "units")
+            # 120 per notch = 3 units. Precision touchpads send small deltas: keep the remainder rather
+            # than truncating each event to 0 (which made slow two-finger scrolling do nothing).
+            self._wheel_acc += e.delta
+            steps = int(self._wheel_acc / 40)
+            self._wheel_acc -= steps * 40
+            steps = -steps
+        if steps:
+            self.canvas.yview_scroll(steps, "units")
         self._motion_clear()
 
     # -- keyboard ---------------------------------------------------------------------------------
@@ -473,7 +488,7 @@ class SessionList(tk.Frame):
         idx = self._row_indices()
         if not idx:
             return
-        keys = [self.items[i].key for i in idx]
+        keys = [r.key for r in self.rows()]  # same order as idx
         pos = keys.index(self.focused) if self.focused in keys else (-1 if delta > 0 else len(keys))
         pos = max(0, min(len(keys) - 1, pos + delta))
         self.focused = keys[pos]

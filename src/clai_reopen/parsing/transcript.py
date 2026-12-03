@@ -64,7 +64,7 @@ def list_transcripts(claude_dir: Path) -> list[TranscriptFile]:
 def _loads(line: bytes):
     try:
         return json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 

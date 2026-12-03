@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clai_reopen.model import is_session_id
+from clai_reopen.util import as_int
 
 TAIL_BYTES = 4 * 1024 * 1024
 
@@ -40,15 +41,15 @@ def read_history(claude_dir: Path, tail_bytes: int = TAIL_BYTES) -> dict[str, Hi
             continue
         try:
             rec = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if not isinstance(rec, dict):
             continue
         sid = rec.get("sessionId")
         if not is_session_id(sid):
             continue
-        ts = rec.get("timestamp") or 0
+        ts = as_int(rec.get("timestamp"))
         prev = out.get(sid)
         if prev is None or ts >= prev.last_at_ms:
-            out[sid] = HistoryInfo(str(rec.get("project") or ""), str(rec.get("display") or ""), int(ts))
+            out[sid] = HistoryInfo(str(rec.get("project") or ""), str(rec.get("display") or ""), ts)
     return out

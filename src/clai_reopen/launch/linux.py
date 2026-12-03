@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import shutil
 import subprocess
 
@@ -16,9 +17,15 @@ KNOWN = [
 ]
 
 
-def _argv(term: str, item: LaunchItem, keep_open: bool) -> list[str]:
+def _argv(exe: str, item: LaunchItem, keep_open: bool) -> list[str]:
+    """exe is a terminal name or path ($TERMINAL may be absolute); its basename picks the syntax."""
     cmd = item.posix_argv(keep_open)
     t, cwd = item.title, item.cwd or os.path.expanduser("~")
+    term = os.path.basename(exe)
+    return [exe, *_args(term, t, cwd, cmd)[1:]]
+
+
+def _args(term: str, t: str, cwd: str, cmd: list[str]) -> list[str]:
     if term == "gnome-terminal":
         return [term, "--tab", f"--title={t}", f"--working-directory={cwd}", "--", *cmd]
     if term == "ptyxis":
@@ -34,13 +41,13 @@ def _argv(term: str, item: LaunchItem, keep_open: bool) -> list[str]:
     if term == "wezterm":
         return [term, "start", "--cwd", cwd, "--", *cmd]
     if term == "alacritty":
-        return [term, "--working-directory", cwd, "--title", t, "-e", *cmd]
+        return [term, "--working-directory", cwd, f"--title={t}", "-e", *cmd]  # a title may start with '-'
     if term == "foot":
         return [term, f"--working-directory={cwd}", f"--title={t}", *cmd]
     if term == "ghostty":
         return [term, f"--working-directory={cwd}", f"--title={t}", "-e", *cmd]
     if term == "tilix":
-        return [term, "--working-directory", cwd, "--title", t, "-e", subprocess.list2cmdline(cmd)]
+        return [term, "--working-directory", cwd, "--title", t, "-e", shlex.join(cmd)]
     if term == "lxterminal":
         return [term, f"--working-directory={cwd}", f"--title={t}", "-e", *cmd]
     if term == "terminator":
@@ -58,7 +65,7 @@ def detect_terminal(preferred: str = "auto") -> str | None:
         return preferred
     env_term = os.environ.get("TERMINAL")
     if env_term and shutil.which(env_term):
-        return os.path.basename(env_term)
+        return env_term  # kept whole: an absolute path need not be on PATH
     desktop = (os.environ.get("XDG_CURRENT_DESKTOP") or "").lower()
     by_desktop = []
     if "gnome" in desktop or "unity" in desktop or "ubuntu" in desktop:
@@ -85,7 +92,7 @@ def launch(items: list[LaunchItem], keep_open: bool, preferred: str = "auto", dr
     from clai_reopen.launch import tmux
 
     term = detect_terminal(preferred)
-    if term == "tmux" or term is None or not has_display():
+    if term is None or os.path.basename(term) == "tmux" or not has_display():
         return tmux.launch(items, keep_open, dry_run=dry_run)
     out = []
     for item in items:

@@ -38,13 +38,16 @@ def windows_shell(cfg_shell: str = "auto") -> str:
 def windows_inner(item: LaunchItem, keep_open: bool, shell: str) -> list[str]:
     """Command for a Windows-native session (the CLI on the Windows host)."""
     if shell == "cmd":
+        # the CLI path is one argument: wt (or list2cmdline) puts it in double quotes if it has spaces
         return ["cmd", "/k" if keep_open else "/c", item.cmd, *item.resume_args()]
     exe = "pwsh" if shell == "pwsh" else "powershell"
     args = [exe, "-NoLogo"]
     if keep_open:
         args.append("-NoExit")
-    # the command is a bare name or an 8.3 short path: no spaces, so no quoting inside -Command.
-    return [*args, "-Command", item.cmd, *item.resume_args()]
+    # -ExecutionPolicy Bypass (this process only): npm installs CLIs as .ps1 shims, which Windows
+    # PowerShell's default Restricted policy refuses to run. The command is one argument,
+    # `& '<path>' <args>`, so a path with spaces works without double quotes (wt strips those).
+    return [*args, "-ExecutionPolicy", "Bypass", "-Command", item.powershell_command()]
 
 
 def wsl_inner(item: LaunchItem, keep_open: bool) -> list[str]:
@@ -86,7 +89,10 @@ def launch_wt(items: list[LaunchItem], keep_open: bool, shell: str, window: str,
     argv = build_wt_argv(items, keep_open, shell, window, wt)
     if dry_run:
         return [subprocess.list2cmdline(argv)]
-    subprocess.Popen(argv, close_fds=True, env=clean_env())  # wt passes the caller's env to new tabs
+    try:
+        subprocess.Popen(argv, close_fds=True, env=clean_env())  # wt passes the caller's env to new tabs
+    except OSError as exc:
+        return [f"ERROR {it.session_id[:8]}: Windows Terminal ({wt}): {exc}" for it in items]
     return [f"opened in Windows Terminal: {it.env.label} {it.session_id[:8]} {it.title}" for it in items]
 
 

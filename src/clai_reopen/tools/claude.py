@@ -42,6 +42,9 @@ class ClaudeTool(Tool):
                         transcripts=index_transcripts(transcript_mod.list_transcripts(env.claude_dir)),
                         events=events)
 
+    def live_entries(self, src, now_ms: int, registry: list[RegistryEntry] | None = None) -> list[RegistryEntry]:
+        return registry if registry is not None else self.registry(src.env)
+
     def read_meta(self, env: Env, tf: TranscriptFile, tail_limit: int) -> TranscriptMeta:
         return transcript_mod.read_meta(tf, tail_limit=tail_limit)
 

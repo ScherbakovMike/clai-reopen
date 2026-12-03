@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 import sys
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -70,18 +71,45 @@ class Store:
     # -- raw IO ---------------------------------------------------------------------------------
     def _read(self) -> dict[str, Any]:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            raw = self.path.read_bytes()
+        except OSError:
+            return {"version": 1}
+        try:
+            data = json.loads(raw.decode("utf-8"))
             if isinstance(data, dict):
                 return data
-        except (OSError, ValueError):
+        except (ValueError, RecursionError):
             pass
+        self._quarantine()
         return {"version": 1}
+
+    def _quarantine(self) -> None:
+        """Keep an unreadable state file (e.g. zeroed by a power cut) instead of overwriting it."""
+        bad = self.path.with_name(f"state.corrupt-{int(time.time())}.json")
+        try:
+            os.replace(self.path, bad)
+        except OSError:
+            pass
 
     def _write(self, data: dict[str, Any]) -> None:
         self.dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.path.with_name(f"state.{os.getpid()}.tmp")
-        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        tmp = self.path.with_name(f"state.{os.getpid()}.{threading.get_ident()}.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=1))
+            f.flush()
+            os.fsync(f.fileno())  # the agent writes every minute; a power cut must not leave it empty
         os.replace(tmp, self.path)
+        if sys.platform != "win32":  # make the rename itself durable
+            try:
+                fd = os.open(self.dir, os.O_RDONLY)
+            except OSError:
+                return
+            try:
+                os.fsync(fd)
+            except OSError:
+                pass
+            finally:
+                os.close(fd)
 
     def load(self) -> dict[str, Any]:
         with _file_lock(self.lock_path):
@@ -97,7 +125,12 @@ class Store:
 
     # -- snapshots ------------------------------------------------------------------------------
     def record_snapshot(self, env_id: str, epoch_ms: int, sessions: dict[str, dict], now_ms: int) -> None:
-        """Store the live set for env. A snapshot from an older epoch is kept as `previous`."""
+        """Store the live set for env. A snapshot from an older epoch is kept as `previous`.
+
+        An impossible epoch (unknown, or in the future) is ignored: rolling over at it would replace the
+        real previous-epoch snapshot. Callers also skip guessed epochs (scan.epoch_trusted)."""
+        if epoch_ms <= 0 or epoch_ms > now_ms + 60_000:
+            return
 
         def fn(data):
             snaps = data.setdefault("snapshots", {})

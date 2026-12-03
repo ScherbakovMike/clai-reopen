@@ -14,6 +14,12 @@ class Source:
     #: True when the environment was not running before we looked (e.g. a stopped WSL distro):
     #: then nothing in its registry can be alive.
     was_stopped: bool = False
+    #: Names of the CLIs to scan in this env (None: all). An extra Claude config dir shares its home
+    #: with the main env, so only Claude is scanned there (Codex/Antigravity would be found twice).
+    tools: tuple[str, ...] | None = None
+    #: Set by epoch_and_liveness when the epoch had to be guessed (a failed probe): the scan then
+    #: records no snapshot and offers nothing against it (see detect.scan.epoch_trusted).
+    epoch_fallback: bool = False
 
     def __init__(self, env: Env):
         self.env = env
@@ -44,7 +50,9 @@ class Source:
         return epoch, (self.liveness(entries, epoch) if entries else {})
 
     def locked(self, paths: list) -> dict:
-        """Which of these lock files are held by a running process (Codex / Antigravity sessions)."""
+        """Which of these lock files are held by a running process (Codex / Antigravity sessions).
+
+        Per path: True = held, False = free, None = can't tell (missing file, failed probe)."""
         from clai_reopen.sysinfo.locks import locked_map
 
         return locked_map(paths)

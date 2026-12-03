@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -81,6 +82,9 @@ def load() -> dict[str, Any]:
 def save(cfg: dict[str, Any]) -> None:
     p = config_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    tmp = p.with_name(f"config.{os.getpid()}.tmp")  # GUI and CLI may save at the same time
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(json.dumps(cfg, indent=2))
+        f.flush()
+        os.fsync(f.fileno())
     tmp.replace(p)

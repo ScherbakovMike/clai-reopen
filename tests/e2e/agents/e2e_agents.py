@@ -48,6 +48,15 @@ def check(name, ok, detail=""):
     return ok
 
 
+SKIPPED: list[tuple[str, str]] = []
+
+
+def skip(name, why):
+    """A part this machine can't test (reported, never counted as passed)."""
+    SKIPPED.append((name, why))
+    print(f"[SKIP] {name} -- {why}", flush=True)
+
+
 class Pty:
     def __init__(self, argv, cwd):
         from winpty import PtyProcess
@@ -104,11 +113,20 @@ def agy_steps(cid: str) -> int:
         return 0
 
 
-def pids_with(text: str) -> list[int]:
+def pids_with(text: str, created_after_ms: int = 0) -> list[int]:
+    """Processes whose command line contains `text` and that were created at or after `created_after_ms`."""
     ps = (f"Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{text}*' }} | "
-          f"ForEach-Object {{ $_.ProcessId }}")
+          "ForEach-Object { [string]$_.ProcessId + ' ' + ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }")
     r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ps], capture_output=True, text=True)
-    return [int(x) for x in r.stdout.split() if x.isdigit() and int(x) != os.getpid()]
+    out = []
+    for line in r.stdout.splitlines():
+        parts = line.split()
+        if len(parts) != 2 or not parts[0].isdigit() or not parts[1].isdigit():
+            continue
+        pid, created = int(parts[0]), int(parts[1])
+        if pid != os.getpid() and created >= created_after_ms:
+            out.append(pid)
+    return out
 
 
 def main() -> int:
@@ -129,6 +147,9 @@ def main() -> int:
     prompt = f"{PROMPT} (run {token})"
 
     # 1. start the sessions -------------------------------------------------------------------------
+    # Processes created before this moment are not ours: the "power cut" never touches them (for example
+    # the user's own Codex app-server).
+    test_started_ms = int(time.time() * 1000) - 1000
     rollouts_before = {str(p) for p in (CODEX / "sessions").rglob("*.jsonl")}
     presence_before = {p.name for p in (AGY / "presence").glob("*.lock")}
     print("starting Codex and Antigravity sessions…", flush=True)
@@ -177,11 +198,20 @@ def main() -> int:
 
     # 3. power cut ------------------------------------------------------------------------------------
     # A reboot also ends Codex's background app-server, which otherwise keeps the thread (and its lock)
-    # alive after the terminal is gone.
-    for pid in [cx.p.pid, ag.p.pid, *pids_with(token), *pids_with("app-server")]:
+    # alive after the terminal is gone. Only app-servers started by this run are killed.
+    for pid in [cx.p.pid, ag.p.pid, *pids_with(token), *pids_with("app-server", created_after_ms=test_started_ms)]:
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
-    wait_for(lambda: is_locked(cx_lock) is False and is_locked(ag_lock) is False, timeout=20, step=1)
-    check("locks released after the kill", is_locked(cx_lock) is False and is_locked(ag_lock) is False)
+    released = wait_for(lambda: is_locked(cx_lock) is False and is_locked(ag_lock) is False, timeout=20, step=1)
+    # Your own Codex app-server (started before this test, so never killed) adopts the test's thread and keeps
+    # its lock: then the power cut can't be simulated for Codex here. A real restart ends that server too.
+    own_servers = set(pids_with("app-server")) - set(pids_with("app-server", created_after_ms=test_started_ms))
+    codex_adopted = not released and is_locked(cx_lock) is True and bool(own_servers)
+    if codex_adopted:
+        skip("Codex power cut", f"your Codex app-server (pid {', '.join(map(str, sorted(own_servers)))}, started "
+             "before this test) keeps the test thread alive; close your Codex sessions to test this part")
+        check("Antigravity lock released after the kill", is_locked(ag_lock) is False, f"agy={is_locked(ag_lock)}")
+    else:
+        check("locks released after the kill", released, f"codex={is_locked(cx_lock)} agy={is_locked(ag_lock)}")
     env_restart = dict(env, CLAI_REOPEN_FAKE_EPOCH_MS=str(int(time.time() * 1000)))
 
     # 4. detection ------------------------------------------------------------------------------------
@@ -189,8 +219,12 @@ def main() -> int:
     c1, c2 = find(scans, cx_id, "candidates"), find(scans, ag_id, "candidates")
     for name, c in (("Codex", c1), ("Antigravity", c2)):
         print(f"     {name}: {c and (c['tier'], c['state'], c['cwd'], c['reasons'])}")
-    check("Codex offered as tier A (lock left behind)", bool(c1) and c1["tier"] == "A" and c1["preselect"]
-          and Path(c1["cwd"]) == cx_dir)
+    if codex_adopted:
+        check("Codex still alive in your app-server is shown as running, not offered",
+              bool(c1) and c1["state"] == "running" and not c1["preselect"], str(c1 and c1["state"]))
+    else:
+        check("Codex offered as tier A (lock left behind)", bool(c1) and c1["tier"] == "A" and c1["preselect"]
+              and Path(c1["cwd"]) == cx_dir)
     check("Antigravity offered as tier A (seen live by the snapshot)", bool(c2) and c2["tier"] == "A"
           and c2["preselect"] and Path(c2["cwd"]) == ag_dir)
 
@@ -198,8 +232,11 @@ def main() -> int:
     r = app("open", "--no-wsl", cx_id, ag_id, env=env_restart)
     print(r.stdout.strip())
     check("open command succeeded", r.returncode == 0, r.stderr.strip()[-300:])
-    ok = wait_for(lambda: bool(is_locked(cx_lock)) and bool(is_locked(ag_lock)), timeout=120, step=3)
-    check("both sessions resumed (their locks are held again)", ok,
+    # (an adopted Codex thread never let go of its lock, so only Antigravity proves anything then)
+    resumed = [ag_lock] if codex_adopted else [cx_lock, ag_lock]
+    ok = wait_for(lambda: all(is_locked(p) is True for p in resumed), timeout=120, step=3)
+    check("Antigravity resumed (its lock is held again)" if codex_adopted
+          else "both sessions resumed (their locks are held again)", ok,
           f"codex={is_locked(cx_lock)} agy={is_locked(ag_lock)}")
     if not ok:  # keep evidence: what do the Windows Terminal tabs show?
         sys.path.insert(0, str(REPO / "tools"))
@@ -210,12 +247,14 @@ def main() -> int:
             capture(hwnd, str(OUT / "wt-after-reopen.png"))
             print("screenshot of the terminal:", OUT / "wt-after-reopen.png")
     scans = scan(env_restart)
-    st = {k: (find(scans, i, "sessions") or {}).get("state") for k, i in (("codex", cx_id), ("agy", ag_id))}
-    check("reported running again", all(v in ("running", "reopened") for v in st.values()), str(st))
+    tools_checked = (("agy", ag_id),) if codex_adopted else (("codex", cx_id), ("agy", ag_id))
+    st = {k: (find(scans, i, "sessions") or {}).get("state") for k, i in tools_checked}
+    # "reopened" only means clai-reopen launched it; "running" means the CLI really holds the session again
+    check("reported running again", all(v == "running" for v in st.values()), str(st))
 
     if not args.keep:
         for sid in (cx_id, ag_id):
-            for pid in pids_with(sid):
+            for pid in pids_with(sid, created_after_ms=test_started_ms):
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
         print("cleaned up the resumed test sessions (you can close the 'clai-reopen' test tabs)")
     return report()
@@ -223,7 +262,8 @@ def main() -> int:
 
 def report() -> int:
     failed = [r for r in RESULTS if not r[1]]
-    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")
+    print(f"\n{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed"
+          + (f", {len(SKIPPED)} part(s) skipped: {', '.join(n for n, _ in SKIPPED)}" if SKIPPED else ""))
     return 1 if failed else 0
 
 

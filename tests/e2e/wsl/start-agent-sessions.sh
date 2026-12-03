@@ -3,26 +3,28 @@
 # answer their folder-trust prompts, wait for the first reply, and print the session ids:
 #   CODEX_ID=<uuid>  AGY_ID=<uuid>
 # Usage (as the test user): start-agent-sessions.sh <codex-dir> <agy-dir>
+# The sessions run on the test's own tmux server (tmux -L clai-e2e), like start-sessions.sh.
 set -u
+tm() { tmux -L clai-e2e "$@"; }
 export PATH="$HOME/.local/bin:$PATH"
 CX_DIR="$1"; AG_DIR="$2"
 PROMPT='Reply with just the word OK and nothing else.'
 mkdir -p "$CX_DIR" "$AG_DIR"
 before_cx=$(ls ~/.codex/sessions/*/*/*/*.jsonl 2>/dev/null | sort)
 before_ag=$(ls ~/.gemini/antigravity-cli/presence/*.lock 2>/dev/null | sort)
-tmux kill-session -t cx 2>/dev/null; tmux kill-session -t ag 2>/dev/null
-tmux new-session -d -s cx -x 180 -y 50 -c "$CX_DIR" "codex '$PROMPT'; exec bash"
-tmux new-session -d -s ag -x 180 -y 50 -c "$AG_DIR" "agy -i '$PROMPT'; exec bash"
+tm kill-session -t cx 2>/dev/null; tm kill-session -t ag 2>/dev/null
+tm new-session -d -s cx -x 180 -y 50 -c "$CX_DIR" "codex '$PROMPT'; exec bash"
+tm new-session -d -s ag -x 180 -y 50 -c "$AG_DIR" "agy -i '$PROMPT'; exec bash"
 
 cx_trust=""; ag_trust=""; CX_ID=""; AG_ID=""
 deadline=$((SECONDS + 180))
 while [ $SECONDS -lt $deadline ]; do
-  s1="$(tmux capture-pane -p -t cx 2>/dev/null)"; s2="$(tmux capture-pane -p -t ag 2>/dev/null)"
+  s1="$(tm capture-pane -p -t cx 2>/dev/null)"; s2="$(tm capture-pane -p -t ag 2>/dev/null)"
   if [ -z "$cx_trust" ] && printf '%s' "$s1" | grep -qiE 'Trust this folder|Do you trust'; then
-    tmux send-keys -t cx Enter; cx_trust=1
+    tm send-keys -t cx Enter; cx_trust=1
   fi
   if [ -z "$ag_trust" ] && printf '%s' "$s2" | grep -qiE 'trust the contents|trust this folder'; then
-    tmux send-keys -t ag Enter; ag_trust=1
+    tm send-keys -t ag Enter; ag_trust=1
   fi
   if [ -z "$CX_ID" ]; then
     f=$(comm -13 <(printf '%s\n' "$before_cx") <(ls ~/.codex/sessions/*/*/*/*.jsonl 2>/dev/null | sort) | head -1)
@@ -46,4 +48,4 @@ EOF
 done
 echo "CODEX_ID=$CX_ID"
 echo "AGY_ID=$AG_ID"
-[ -n "${cx_ok:-}" ] && [ -n "${ag_ok:-}" ] && echo AGENTS_STARTED || { tmux capture-pane -p -t cx | tail -15 >&2; tmux capture-pane -p -t ag | tail -15 >&2; }
+[ -n "${cx_ok:-}" ] && [ -n "${ag_ok:-}" ] && echo AGENTS_STARTED || { tm capture-pane -p -t cx | tail -15 >&2; tm capture-pane -p -t ag | tail -15 >&2; }

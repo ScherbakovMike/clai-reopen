@@ -18,7 +18,12 @@ tests, the Tk window, reopening through Terminal.app (osascript) and the LaunchA
   6. `clai-reopen open` resumes them in Terminal.app and they run again
   7. autostart: the LaunchAgent plist is valid and launchd starts the agent from it
 
-Run on a Mac from the repo root:  python tests/e2e/macos/e2e_macos.py [--real]
+Run from the repo root:  python tests/e2e/macos/e2e_macos.py [--real]
+
+Only on a throwaway Mac (CI does this): the test SIGKILLs every codex/agy process, writes into the real
+~/.claude, ~/.codex and ~/.gemini, and enables, starts and then removes the clai-reopen LaunchAgent. It
+refuses to run unless $CI is set or --i-know-this-is-a-throwaway-mac is given. Its tmux sessions live on
+their own server (tmux -L clai-e2e), shared with the scripts in tests/e2e/wsl.
 """
 
 from __future__ import annotations
@@ -30,6 +35,7 @@ import plistlib
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -46,6 +52,8 @@ from clai_reopen.sysinfo.locks import is_locked  # noqa: E402
 
 HOME = Path.home()
 MARKS = HOME / ".fake-cli"
+AGY_DIR = HOME / ".gemini" / "antigravity-cli"
+TMUX = ["tmux", "-L", "clai-e2e"]  # the test's own tmux server (see start-sessions.sh)
 RESULTS: list[tuple[str, bool, str]] = []
 
 
@@ -136,7 +144,7 @@ def start_real(dirs, cl_id, ex_id):
                  (r.stderr or "").strip()[-800:]):
         return None
     for keys in (["/exit", "Enter"], ["Enter"]):  # the slash-command menu may need a second Enter
-        subprocess.run(["tmux", "send-keys", "-t", "cr2", *keys])
+        subprocess.run([*TMUX, "send-keys", "-t", "cr2", *keys])
         time.sleep(2)
     r = subprocess.run(["bash", str(WSL_SCRIPTS / "start-agent-sessions.sh"), str(dirs["codex"]), str(dirs["agy"])],
                        capture_output=True, text=True, timeout=400, env=env)
@@ -167,13 +175,59 @@ def power_cut(real, procs, cl_id):
             os.kill(pid, signal.SIGKILL)
         except OSError:
             pass
-    subprocess.run(["tmux", "kill-server"], capture_output=True)
+    subprocess.run([*TMUX, "kill-server"], capture_output=True)  # only the test's tmux server
+
+
+def agy_diagnostics(cid: str) -> None:
+    """Why has an Antigravity conversation no folder? Shows no titles or prompts."""
+    print("     --- Antigravity diagnostics ---")
+    db = AGY_DIR / "conversation_summaries.db"
+    try:
+        con = sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True, timeout=2)
+        try:
+            cols = {r[1] for r in con.execute("pragma table_info(conversation_summaries)")}
+            want = [c for c in ("workspace_uris", "status", "source", "step_count") if c in cols]
+            row = con.execute(f"select {', '.join(want)} from conversation_summaries where conversation_id=?",
+                              (cid,)).fetchone() if want else None
+            print(f"     db row of {cid}: {dict(zip(want, row, strict=True)) if row else None}")
+            print(f"     db columns: {sorted(cols)}")
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        print(f"     {db}: {exc}")
+    try:
+        lines = (AGY_DIR / "history.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()[-3:]
+        for line in lines:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                print("     history.jsonl line: (not JSON)")
+                continue
+            if isinstance(rec, dict):
+                print(f"     history.jsonl line: keys={sorted(rec)} workspace={rec.get('workspace')!r}")
+    except OSError as exc:
+        print(f"     history.jsonl: {exc}")
+    for d in (AGY_DIR, AGY_DIR / "conversations"):
+        try:
+            names = sorted(p.name for p in d.iterdir())
+        except OSError as exc:
+            print(f"     {d}: {exc}")
+            continue
+        print(f"     {d}/ ({len(names)}): {names[:60]}")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--real", action="store_true", help="the real, signed-in CLIs instead of the stand-ins")
+    ap.add_argument("--i-know-this-is-a-throwaway-mac", action="store_true", dest="throwaway",
+                    help="run outside CI: kills codex/agy processes, changes ~/.claude, ~/.codex, ~/.gemini and "
+                         "the clai-reopen LaunchAgent")
     args = ap.parse_args()
+    if not os.environ.get("CI") and not args.throwaway:
+        print("refusing to run outside CI: this test kills every codex/agy process, writes into ~/.claude, "
+              "~/.codex and ~/.gemini, and removes the clai-reopen LaunchAgent.", file=sys.stderr)
+        print("On a throwaway Mac, pass --i-know-this-is-a-throwaway-mac.", file=sys.stderr)
+        return 2
     OUT.mkdir(parents=True, exist_ok=True)
     state = OUT / "state-macos"
     shutil.rmtree(state, ignore_errors=True)
@@ -197,7 +251,7 @@ def main() -> int:
     procs, cx_id, ag_id = started
     ids = {"claude": cl_id, "codex": cx_id, "agy": ag_id}
     cx_lock = HOME / ".codex" / "thread-writer-locks" / f"{cx_id}.lock"
-    ag_lock = HOME / ".gemini" / "antigravity-cli" / "presence" / f"{ag_id}.lock"
+    ag_lock = AGY_DIR / "presence" / f"{ag_id}.lock"
     check("Codex and Antigravity locks are held (flock)", is_locked(cx_lock) and is_locked(ag_lock))
 
     # 2. running + snapshot ---------------------------------------------------------------------------
@@ -213,8 +267,9 @@ def main() -> int:
 
     # 3. power cut + restart --------------------------------------------------------------------------
     power_cut(args.real, procs, cl_id)
-    ok = wait_for(lambda: not is_locked(cx_lock) and not is_locked(ag_lock), timeout=20)
-    check("locks released after the kill", ok)
+    # is_locked() is None when the file is missing or unreadable: that is not "released"
+    ok = wait_for(lambda: is_locked(cx_lock) is False and is_locked(ag_lock) is False, timeout=20)
+    check("locks released after the kill", ok, "" if ok else f"codex={is_locked(cx_lock)} agy={is_locked(ag_lock)}")
     env_restart = dict(env, CLAI_REOPEN_FAKE_EPOCH_MS=str(int(time.time() * 1000)))
 
     # 4. detection ------------------------------------------------------------------------------------
@@ -225,8 +280,10 @@ def main() -> int:
     check("Claude, Codex and Antigravity offered as tier A",
           all(c and c["tier"] == "A" and c["preselect"] for c in found.values()),
           str({t: c and c["tier"] for t, c in found.items()}))
-    check("in their original folders", all(c and Path(c["cwd"]) == dirs[t] for t, c in found.items()),
-          str({t: c and c["cwd"] for t, c in found.items()}))
+    in_place = {t: bool(c and c["cwd"] and Path(c["cwd"]) == dirs[t]) for t, c in found.items()}
+    check("in their original folders", all(in_place.values()), str({t: c and c["cwd"] for t, c in found.items()}))
+    if not in_place["agy"]:
+        agy_diagnostics(ag_id)
     ex = find(scans, ex_id, "candidates")
     check("the cleanly closed session is not preselected", not (ex and ex["preselect"]), str(ex and ex["tier"]))
 

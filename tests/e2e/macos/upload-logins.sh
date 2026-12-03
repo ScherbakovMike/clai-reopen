@@ -9,7 +9,8 @@ export MSYS_NO_PATHCONV=1
 D="${1:-claude-reopen-test}"
 U="${2:-tester}"
 up() {
-  if wsl.exe -d "$D" -u "$U" -e cat "/home/$U/$2" | gh secret set "$1" >/dev/null; then
+  # the file is read relative to the user's own $HOME inside the distro (/root for root)
+  if wsl.exe -d "$D" -u "$U" -e sh -c 'cat "$HOME/$1"' sh "$2" | gh secret set "$1" >/dev/null; then
     echo "$1: set"
   else
     echo "$1: FAILED"

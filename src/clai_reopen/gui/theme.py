@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import base64
 import subprocess
 import sys
 import tkinter as tk
 from dataclasses import dataclass
+from importlib.resources import files
 from tkinter import font as tkfont
 
 LIGHT = {
@@ -139,7 +141,8 @@ def build_theme(root: tk.Misc, preference: str = "auto") -> Theme:
                 fam, weight = semibold_family, "normal"
             else:
                 weight = "bold"
-        return tkfont.Font(root=root, family=fam, size=-int(round(size_px * scale)), weight=weight)
+        return tkfont.Font(root=root, family=fam, size=-int(round(size_px * scale)),
+                           weight="bold" if weight == "bold" else "normal")
 
     fonts = {
         "h1": f(24, "bold"), "h1_compact": f(20, "bold"), "sub": f(14), "sub_compact": f(13),
@@ -183,38 +186,17 @@ def title_bar(window: tk.Misc, theme: Theme) -> None:
         pass
 
 
-def make_icon(root: tk.Misc, accent: str, size: int = 64) -> tk.PhotoImage:
-    """App icon drawn in code: an accent rounded square with a white terminal prompt (>_)."""
-    img = tk.PhotoImage(master=root, width=size, height=size)
-    r = size * 0.22
-    white = "#FFFFFF"
+ICON_SIZES = (256, 64, 48, 32, 16)  # gui/icons/icon-<n>.png, made by packaging/make_icons.py
 
-    def inside(x, y):
-        cx = min(max(x, r), size - 1 - r)
-        cy = min(max(y, r), size - 1 - r)
-        return (x - cx) ** 2 + (y - cy) ** 2 <= r * r
 
-    def seg_dist(px, py, ax, ay, bx, by):
-        dx, dy = bx - ax, by - ay
-        t = max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)))
-        qx, qy = ax + t * dx, ay + t * dy
-        return ((px - qx) ** 2 + (py - qy) ** 2) ** 0.5
-
-    s = size / 24.0
-    segs = [(5 * s, 7 * s, 11 * s, 12 * s), (11 * s, 12 * s, 5 * s, 17 * s), (13 * s, 18 * s, 19 * s, 18 * s)]
-    w = 1.6 * s
-    rows = []
-    for y in range(size):
-        row = []
-        for x in range(size):
-            if not inside(x, y):
-                row.append("")
-                continue
-            on = any(seg_dist(x + 0.5, y + 0.5, *sg) <= w for sg in segs)
-            row.append(white if on else accent)
-        rows.append(row)
-    for y, row in enumerate(rows):
-        for x, col in enumerate(row):
-            if col:
-                img.put(col, (x, y))
-    return img
+def load_icons(root: tk.Misc) -> list[tk.PhotoImage]:
+    """The app icon in every packaged size, largest first (for root.iconphoto). [] if they are missing."""
+    folder = files("clai_reopen.gui") / "icons"
+    out = []
+    for n in ICON_SIZES:
+        try:
+            out.append(tk.PhotoImage(master=root, data=base64.b64encode((folder / f"icon-{n}.png").read_bytes()),
+                                      format="png"))
+        except (OSError, tk.TclError):
+            continue
+    return out

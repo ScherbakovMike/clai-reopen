@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from typing import cast
 
 from clai_reopen import tools as tools_mod
 from clai_reopen.detect.scoring import ScoreInput, previous_epoch_end, score
@@ -17,7 +18,6 @@ from clai_reopen.model import (
     ST_CLOSED,
     ST_REOPENED,
     ST_RUNNING,
-    TIER_C,
     Candidate,
     EnvScan,
     RegistryEntry,
@@ -29,16 +29,22 @@ from clai_reopen.parsing import transcript as tmod
 from clai_reopen.parsing.registry import entry_to_snapshot
 from clai_reopen.sources.base import Source
 from clai_reopen.tools.base import Tool, ToolData
+from clai_reopen.tools.claude import ClaudeTool
 
 log = logging.getLogger(__name__)
 
 ALL_VIEW_TAIL_LIMIT = 1024 * 1024
+EPOCH_FUTURE_SLACK_MS = 60_000
 
 
 def _read_metas(tool: Tool, env, tfs: list[TranscriptFile], tail_limit: int = tmod.TAIL_LIMIT
-                ) -> dict[str, TranscriptMeta]:
-    def one(tf):
-        return tf.session_id, tool.read_meta(env, tf, tail_limit)
+                ) -> dict[str, TranscriptMeta | None]:
+    def one(tf: TranscriptFile) -> tuple[str, TranscriptMeta | None]:
+        try:
+            return tf.session_id, tool.read_meta(env, tf, tail_limit)
+        except Exception:  # one odd session file must not fail the whole environment
+            log.warning("reading %s session %s failed", tool.name, tf.session_id[:8], exc_info=True)
+            return tf.session_id, None
 
     if not tfs:
         return {}
@@ -69,20 +75,56 @@ def live_snapshot(entries: list[RegistryEntry], alive: dict[int, bool]) -> dict[
     return {e.session_id: entry_to_snapshot(e) for e in entries if _alive(e, alive) and e.interactive}
 
 
-def _collect(src: Source, now: int) -> tuple[int, dict[int, bool], dict[str, ToolData], list[str]]:
-    """Epoch + liveness for the env, then every present tool's raw data."""
-    claude = tools_mod.get("claude")
-    reg = claude.registry(src.env) if claude.present(src.env) else []
-    epoch, alive = src.epoch_and_liveness(reg)
-    for e in reg:
-        e.alive = bool(alive.get(e.pid))
-    data: dict[str, ToolData] = {}
+def epoch_trusted(src: Source, epoch: int, now: int) -> bool:
+    """False when the source had to guess its epoch (it sets `epoch_fallback`, e.g. after a failed WSL
+    probe) or the value is impossible. Nothing is recorded or offered against such an epoch: a
+    snapshot rolled over at a wrong epoch would replace the real previous-epoch snapshot, and the
+    current epoch's own snapshot would pass for the previous one."""
+    if getattr(src, "epoch_fallback", False):
+        return False
+    return 0 < epoch <= now + EPOCH_FUTURE_SLACK_MS
+
+
+def _tools_for(src: Source) -> list[Tool]:
+    wanted = getattr(src, "tools", None)  # None: every CLI; extra Claude dirs share a home -> ("claude",)
+    return [t for t in tools_mod.TOOLS if wanted is None or t.name in wanted]
+
+
+def _collect(src: Source, now: int, live_only: bool = False
+             ) -> tuple[int, dict[int, bool], dict[str, ToolData], list[str]]:
+    """Epoch + liveness for the env, then every present tool's raw data.
+
+    live_only: only the live markers (ToolData.entries; no transcripts / events) -- the cheap path for
+    the agent's heartbeat and for re-checks before launching. Registry entries whose liveness the
+    source can't tell (no value, or None, for their pid) are left out: neither live nor dead."""
     errors: list[str] = []
-    for tool in tools_mod.TOOLS:
+    claude = cast(ClaudeTool, tools_mod.get("claude"))
+    want = _tools_for(src)
+    reg: list[RegistryEntry] = []
+    if claude in want:
+        try:
+            reg = claude.registry(src.env) if claude.present(src.env) else []
+        except Exception as exc:  # e.g. a registry file of an unexpected shape
+            log.exception("claude registry in %s failed", src.env.env_id)
+            errors.append(f"{claude.label}: {exc}")
+    epoch, alive = src.epoch_and_liveness(reg)
+    known: list[RegistryEntry] = []
+    for e in reg:
+        state = alive.get(e.pid)
+        if state is None:
+            continue
+        e.alive = bool(state)
+        known.append(e)
+    data: dict[str, ToolData] = {}
+    for tool in want:
         try:
             if not tool.present(src.env):
                 continue
-            data[tool.name] = tool.collect(src, now, reg if tool.name == "claude" else None)
+            tool_reg = known if tool.name == "claude" else None
+            if live_only:
+                data[tool.name] = ToolData(entries=tool.live_entries(src, now, tool_reg))
+            else:
+                data[tool.name] = tool.collect(src, now, tool_reg)
         except Exception as exc:  # one CLI's odd data must not hide the others
             log.exception("%s scan in %s failed", tool.name, src.env.env_id)
             errors.append(f"{tool.label}: {exc}")
@@ -94,6 +136,9 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
     env = src.env
     now = now or now_ms()
     epoch, alive, data, errors = _collect(src, now)
+    trusted = epoch_trusted(src, epoch, now)
+    if not trusted:
+        errors.append("could not tell when this environment last started: only recent sessions are listed")
     lookback_ms = int(float(cfg.get("lookback_hours", 12)) * 3600 * 1000)
     reopened = store_data.get("reopened", {}).get(env.env_id, {})
     dismissed = store_data.get("dismissed", {}).get(env.env_id, {})
@@ -101,12 +146,11 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
     inputs: dict[str, ScoreInput] = {}
     for name, td in data.items():
         tool = tools_mod.get(name)
+        prev = Store.previous_epoch_snapshot(store_data, tool.snapshot_key(env.env_id), epoch) if trusted else None
         inputs[name] = ScoreInput(
             env=env, now_ms=now, epoch_ms=epoch, registry=td.entries, alive=alive, transcripts=td.transcripts,
-            events=td.events, prev_snapshot=Store.previous_epoch_snapshot(store_data, tool.snapshot_key(env.env_id),
-                                                                          epoch),
-            reopened=reopened, dismissed=dismissed, lookback_ms=lookback_ms, tool=name,
-            tool_label=tool.live_label())
+            events=td.events, prev_snapshot=prev, reopened=reopened, dismissed=dismissed, lookback_ms=lookback_ms,
+            tool=name, tool_label=tool.live_label(), mtime_is_activity=tool.mtime_is_activity)
     # one restart point for the whole environment, whichever CLI was used last
     end = max((previous_epoch_end(i) for i in inputs.values()), default=epoch)
     for i in inputs.values():
@@ -118,29 +162,32 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
     for name, inp in inputs.items():
         tool = tools_mod.get(name)
         res = score(inp)
-        if not src.was_stopped:  # our own snapshot of what is live right now
+        if trusted and not src.was_stopped:  # our own snapshot of what is live right now
             try:
                 store.record_snapshot(tool.snapshot_key(env.env_id), epoch, live_snapshot(inp.registry, alive), now)
             except OSError as exc:
                 errors.append(f"snapshot not saved: {exc}")
         try:
             history = tool.history(env)
-        except OSError:
+        except Exception as exc:  # history is only a fallback for titles / cwd
+            log.warning("%s history in %s unreadable: %s", name, env.env_id, type(exc).__name__)
             history = {}
         tfs = inp.transcripts
-        metas = _read_metas(tool, env, [tfs[sid] for sid in res.candidates if sid in tfs])
         mine: list[Candidate] = []
-        for sid, c in res.candidates.items():
-            meta = metas.get(sid)
-            if meta is not None and not meta.interactive and (c.tier == TIER_C or name != "claude"):
-                # Claude's registry/hook evidence already checked the session kind; for the others (and
-                # transcript-only matches) the session file tells interactive sessions from exec/-p runs
-                continue
-            if meta is not None and not meta.has_user_message:
-                continue
-            _fill(c, meta, res.registry_by_sid.get(sid), history)
-            mine.append(c)
-        candidates += mine
+        if trusted:
+            metas = _read_metas(tool, env, [tfs[sid] for sid in res.candidates if sid in tfs])
+            for sid, c in res.candidates.items():
+                meta = metas.get(sid)
+                if meta is not None and not meta.interactive and not (name == "claude" and sid in res.vetted):
+                    # Claude's registry and our snapshots only hold interactive sessions; everything else
+                    # (hook events, transcripts, Codex/agy lock files) needs the session file to tell
+                    # interactive sessions from exec / -p / SDK runs
+                    continue
+                if meta is not None and not meta.has_user_message:
+                    continue
+                _fill(c, meta, res.registry_by_sid.get(sid), history)
+                mine.append(c)
+            candidates += mine
 
         if want_all:
             recent = sorted((tf for tf in tfs.values() if tf.mtime_ms >= horizon), key=lambda t: -t.mtime_ms)
@@ -201,14 +248,16 @@ def scan_all(cfg: dict, store: Store, sources: list[Source], want_all: bool = Tr
 
 
 def snapshot_all(sources: list[Source], store: Store, now: int | None = None) -> int:
-    """Cheap periodic snapshot of live sessions of every CLI (the agent's heartbeat)."""
+    """Periodic snapshot of live sessions of every CLI (the agent's heartbeat): live markers only."""
     now = now or now_ms()
     total = 0
     for src in sources:
         if src.was_stopped:
             continue
         try:
-            epoch, alive, data, _errors = _collect(src, now)
+            epoch, alive, data, _errors = _collect(src, now, live_only=True)
+            if not epoch_trusted(src, epoch, now):
+                continue  # don't let a guessed epoch roll the stored snapshots over
             for name, td in data.items():
                 live = live_snapshot(td.entries, alive)
                 store.record_snapshot(tools_mod.get(name).snapshot_key(src.env.env_id), epoch, live, now)

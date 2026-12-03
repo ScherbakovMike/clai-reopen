@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import shutil
 from pathlib import Path
 
 MARKER = "clai-reopen-hook v1"
@@ -50,7 +51,7 @@ def _is_ours(h) -> bool:
 
 def _load(path: Path) -> dict:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")  # editors such as Notepad may add a BOM
     except FileNotFoundError:
         return {}
     except OSError as exc:
@@ -99,15 +100,23 @@ def _strip_ours(data: dict) -> bool:
 
 
 def _write(path: Path, data: dict) -> Path | None:
+    """Back up, then atomically replace. A symlinked settings.json (dotfiles) is written through: the
+    link stays and its target changes. The file keeps its permission bits."""
     backup = None
     if path.exists():
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
         backup = path.with_name(f"{path.name}.clai-reopen-{stamp}.bak")
         backup.write_bytes(path.read_bytes())
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f"{path.name}.clai-reopen.tmp")
+    target = path.resolve() if path.is_symlink() else path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_name(f"{target.name}.clai-reopen.tmp")
     tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    try:
+        if target.exists():
+            shutil.copymode(target, tmp)
+    except OSError:
+        pass
+    os.replace(tmp, target)
     return backup
 
 
@@ -116,11 +125,14 @@ def is_installed(settings_path: Path) -> bool:
         data = _load(settings_path)
     except HookError:
         return False
-    hooks = data.get("hooks") or {}
+    hooks = data.get("hooks")
+    if not isinstance(hooks, dict):
+        return False
     found = set()
     for event in ("SessionStart", "SessionEnd"):
-        for g in hooks.get(event) or []:
-            if isinstance(g, dict) and any(_is_ours(h) for h in g.get("hooks") or []):
+        groups = hooks.get(event)
+        for g in groups if isinstance(groups, list) else []:
+            if isinstance(g, dict) and isinstance(g.get("hooks"), list) and any(_is_ours(h) for h in g["hooks"]):
                 found.add(event)
     return found == {"SessionStart", "SessionEnd"}
 
@@ -160,9 +172,7 @@ def hook_cli(args) -> int:
     from clai_reopen import config
     from clai_reopen.sources import discover
 
-    sources = discover(config.load(), boot_stopped=args.action != "status")
-    if args.env:
-        sources = [s for s in sources if args.env.lower() in s.env.env_id.lower()]
+    sources = discover(config.load(), boot_stopped=args.action != "status", env_filter=args.env)
     if not sources:
         print("no matching environment")
         return 1

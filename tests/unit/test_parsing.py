@@ -62,11 +62,15 @@ def test_transcript_meta_tolerates_spaced_json(fake_home):
     assert (m.ai_title, m.git_branch, m.cwd) == ("Spaced", "feat/x", "/w")
 
 
-def test_transcript_meta_small_tail_limit_still_finds_title(fake_home):
+def test_transcript_tail_limit(fake_home):
+    """Metadata 600 KB from the end: found with a 1 MB tail, not with a 256 KB one (head still gives cwd)."""
     s = sid()
-    p = fake_home.transcript(s, "/w", NOW, title="T", big_blob_kb=200)
-    m = tr_mod.read_meta(tr_mod.TranscriptFile(s, p, NOW, p.stat().st_size), tail_limit=1024 * 1024)
-    assert m.ai_title == "T"
+    p = fake_home.transcript(s, "/w", NOW, title="T", big_blob_kb=600)
+    size = p.stat().st_size
+    m = tr_mod.read_meta(tr_mod.TranscriptFile(s, p, NOW, size), tail_limit=1024 * 1024)
+    assert (m.ai_title, m.last_prompt) == ("T", "hello")
+    m = tr_mod.read_meta(tr_mod.TranscriptFile(s, p, NOW, size), tail_limit=256 * 1024)
+    assert (m.ai_title, m.last_prompt, m.cwd) == ("", "", "/w")
 
 
 def test_transcript_sdk_and_bg_are_not_interactive(fake_home):

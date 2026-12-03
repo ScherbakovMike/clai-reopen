@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from clai_reopen.launch import linux, macos, template, tmux, windows
+from clai_reopen.launch import linux, template, tmux, windows
 from clai_reopen.launch.spec import LaunchItem
 from clai_reopen.model import Env
 
@@ -39,7 +39,8 @@ def test_resume_command_per_tool(tool, cmd, expected):
     assert it.command_line() == expected
     assert it.posix_command(True) == expected + " || true && exec /bin/bash -l"
     w = LaunchItem(WIN, SID, "C:\\p", "t", cmd=cmd, tool=tool)
-    assert windows.windows_inner(w, True, "pwsh")[-len(expected.split()):] == expected.split()
+    assert windows.windows_inner(w, True, "pwsh")[-1] == f"& '{cmd}' " + expected.split(" ", 1)[1]
+    assert windows.windows_inner(w, True, "cmd")[-len(expected.split()):] == expected.split()
     wsl = LaunchItem(WSL, SID, "/home/alice/p", "t", cmd=cmd, tool=tool)
     assert windows.wsl_inner(wsl, False)[-1] == expected
 
@@ -67,7 +68,7 @@ def test_wt_argv_mixed_windows_and_wsl():
     first = argv[3:argv.index(";")]
     second = argv[argv.index(";") + 1:]
     assert first == ["nt", "--title", "Fix\\; things", "-d", "F:\\Dev\\my proj", "pwsh", "-NoLogo", "-NoExit",
-                     "-Command", "claude", "--resume", SID]
+                     "-ExecutionPolicy", "Bypass", "-Command", f"& 'claude' --resume {SID}"]
     assert second[:3] == ["nt", "--title", "wsl one"]
     assert second[3] == "wsl.exe"  # no wt -d: WSL tabs get their cwd from wsl.exe --cd
     assert second[3:] ==["wsl.exe", "-d", "Ubuntu", "-u", "alice", "--cd", "/home/alice/p 2", "-e",
@@ -81,7 +82,50 @@ def test_wt_argv_mixed_windows_and_wsl():
 def test_windows_inner_cmd_and_powershell():
     it = LaunchItem(WIN, SID, "C:\\p", "t")
     assert windows.windows_inner(it, True, "cmd") == ["cmd", "/k", "claude", "--resume", SID]
-    assert windows.windows_inner(it, False, "powershell") == ["powershell", "-NoLogo", "-Command", "claude", "--resume", SID]
+    assert windows.windows_inner(it, False, "powershell") == [
+        "powershell", "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command", f"& 'claude' --resume {SID}"]
+
+
+SPACED = "C:\\Users\\John O'Brien\\.local\\bin\\claude.exe"
+
+
+def test_windows_commands_with_spaces_and_quotes_in_the_path():
+    """8.3 names can be disabled, so the CLI path may hold spaces (and quotes)."""
+    it = LaunchItem(WIN, SID, "C:\\p", "t", cmd=SPACED)
+    ps = windows.windows_inner(it, True, "pwsh")
+    assert ps[-1] == f"& 'C:\\Users\\John O''Brien\\.local\\bin\\claude.exe' --resume {SID}"
+    curly = LaunchItem(WIN, SID, "C:\\p", "t", cmd="C:\\a\u2019b\\c.exe")
+    assert curly.powershell_command().startswith("& 'C:\\a\u2019\u2019b\\c.exe'")  # also ends a '...' string
+    # through wt: the -Command string is one argument without double quotes (wt strips those)
+    argv = windows.build_wt_argv([it], shell="pwsh", wt="wt.exe")
+    assert argv[-1] == ps[-1] and all('"' not in a for a in argv)
+    # cmd: the path is its own argument; wt / list2cmdline wrap it in double quotes
+    cmd = windows.windows_inner(it, True, "cmd")
+    assert cmd == ["cmd", "/k", SPACED, "--resume", SID]
+    assert f'"{SPACED}" --resume' in subprocess.list2cmdline(cmd)
+
+
+def test_template_cmd_for_windows_items_uses_windows_quoting():
+    it = LaunchItem(WIN, SID, "C:\\p", "t", cmd=SPACED)
+    assert template.render(["wt", "cmd", "/k", "{cmd}"], it, True)[-1] == f'"{SPACED}" --resume {SID}'
+    short = "C:\\Users\\ADMIN~1\\.local\\bin\\claude.exe"
+    it2 = LaunchItem(WIN, SID, "C:\\p", "t", cmd=short)
+    assert template.render(["{cmd}"], it2, True) == [f"{short} --resume {SID}"]  # no shell-style '...'
+
+
+def test_template_values_are_substituted_once():
+    it = LaunchItem(LNX, SID, "/w/{title}", "T")
+    assert template.render(["{cwd}", "{title}"], it, False) == ["/w/{title}", "T"]
+
+
+def test_wt_launch_failure_reports_every_session(monkeypatch):
+    def boom(*a, **kw):
+        raise FileNotFoundError("wt.exe not found")
+
+    monkeypatch.setattr(windows.subprocess, "Popen", boom)
+    items = [LaunchItem(WIN, SID, "C:\\p", "one"), LaunchItem(WSL, SID.replace("0f5b", "1f5b"), "/p", "two")]
+    out = windows.launch_wt(items, True, "pwsh", "clai-reopen", wt="wt.exe")
+    assert [r.split()[:2] for r in out] == [["ERROR", "0f5b9d6e:"], ["ERROR", "1f5b9d6e:"]]
 
 
 def test_console_dry_run():
@@ -101,6 +145,20 @@ def test_linux_terminals_carry_cwd_and_command(term):
         assert any("/home/bob/my proj" in a for a in argv)
 
 
+def test_linux_terminal_from_an_absolute_path_and_dash_titles():
+    it = LaunchItem(LNX, SID, "/w", "--fix the tests")
+    argv = linux.build_argv("/opt/kitty/bin/kitty", it, keep_open=False)
+    assert argv[0] == "/opt/kitty/bin/kitty" and "--directory" in argv  # kitty syntax, full path kept
+    assert "--title=--fix the tests" in linux.build_argv("alacritty", it, keep_open=False)
+
+
+def test_detect_terminal_keeps_an_absolute_terminal_path(monkeypatch, tmp_path):
+    exe = str(tmp_path / "kitty")
+    monkeypatch.setenv("TERMINAL", exe)
+    monkeypatch.setattr(linux.shutil, "which", lambda name: exe if name == exe else None)
+    assert linux.detect_terminal() == exe
+
+
 def test_tmux_commands():
     items = [LaunchItem(LNX, SID, "/a b", "one"), LaunchItem(LNX, SID, "/c", "two")]
     cmds = tmux.build_commands(items, keep_open=False, session_exists=False)
@@ -110,19 +168,42 @@ def test_tmux_commands():
     assert cmds[0][-1] == f"/bin/bash -l -i -c 'claude --resume {SID}'"
 
 
-def test_macos_argv():
-    it = LaunchItem(Env("mac:m", "macos", "macOS", Path("/x"), Path("/h")), SID, "/Users/me/my proj", "t")
-    argv = macos.build_argv(it, True, "terminal")
-    assert argv[0] == "osascript" and argv[3] == "/Users/me/my proj" and argv[4] == f"claude --resume {SID}"
-    assert "quoted form of theCwd" in argv[2]
-    assert "iTerm" in macos.build_argv(it, True, "iterm")[2]
+def test_tmux_escapes_formats_in_names_and_folders():
+    """tmux expands formats in -n and -c, and #(...) would run a shell command."""
+    it = LaunchItem(LNX, SID, "/w/#(id)", "#(touch /tmp/pwn) #{host}")
+    cmd = tmux.build_commands([it], keep_open=False, session_exists=True)[0]
+    assert cmd[cmd.index("-n") + 1] == "##(touch /tmp/pwn) ##{host}"
+    assert cmd[cmd.index("-c") + 1] == "/w/##(id)"
 
 
-def test_macos_permission_error_is_explained():
-    msg = macos.explain_osascript_error("execution error: Not authorized to send Apple events to Terminal. (-1743)",
-                                        "terminal")
-    assert "Privacy & Security" in msg and "Terminal" in msg
-    assert macos.explain_osascript_error("boom", "iterm") == "osascript: boom"
+def test_tmux_missing_gives_one_error_per_session(monkeypatch):
+    monkeypatch.setattr(tmux.shutil, "which", lambda name: None)
+    items = [LaunchItem(LNX, SID, "/a b", "one"), LaunchItem(LNX, SID.replace("0f5b", "1f5b"), "", "two")]
+    out = tmux.launch(items, keep_open=True)
+    assert len(out) == 2
+    assert out[0].startswith("ERROR 0f5b9d6e: ") and f"cd '/a b' && claude --resume {SID}" in out[0]
+    assert out[1].startswith("ERROR 1f5b9d6e: ") and "cd " not in out[1]
+
+
+def test_failed_ids():
+    from clai_reopen.launch import failed_ids
+
+    assert failed_ids(["opened x", "note 0f5b9d6e: folder gone"]) == set()
+    assert failed_ids(["ERROR 0f5b9d6e: tmux: boom", "opened"]) == {"0f5b9d6e"}
+    assert failed_ids(["ERROR no terminal found"]) is None  # names no session: all of them failed
+
+
+def test_open_sessions_does_not_mark_failed_launches_as_reopened(monkeypatch, store):
+    from clai_reopen import launch
+    from clai_reopen.model import Candidate
+
+    cand = Candidate(env=LNX, session_id=SID, state="interrupted", cwd="/", title="t")
+    monkeypatch.setattr(launch, "launch_items", lambda items, cfg, dry_run=False: ["ERROR no terminal at all"])
+    launch.open_sessions([cand], {}, store=store)
+    assert not store.load().get("reopened")
+    monkeypatch.setattr(launch, "launch_items", lambda items, cfg, dry_run=False: ["opened"])
+    launch.open_sessions([cand], {}, store=store)
+    assert SID in store.load()["reopened"][LNX.env_id]
 
 
 def test_template_render():

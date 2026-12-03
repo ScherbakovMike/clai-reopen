@@ -2,8 +2,19 @@ name: ci
 
 on:
   push:
-  pull_request:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:  # other branches are tested through their pull request
   workflow_dispatch:  # by hand: only the real-CLI macOS test runs
+# A pushed tag vX.Y.Z (equal to clai_reopen.__version__) also publishes the built executables as a
+# GitHub Release:  git tag v0.1.0 && git push origin v0.1.0
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -15,12 +26,14 @@ jobs:
         python: ["3.10", "3.13"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[dev]"
       - run: python -m ruff check src tests
+      - name: type check (pyright, as this OS sees the code)
+        run: python -m pyright --pythonversion ${{ matrix.python }} src
       - name: unit tests (Linux, with a virtual display for the Tk smoke test)
         if: runner.os == 'Linux'
         run: |
@@ -46,8 +59,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install -e .
@@ -57,7 +70,7 @@ jobs:
           for t in claude codex agy; do sudo ln -sf "$PWD/tests/e2e/macos/fake_cli.py" "/usr/local/bin/$t"; done
           claude --version && codex --version && agy --version
       - run: python tests/e2e/macos/e2e_macos.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: macos-e2e-${{ matrix.os }}
@@ -73,8 +86,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install -e .
@@ -92,36 +105,104 @@ jobs:
           claude --version && codex --version && agy --version
       - name: restore the sign-ins
         env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           CLAUDE_CREDENTIALS_JSON: ${{ secrets.CLAUDE_CREDENTIALS_JSON }}
           CODEX_AUTH_JSON: ${{ secrets.CODEX_AUTH_JSON }}
           AGY_OAUTH_TOKEN: ${{ secrets.AGY_OAUTH_TOKEN }}
         run: python tests/e2e/macos/restore_logins.py
       - run: python tests/e2e/macos/e2e_macos.py --real
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: macos-real-clis
+          # screenshots of real, signed-in CLIs: keep them only briefly (artifacts of a public repository
+          # can be downloaded by anyone signed in to GitHub)
+          retention-days: 2
           path: |
             tests/e2e/out/*.png
             tests/e2e/out/*.log
 
   build:
+    # standalone executables (PyInstaller); kept as run artifacts, and released for v* tags
     needs: test
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-latest]
+        include:
+          - { os: windows-latest, platform: windows-x64 }
+          - { os: ubuntu-22.04, platform: linux-x64 }      # glibc 2.35+ (Ubuntu 22.04, Debian 12, ...)
+          - { os: macos-latest, platform: macos-arm64 }
+          - { os: macos-15-intel, platform: macos-x64 }
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install pyinstaller -e .
       - run: python packaging/build.py
-      - run: ./dist/clai-reopen --version
+      - name: smoke test
         shell: bash
-      - uses: actions/upload-artifact@v4
+        run: |
+          ./dist/clai-reopen --version
+          ./dist/clai-reopen list --no-wsl
+          if [ "$RUNNER_OS" = macOS ]; then ./dist/clai-reopen.app/Contents/MacOS/clai-reopen --version; fi
+      - name: package
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; else ver="dev-${GITHUB_SHA::7}"; fi
+          # the archive name has no version, so README links to releases/latest/download/<name> always work;
+          # the folder inside it has the version
+          name="clai-reopen-${{ matrix.platform }}"
+          dir="clai-reopen-$ver-${{ matrix.platform }}"
+          mkdir -p pkg "stage/$dir"
+          cp README.md LICENSE "stage/$dir/"
+          case "$RUNNER_OS" in
+            Windows)
+              cp dist/clai-reopen.exe dist/clai-reopen-gui.exe "stage/$dir/"
+              (cd stage && 7z a -tzip "../pkg/$name.zip" "$dir" > /dev/null) ;;
+            macOS)
+              cp dist/clai-reopen "stage/$dir/"
+              ditto dist/clai-reopen.app "stage/$dir/clai-reopen.app"
+              ditto -c -k --keepParent "stage/$dir" "pkg/$name.zip" ;;
+            Linux)
+              cp dist/clai-reopen packaging/icons/clai-reopen.png "stage/$dir/"
+              tar -C stage -czf "pkg/$name.tar.gz" "$dir" ;;
+          esac
+          ls -la pkg
+      - uses: actions/upload-artifact@v7
         with:
-          name: clai-reopen-${{ runner.os }}
-          path: dist/*
+          name: clai-reopen-${{ matrix.platform }}
+          path: pkg/*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, macos-e2e]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: the tag matches the package version
+        run: |
+          v=$(grep -oP '^__version__ = "\K[^"]+' src/clai_reopen/__init__.py)
+          [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME != package version $v"; exit 1; }
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: clai-reopen-*
+          path: pkg
+          merge-multiple: true
+      - run: cd pkg && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: release notes (this version's CHANGELOG section, then the downloads)
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          awk -v v="$v" 'index($0, "## [" v "]") == 1 {f = 1; next} f && /^## \[/ {exit} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "CHANGELOG.md has no section for $v"; exit 1; }
+          cat packaging/release-downloads.md >> notes.md
+          cat notes.md
+      - name: publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" pkg/* --verify-tag --notes-file notes.md --generate-notes \
+            --title "clai-reopen $GITHUB_REF_NAME"

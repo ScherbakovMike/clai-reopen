@@ -91,10 +91,24 @@ def open_sessions(candidates: list[Candidate], cfg: dict, claude_cmds: dict[str,
     items = build_items(candidates, claude_cmds or {}, notes)
     results = notes + launch_items(items, cfg, dry_run)
     if not dry_run:
-        failed = {r.split()[1].rstrip(":") for r in results if r.startswith("ERROR ") and len(r.split()) > 1}
-        ok = [c.key for c in candidates if c.session_id[:8] not in failed]
+        failed = failed_ids(results)
+        ok = [c.key for c in candidates if failed is not None and c.session_id[:8] not in failed]
         (store or Store()).mark_reopened(ok, now_ms())
     return results
 
 
-__all__ = ["LaunchItem", "build_items", "claude_commands", "launch_items", "open_sessions"]
+def failed_ids(results: list[str]) -> set[str] | None:
+    """Session id prefixes of the `ERROR <id8>: ...` lines; None (= every one failed) when an ERROR
+    line names no session, so a launcher-wide failure never marks sessions as reopened."""
+    failed: set[str] = set()
+    for r in results:
+        if not r.startswith("ERROR"):
+            continue
+        token = r[len("ERROR"):].strip().split(" ", 1)[0].rstrip(":")
+        if len(token) != 8 or any(ch not in "0123456789abcdefABCDEF" for ch in token):
+            return None
+        failed.add(token)
+    return failed
+
+
+__all__ = ["LaunchItem", "build_items", "claude_commands", "failed_ids", "launch_items", "open_sessions"]

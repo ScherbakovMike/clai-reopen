@@ -2,8 +2,10 @@
 # Start interactive Claude sessions inside tmux, one per "<session-id>=<dir>" argument, each with a
 # first prompt so a transcript exists. Answers the folder-trust prompt. Run as the test user:
 #   wsl -d claude-reopen-test -e bash start-sessions.sh <uuid>=<dir> ...
-# Also used on macOS (bash 3.2: no associative arrays).
+# Also used on macOS (bash 3.2: no associative arrays) and in the Hyper-V VM. The sessions run on the
+# test's own tmux server (tmux -L clai-e2e), so the user's tmux sessions are never touched.
 set -u
+tm() { tmux -L clai-e2e "$@"; }
 export PATH="$HOME/.local/bin:$PATH"
 CLAUDE="$(command -v claude)"
 [ -n "$CLAUDE" ] || { echo "claude not installed" >&2; exit 1; }
@@ -14,8 +16,8 @@ for spec in "$@"; do
   dir="${spec#*=}"
   i=$((i + 1))
   mkdir -p "$dir"
-  tmux kill-session -t "cr$i" 2>/dev/null
-  tmux new-session -d -s "cr$i" -x 200 -y 50 -c "$dir" \
+  tm kill-session -t "cr$i" 2>/dev/null
+  tm new-session -d -s "cr$i" -x 200 -y 50 -c "$dir" \
     "$CLAUDE --session-id $sid 'Reply with just the word OK and nothing else.'; exec bash"
 done
 
@@ -30,14 +32,14 @@ while [ "$pending" -gt 0 ] && [ $SECONDS -lt $deadline ]; do
   for spec in "$@"; do
     i=$((i + 1))
     sid="${spec%%=*}"
-    screen="$(tmux capture-pane -p -t "cr$i" 2>/dev/null)"
+    screen="$(tm capture-pane -p -t "cr$i" 2>/dev/null)"
     if [ "${trusted#* $i }" = "$trusted" ] && printf '%s' "$screen" | grep -qiE 'trust this folder|Yes, proceed'; then
       selected="$(printf '%s' "$screen" | grep -E '❯' | head -1)"
       if printf '%s' "$selected" | grep -qiE 'No|exit'; then
-        tmux send-keys -t "cr$i" Down
+        tm send-keys -t "cr$i" Down
         sleep 0.5
       fi
-      tmux send-keys -t "cr$i" Enter
+      tm send-keys -t "cr$i" Enter
       trusted="$trusted$i "
     fi
     if ls "$HOME"/.claude/projects/*/"$sid".jsonl >/dev/null 2>&1 &&
@@ -50,5 +52,5 @@ while [ "$pending" -gt 0 ] && [ $SECONDS -lt $deadline ]; do
   sleep 2
 done
 for s in "$HOME"/.claude/sessions/*.json; do [ -f "$s" ] && cat "$s" && echo; done
-[ "$pending" -eq 0 ] || { echo "TIMEOUT: $pending session(s) did not answer" >&2; tmux capture-pane -p -t cr1 >&2; exit 2; }
+[ "$pending" -eq 0 ] || { echo "TIMEOUT: $pending session(s) did not answer" >&2; tm capture-pane -p -t cr1 >&2; exit 2; }
 echo "ALL_STARTED"

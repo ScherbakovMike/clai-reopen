@@ -10,17 +10,20 @@ from __future__ import annotations
 import datetime as dt
 import logging
 import queue
+import re
+import shlex
 import sys
 import threading
 import tkinter as tk
+import traceback
 from collections.abc import Callable
 from tkinter import messagebox
 
 from clai_reopen import config
 from clai_reopen import tools as tools_mod
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
-from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, make_icon
-from clai_reopen.gui.widgets import RoundButton, SearchBox, Segmented, icon
+from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons
+from clai_reopen.gui.widgets import RoundButton, SearchBox, Segmented, has_focus, icon
 from clai_reopen.model import (
     ST_CLOSED,
     ST_DISMISSED,
@@ -42,10 +45,13 @@ APP_TITLE = "clai-reopen"
 HEADLINE = "Restore CLI sessions"
 COMPACT_BELOW = 760
 ALL_VIEW_LIMIT = 400
+CONFIRM_ABOVE = 10  # ask before opening more sessions than this at once
+SELECTABLE = (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)  # states that can be reopened
 
 # status chips per view: (key, label)
 STATUS_BEFORE = [("working", "Was working"), ("open", "Was open"), ("likely", "Probably open"), ("recent", "Recent")]
 STATUS_ALL = [("running", "Running"), ("interrupted", "Interrupted"), ("ended", "Ended")]
+FilterOption = tuple[str, str, int, tuple[str, str] | None]  # (key, label, count, agent tile)
 
 
 # -- presentation helpers (pure) ------------------------------------------------------------------
@@ -163,25 +169,97 @@ def plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+def ps_quote(s: str) -> str:
+    """A PowerShell string literal: single quotes, nothing expanded, embedded ' doubled."""
+    return "'" + s.replace("'", "''") + "'"
+
+
 def copy_command(c: Candidate, cmd: str = "") -> str:
-    """A command the user can paste into a terminal to resume the session themselves."""
+    """A command the user can paste into a terminal to resume the session themselves: PowerShell for
+    Windows and WSL sessions (what Windows Terminal opens), a POSIX shell otherwise."""
     from clai_reopen.launch.spec import LaunchItem
 
-    line = LaunchItem(c.env, c.session_id, c.cwd, c.title, cmd=cmd or c.tool, tool=c.tool).command_line()
+    item = LaunchItem(c.env, c.session_id, c.cwd, c.title, cmd=cmd or c.tool, tool=c.tool)
     if c.env.kind == "wsl" and c.env.distro:
         user = f" -u {c.env.user}" if c.env.user else ""
-        return f'wsl.exe -d {c.env.distro}{user} --cd "{c.cwd}" -e {c.env.login_shell or "bash"} -lic "{line}"'
+        cd = f" --cd {ps_quote(c.cwd)}" if c.cwd else ""
+        return (f"wsl.exe -d {c.env.distro}{user}{cd} -e {c.env.login_shell or 'bash'} -lic "
+                f"{ps_quote(item.command_line())}")
     if c.env.kind == "windows":
-        return f'cd "{c.cwd}"; {line}'
-    return f"cd '{c.cwd}' && {line}"
+        # `& <path>`: a quoted path on its own is just a string to PowerShell, not a command
+        exe = item.cmd if re.fullmatch(r"[\w.:\\/~-]+", item.cmd) else ps_quote(item.cmd)
+        line = " ".join([f"& {exe}", *item.resume_args()])
+        return f"cd {ps_quote(c.cwd)}; {line}" if c.cwd else line
+    line = item.command_line()
+    return f"cd {shlex.quote(c.cwd)} && {line}" if c.cwd else line
+
+
+def recheck_before_launch(cands: list[Candidate], epochs: dict[str, int]) -> dict[tuple[str, str], str]:
+    """{key: "running" | "reopened" | "unchecked"} for sessions that must not be launched after all. The
+    scan behind the window can be hours old: since then the user may have resumed a session by hand, or
+    another clai-reopen window (or `clai-reopen open`) may have reopened it. "unchecked": its environment
+    could not be checked just now, so a second copy can't be ruled out. Runs on a worker thread."""
+    from clai_reopen.detect.scan import _collect
+    from clai_reopen.detect.store import Store
+    from clai_reopen.sources import discover
+
+    out: dict[tuple[str, str], str] = {}
+    store = Store()
+    reopened = store.load().get("reopened", {})
+    for c in cands:
+        t = reopened.get(c.env.env_id, {}).get(c.session_id, 0)
+        if t and t >= epochs.get(c.env.env_id, 0):
+            out[c.key] = "reopened"
+    left = [c for c in cands if c.key not in out]
+    env_ids = {c.env.env_id for c in left}
+    if not env_ids:
+        return out
+    now = now_ms()
+    seen: set[str] = set()
+    unchecked: set[str] = set()
+    # boot_stopped=False: a distro that is not running has no running sessions; don't start it to check
+    for src in discover(config.load(), store, boot_stopped=False):
+        if src.env.env_id not in env_ids or src.was_stopped:
+            continue
+        seen.add(src.env.env_id)
+        try:
+            _epoch, alive, data, _errors = _collect(src, now, live_only=True)  # registry + lock files only
+        except Exception:
+            log.warning("liveness re-check of %s failed", src.env.env_id, exc_info=True)
+            unchecked.add(src.env.env_id)
+            continue
+        live = {e.session_id for td in data.values() for e in td.entries
+                if (e.alive if e.alive is not None else alive.get(e.pid))}
+        for c in left:
+            if c.env.env_id == src.env.env_id and c.session_id in live:
+                out[c.key] = "running"
+    # a WSL environment missing from the list is fine when its distro is stopped (nothing runs there), but a
+    # running distro that could not be scanned can't be vouched for
+    unseen = {c.env.distro for c in left if c.env.kind == "wsl" and c.env.env_id not in seen and c.env.distro}
+    if unseen:
+        from clai_reopen.sources.wsl import running_distros
+
+        up = running_distros() & unseen
+        unchecked |= {c.env.env_id for c in left
+                      if c.env.kind == "wsl" and c.env.distro in up and c.env.env_id not in seen}
+    for c in left:
+        if c.env.env_id in unchecked and c.key not in out:
+            out[c.key] = "unchecked"
+    return out
 
 
 def _dpi_aware() -> None:
+    """Windows: sharp text on scaled displays, and our own taskbar button and icon when run by
+    python(w).exe (without an app id, Windows groups the window under Python and shows Python's icon)."""
     if sys.platform == "win32":
-        try:
-            import ctypes
+        import ctypes
 
+        try:
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except (AttributeError, OSError):
+            pass
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("io.github.clai-reopen")
         except (AttributeError, OSError):
             pass
 
@@ -209,21 +287,33 @@ class App:
         self.compact: bool | None = None
         self.status_job = None
         self._filter_mode: str | None = None
+        self.busy = False  # a launch or dismiss is running on a worker thread
+        self.closed = False
+        self.revealed = not autostart  # autostart keeps the window hidden until there is something to show
+        # what this window did, by key: re-applied to a rescan that read the store before the action
+        self._acted: dict[tuple[str, str], str] = {}
+        self._popup: tk.Menu | None = None
+        self._menu_vars: list[tk.BooleanVar] = []
 
-        t, c, px = self.t, self.t.c, self.t.px
+        t, px = self.t, self.t.px
+        # errors in Tk callbacks go to the log file (stderr is None in the windowed build)
+        root.report_callback_exception = self._report_exception
+        root.protocol("WM_DELETE_WINDOW", self.close)
         apply_window_chrome(root, t)
         root.title(APP_TITLE)
-        try:
-            self._icon = make_icon(root, c["accent"])
-            root.iconphoto(True, self._icon)
-        except tk.TclError:
-            pass
+        self._icons = load_icons(root)  # kept referenced: Tk drops images that Python garbage-collects
+        if self._icons:
+            try:
+                root.iconphoto(True, *self._icons)
+            except tk.TclError:
+                pass
         sw, sh = root.winfo_screenwidth(), root.winfo_screenheight()
         w, h = min(px(1120), sw - px(60)), min(px(800), sh - px(100))
         root.geometry(f"{w}x{h}")
         root.minsize(min(px(480), w), min(px(460), h))
 
         self._build()
+        self._offer_startup()
         root.bind("<Configure>", self._on_root_configure)
         root.bind("<Escape>", self._escape)
         root.bind("<Control-Return>", lambda e: self.open_selected())
@@ -295,6 +385,76 @@ class App:
         self._apply_compact(force=True)
         self._update_footer()
 
+    # -- "start at sign-in" offer ---------------------------------------------------------------------
+    def _offer_startup(self):
+        """Until startup at sign-in is on (or the user says "not now"), offer it right in the window: it is
+        what makes the app useful after the next restart, and it needs no admin rights. Settings has the
+        same switch."""
+        self.banner: tk.Frame | None = None
+        if self.autostart or self.demo or self.cfg.get("startup_offer_dismissed"):
+            return
+        from clai_reopen import autostart as startup
+        from clai_reopen import paths
+
+        if paths.is_wsl():
+            return
+        try:
+            if startup.is_enabled():
+                return
+        except OSError:
+            return
+        t, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        bg = c["row_focus"]
+        b = self.banner = tk.Frame(self.root, bg=bg, highlightthickness=1, highlightbackground=c["border"])
+        b.pack(fill="x", padx=px(28), pady=(px(4), px(4)), after=self.header)
+        b.columnconfigure(0, weight=1)
+        text = tk.Frame(b, bg=bg)
+        text.grid(row=0, column=0, sticky="w", padx=(px(14), px(10)), pady=px(10))
+        tk.Label(text, text="Start clai-reopen when you sign in?", font=f["body_bold"], fg=c["text"], bg=bg,
+                 anchor="w").pack(anchor="w")
+        hint = tk.Label(text, text="Then after every restart it offers to reopen the sessions that were open. "
+                                   "Just for your account: no admin rights needed.",
+                        font=f["small"], fg=c["muted"], bg=bg, anchor="w", justify="left")
+        hint.pack(anchor="w", pady=(px(2), 0))
+        btns = tk.Frame(b, bg=bg)
+        btns.grid(row=0, column=1, sticky="e", padx=(0, px(12)))
+        RoundButton(btns, t, "Not now", self._startup_not_now, kind="link", bg=bg, font=f["body_bold"],
+                    height=30).pack(side="left", padx=(0, px(10)))
+        RoundButton(btns, t, "Turn on", self._startup_turn_on, kind="primary", bg=bg, height=32).pack(side="left")
+        b.bind("<Configure>", lambda e: hint.configure(
+            wraplength=max(px(180), e.width - btns.winfo_reqwidth() - px(48))), add="+")
+
+    def _banner_frames(self) -> list[tk.Frame]:
+        b = getattr(self, "banner", None)
+        return [b] if b is not None and b.winfo_exists() else []
+
+    def _close_banner(self):
+        if self.banner is not None:
+            self.banner.destroy()
+            self.banner = None
+
+    def _startup_turn_on(self):
+        from clai_reopen import autostart as startup
+
+        try:
+            msg = startup.enable()
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"Could not turn on startup at sign-in: {exc}", parent=self.root)
+            return
+        log.info("startup at sign-in: %s", msg)
+        self._close_banner()
+        self.flash("clai-reopen now starts when you sign in (Settings turns it off).")
+
+    def _startup_not_now(self):
+        self._close_banner()
+        self.cfg["startup_offer_dismissed"] = True
+        try:
+            cfg = config.load()
+            cfg["startup_offer_dismissed"] = True
+            config.save(cfg)
+        except OSError:
+            log.warning("could not save the settings", exc_info=True)
+
     def _build_empty(self):
         t, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
         box = tk.Frame(self.empty, bg=c["window"])
@@ -330,7 +490,7 @@ class App:
             self._layout_key = key
             self.compact = compact
             side = px(18 if compact else 28)
-            for frame in (self.header, self.toolbar, self.filterbar, self.footer_inner):
+            for frame in (self.header, self.toolbar, self.filterbar, self.footer_inner, *self._banner_frames()):
                 frame.pack_configure(padx=side)
             self.h1.configure(font=f["h1_compact"] if compact else f["h1"])
             self.sub.configure(font=f["sub_compact"] if compact else f["sub"])
@@ -368,18 +528,18 @@ class App:
             return [c for s in self.scans for c in s.candidates if c.state in keep]
         return [c for s in self.scans for c in s.sessions]
 
-    def _filter_options(self) -> dict[str, list[tuple[str, str, int, tuple | None]]]:
+    def _filter_options(self) -> dict[str, list[FilterOption]]:
         """{group: [(key, label, count, tile)]} for the chips of the current view."""
         pool = self._pool(self.view)
         t = self.t
-        agents = []
+        agents: list[FilterOption] = []
         found_tools = [tl for tl in tools_mod.TOOLS
                        if any(tl.name in s.tools for s in self.scans) or any(c.tool == tl.name for c in pool)]
         for tl in found_tools:
             agents.append((tl.name, tl.label, sum(1 for c in pool if c.tool == tl.name), t.agent_tile(tl.name)))
-        envs = [(s.env.env_id, s.env.label, sum(1 for c in pool if c.env.env_id == s.env.env_id), None)
-                for s in self.scans]
-        statuses = []
+        envs: list[FilterOption] = [(s.env.env_id, s.env.label,
+                                     sum(1 for c in pool if c.env.env_id == s.env.env_id), None) for s in self.scans]
+        statuses: list[FilterOption] = []
         for key, label in (STATUS_BEFORE if self.view == 0 else STATUS_ALL):
             n = sum(1 for c in pool if status_key(c, self.view) == key)
             if n or self.view == 1:
@@ -387,8 +547,25 @@ class App:
         return {"agent": agents if len(agents) > 1 else [], "env": envs if len(envs) > 1 else [],
                 "status": statuses if len(statuses) > 1 else []}
 
+    def _prune_filters(self) -> bool:
+        """Forget switched-off filters that no chip offers any more (a group disappears when one option is
+        left, e.g. after reopening every session of one status): otherwise those rows would stay hidden with
+        no control to bring them back. True if anything changed."""
+        if not self.scans:
+            return False
+        changed = False
+        for g, options in self._filter_options().items():
+            keep = self.hidden[g] & {o[0] for o in options}
+            if keep != self.hidden[g]:
+                self.hidden[g] = keep
+                changed = True
+        return changed
+
     def _layout_filters(self, width: int | None = None):
         """One line of chips; if they don't fit, three dropdowns instead (always in compact mode)."""
+        if self._prune_filters():  # states changed since the last render (reopen, dismiss)
+            self.render(keep_scroll=True)  # renders the filter bar too
+            return
         t, c, px = self.t, self.t.c, self.t.px
         fb = self.filterbar
         opts = self._filter_options() if self.scans else {"agent": [], "env": [], "status": []}
@@ -451,8 +628,16 @@ class App:
             RoundButton(fb, t, "Show all", self._clear_filters, kind="link", font=t.fonts["small_bold"],
                         height=28).pack(side="right")
 
+    def _popup_menu(self) -> tk.Menu:
+        """One popup menu, emptied and refilled each time (a new tk.Menu per popup would never be freed)."""
+        if self._popup is None:
+            self._popup = tk.Menu(self.root, tearoff=0, font=self.t.fonts["body"])
+        else:
+            self._popup.delete(0, "end")
+        return self._popup
+
     def _filter_menu(self, group: str, button: tk.Widget, options):
-        m = tk.Menu(self.root, tearoff=0, font=self.t.fonts["body"])
+        m = self._popup_menu()
         self._menu_vars = []
         for key, label, count, _tile in options:
             var = tk.BooleanVar(value=key not in self.hidden[group])
@@ -497,7 +682,7 @@ class App:
         return demo_scans()
 
     def refresh(self):
-        if self.scanning:
+        if self.scanning or self.closed:
             return
         self.scanning = True
         self.rescan_btn.configure_button(enabled=False)
@@ -512,66 +697,150 @@ class App:
             self.q.put(("error", str(exc)))
 
     def poll(self):
-        try:
-            while True:
+        """Deliver worker results on the Tk thread. Whatever a handler raises, the loop keeps running:
+        later scans and launch results come through here too."""
+        while not self.closed:
+            try:
                 kind, payload = self.q.get_nowait()
-                if kind == "progress":
-                    self.sub.configure(text=payload)
+            except queue.Empty:
+                break
+            try:
+                self._handle(kind, payload)
+            except Exception:
+                log.exception("handling %r from a worker failed", kind)
+                if kind in ("done", "error") and self.autostart and not self.revealed:
+                    self.close()  # a hidden autostart window must not linger with nothing to show
                 elif kind == "done":
-                    self.scanning = False
-                    self.rescan_btn.configure_button(enabled=True)
-                    self.on_scanned(payload)
-                elif kind == "error":
-                    self.scanning = False
-                    self.rescan_btn.configure_button(enabled=True)
-                    self.sub.configure(text=f"The scan failed: {payload}")
-        except queue.Empty:
-            pass
-        self.root.after(150, self.poll)
+                    self.sub.configure(text="Something went wrong while listing the sessions (details in the log).")
+        if not self.closed:
+            self._poll_job = self.root.after(150, self.poll)
+
+    def _handle(self, kind: str, payload):
+        if kind == "progress":
+            self.sub.configure(text=payload)
+        elif kind == "done":
+            self.scanning = False
+            self.rescan_btn.configure_button(enabled=True)
+            self.on_scanned(payload)
+        elif kind == "error":
+            self.scanning = False
+            self.rescan_btn.configure_button(enabled=True)
+            self.sub.configure(text=f"The scan failed: {payload}")
+            if self.autostart and not self.revealed:
+                self._autostart_retry_or_close()
+        elif kind == "opened":
+            self._set_busy(False)
+            self._on_opened(*payload)
+        elif kind == "dismissed":
+            self._set_busy(False)
+            self._on_dismissed(payload)
+        elif kind == "action_failed":
+            self._set_busy(False)
+            what, msg = payload
+            self.flash(f"{what} failed.", error=True)
+            messagebox.showerror(APP_TITLE, msg, parent=self.root)
+
+    def _autostart_retry_or_close(self):
+        if not self._retried:
+            self._retried = True  # WSL may still be starting at login: try once more
+            self.root.after(30_000, self.refresh)
+        else:
+            self.close()
 
     def on_scanned(self, scans: list[EnvScan]):
+        first = not self.scans
+        if not first:
+            self._remember_checked()
+        known = {c.key for c in self._all_candidates()}
         self.scans = scans
+        self._reapply_actions()
         pre = {c.key for s in scans for c in s.candidates if c.preselect}
-        self.checked_by_view = {0: pre, 1: set()}
+        if first:
+            self.checked_by_view = {0: pre, 1: set()}
+        else:
+            # a rescan keeps what the user chose; it only preselects sessions it found for the first time
+            selectable = {c.key for c in self._all_candidates() if c.state in SELECTABLE}
+            self.checked_by_view = {0: (self.checked_by_view.get(0, set()) & selectable) | (pre - known),
+                                    1: self.checked_by_view.get(1, set()) & selectable}
         n_pre = len(pre)
-        errors = [f"{s.env.label}: {e}" for s in scans for e in s.errors]
-        log.info("scan done (autostart=%s): %d preselected, envs=%s, tools=%s, errors=%s", self.autostart, n_pre,
-                 [s.env.env_id for s in scans], sorted({t for s in scans for t in s.tools}), errors)
+        errors = [s.env.env_id for s in scans if s.errors]
+        # ids only: error texts and titles stay out of the log
+        log.info("scan done (autostart=%s): %d preselected, envs=%s, tools=%s, errors in=%s", self.autostart,
+                 n_pre, [s.env.env_id for s in scans], sorted({t for s in scans for t in s.tools}), errors)
         if self.view == 0 and not n_pre and not self.autostart and not self.view_pinned and not any(
                 c.state == ST_INTERRUPTED for s in scans for c in s.candidates):
             self.view = 1
         self.seg.set(index=self.view)
         self._apply_compact(force=True)
         self.render()
-        if self.autostart:
+        if self.autostart and not self.revealed:
             if n_pre:
                 self.reveal()
-            elif errors and not self._retried:
-                self._retried = True  # WSL may still be starting at login: try once more
-                self.root.after(30_000, self.refresh)
+            elif errors:
+                self._autostart_retry_or_close()
             else:
-                self.root.destroy()
+                self.close()
+
+    def _all_candidates(self) -> list[Candidate]:
+        return [c for s in self.scans for c in (*s.candidates, *s.sessions)]
+
+    def _reapply_actions(self):
+        """A scan that was already running when the user reopened or dismissed something read the store
+        before that: keep what this window did instead of offering those sessions again."""
+        if not self._acted:
+            return
+        for c in self._all_candidates():
+            st = self._acted.get(c.key)
+            if st and c.state in SELECTABLE:  # a session running by now stays "running"
+                c.state = st
 
     def reveal(self):
+        self.revealed = True
         self.root.deiconify()
         self.root.lift()
         self.root.attributes("-topmost", True)
-        self.root.after(1500, lambda: self.root.attributes("-topmost", False))
+        self.root.after(1500, lambda: self.closed or self.root.attributes("-topmost", False))
         self.root.focus_force()
 
+    def close(self):
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            if getattr(self, "_poll_job", None):
+                self.root.after_cancel(self._poll_job)  # else Tcl reports the dead callback if it fires
+            self.root.destroy()
+        except tk.TclError:
+            pass
+
+    def _report_exception(self, exc, val, tb):
+        log.exception("error in a window callback", exc_info=(exc, val, tb))
+        if sys.stderr is not None:  # what Tk's default handler does; None in the windowed build
+            traceback.print_exception(exc, val, tb)
+
     # -- views ------------------------------------------------------------------------------------
+    def _remember_checked(self):
+        """Store the list's checkboxes for the current view. Rows hidden by the search or the filters keep
+        their state: the list only knows the rows it shows."""
+        shown = {r.key for r in self.list.rows()}
+        old = self.checked_by_view.get(self.view, set())
+        self.checked_by_view[self.view] = (old - shown) | set(self.list.checked)
+
     def set_view(self, index: int):
         if index == self.view:
             self.seg.set(index=index)
             return
-        self.checked_by_view[self.view] = set(self.list.checked)
+        self._remember_checked()
         self.view = index
+        self.view_pinned = True  # chosen by the user: a rescan must not switch it back
         self.hidden["status"].clear()  # statuses differ per view
         self.seg.set(index=index)
         self._apply_compact(force=True)
         self.render()
 
     def _on_search(self, text: str):
+        if text == self.query:  # e.g. focusing the box swaps the placeholder for "": nothing to redo
+            return
         self.query = text
         self.render()
 
@@ -582,7 +851,7 @@ class App:
 
     def _row(self, c: Candidate, scan: EnvScan, view: int, cmds: dict) -> Row:
         kind, long_label, short_label = pill_for(c)
-        selectable = c.state in (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)
+        selectable = c.state in SELECTABLE
         when = when_before_restart(c.last_active_ms, scan.prev_epoch_end_ms) if view == 0 else when_ago(c.last_active_ms)
         tool = tools_mod.get(c.tool)
         reasons = [sentence(r) for r in c.reasons]
@@ -611,7 +880,7 @@ class App:
             cands = [c for c in cands if self._visible(c)]
             if not cands:
                 continue
-            cands.sort(key=lambda c: (order[c.state], {TIER_A: 0, TIER_B: 1, TIER_C: 2}.get(c.tier, 3),
+            cands.sort(key=lambda c: (order[c.state], {TIER_A: 0, TIER_B: 1, TIER_C: 2}.get(c.tier or "", 3),
                                       -c.last_active_ms))
             n_int = sum(1 for c in cands if c.state == ST_INTERRUPTED)
             n_back = len(cands) - n_int
@@ -641,10 +910,11 @@ class App:
             items.append(self._row(c, s, 1, cmds))
         return items, len(pairs), total
 
-    def render(self):
+    def render(self, keep_scroll: bool = False):
+        self._prune_filters()
         cmds = self._commands()
         items, shown, total = self._items_before(cmds) if self.view == 0 else self._items_all(cmds)
-        self.list.set_items(items, self.checked_by_view.get(self.view, set()))
+        self.list.set_items(items, self.checked_by_view.get(self.view, set()), keep_scroll=keep_scroll)
         filtered = self.query or any(self.hidden.values())
         self.search.set_count(plural(shown, "match").replace("matchs", "matches") if self.query else "")
         n_before = sum(1 for s in self.scans for c in s.candidates if c.state == ST_INTERRUPTED)
@@ -722,7 +992,7 @@ class App:
             self.warn.pack_forget()
 
     def _on_list_change(self):
-        self.checked_by_view[self.view] = set(self.list.checked)
+        self._remember_checked()
         self._update_footer()
 
     def _update_footer(self):
@@ -736,35 +1006,101 @@ class App:
             self.sel_label.configure(text=f"{n} selected" if n else (
                 "Nothing selected" if self.compact else "Nothing selected · double-click a session to reopen it"))
         label = (f"Reopen {n}" if self.compact else f"Reopen {plural(n, 'session')}") if n else "Reopen"
-        self.open_btn.configure_button(text=label, enabled=n > 0)
-        self.dismiss_btn.configure_button(text="Don't offer" if self.compact else "Don't offer again", enabled=n > 0)
+        can_act = n > 0 and not self.busy  # one launch / dismiss at a time
+        self.open_btn.configure_button(text=label, enabled=can_act)
+        self.dismiss_btn.configure_button(text="Don't offer" if self.compact else "Don't offer again",
+                                          enabled=can_act)
 
     # -- actions ----------------------------------------------------------------------------------
-    def _open(self, cands: list[Candidate]):
-        if not cands:
-            return
-        if self.demo:
-            results = [f"demo: would reopen {c.session_id[:8]}" for c in cands]
-        else:
-            from clai_reopen.launch import open_sessions
+    # Launching and dismissing run on worker threads (a launcher can block: osascript, a locked store);
+    # the results come back through the queue and poll(). Reopen/Dismiss stay disabled meanwhile.
+    def _set_busy(self, busy: bool, text: str = ""):
+        self.busy = busy
+        if busy and text:
+            self.status.configure(text=text, fg=self.t.c["muted"])
+        self._update_footer()
 
-            try:
-                results = open_sessions(cands, config.load(), self._commands())
-            except Exception as exc:
-                log.exception("open failed")
-                messagebox.showerror(APP_TITLE, f"Could not open the sessions:\n{exc}", parent=self.root)
-                return
-        log.info("reopen: %s", results)
+    def _open(self, cands: list[Candidate]):
+        cands = [c for c in cands if c.state in SELECTABLE]
+        if not cands or self.busy:
+            return
+        if len(cands) > CONFIRM_ABOVE and not messagebox.askyesno(
+                APP_TITLE, f"Open {len(cands)} sessions at once? Each one opens in its own terminal tab.",
+                parent=self.root):
+            return
+        self._set_busy(True, f"Opening {plural(len(cands), 'session')}…")
+        epochs = {s.env.env_id: s.epoch_ms for s in self.scans}
+        # not a daemon: closing the window mid-launch must not cut off recording what was reopened
+        threading.Thread(target=self._open_thread, args=(cands, self._commands(), epochs),
+                         name="clai-reopen-open").start()
+
+    def _open_thread(self, cands: list[Candidate], cmds: dict, epochs: dict[str, int]):
+        try:
+            skipped: dict[tuple[str, str], str] = {}
+            if self.demo:
+                todo = cands
+                results = [f"demo: would reopen {c.session_id[:8]}" for c in cands]
+            else:
+                from clai_reopen.launch import open_sessions
+
+                try:
+                    skipped = recheck_before_launch(cands, epochs)
+                except Exception:
+                    log.exception("re-check before launch failed; going by the scan")
+                todo = [c for c in cands if c.key not in skipped]
+                results = open_sessions(todo, config.load(), cmds) if todo else []
+            self.q.put(("opened", (todo, skipped, results)))
+        except Exception as exc:
+            log.exception("open failed")
+            self.q.put(("action_failed", ("Opening", f"Could not open the sessions:\n{exc}")))
+
+    def _on_opened(self, todo: list[Candidate], skipped: dict[tuple[str, str], str], results: list[str]):
+        from clai_reopen.launch import failed_ids
+
         errors = [r for r in results if r.startswith("ERROR")]
-        ok = {c.key for c in cands if not any(c.session_id[:8] in e for e in errors)}
-        for s in self.scans:
-            for c in [*s.candidates, *s.sessions]:
-                if c.key in ok:
-                    c.state = ST_REOPENED
-        self.list.update_rows(ok, "reopened", "Reopened", "Reopened")
-        where = "Windows Terminal" if sys.platform == "win32" else "your terminal"
-        self.flash(f"Opened {plural(len(ok), 'session')} in {where}." if not self.demo
-                   else f"Demo mode: {plural(len(ok), 'session')} would open in {where}.")
+        failed = failed_ids(results)
+        if failed is None:  # a launcher-wide failure: nothing was opened
+            failed = {c.session_id[:8] for c in todo}
+        ok = {c.key for c in todo if c.session_id[:8] not in failed}
+        running = {k for k, why in skipped.items() if why == "running"}
+        elsewhere = {k for k, why in skipped.items() if why == "reopened"}
+        unchecked = {k for k, why in skipped.items() if why == "unchecked"}
+        # ids and outcomes only: result lines carry session titles, which can be prompt text
+        log.info("reopen: opened=%s failed=%s skipped=%s", sorted(k[1][:8] for k in ok), sorted(failed),
+                 {k[1][:8]: why for k, why in skipped.items()})
+        for c in self._all_candidates():
+            if c.key in ok or c.key in elsewhere:
+                c.state = ST_REOPENED
+            elif c.key in running:
+                c.state = ST_RUNNING
+        for k in ok | elsewhere:
+            self._acted[k] = ST_REOPENED
+        for checked in self.checked_by_view.values():
+            checked -= ok | running | elsewhere
+        self.list.update_rows(ok | elsewhere, "reopened", "Reopened", "Reopened")
+        if running:
+            self.list.update_rows(running, "running", "Running now", "Running")
+        parts = []
+        if ok:
+            parts.append(f"Demo mode: {plural(len(ok), 'session')} would open" if self.demo
+                         else f"Opened {plural(len(ok), 'session')}")
+        if failed:
+            parts.append(f"{len(failed)} failed")
+        if running:
+            parts.append(f"skipped {len(running)} already running")
+        if elsewhere:
+            parts.append(f"skipped {len(elsewhere)} already reopened")
+        if unchecked:
+            parts.append(f"held back {len(unchecked)}")
+        self.flash(" · ".join(parts) + "." if parts else "Nothing was opened.",
+                   error=bool(failed) or bool(unchecked) or not ok)
+        if self._prune_filters():
+            self.render(keep_scroll=True)
+        if unchecked:
+            envs = sorted({c.env.label for c in self._all_candidates() if c.key in unchecked})
+            errors.append(f"{plural(len(unchecked), 'session')} in {', '.join(envs)} not opened: that environment "
+                          "could not be checked just now, so the session may already be running there. "
+                          "They stay selected; try Reopen again in a moment.")
         if errors:
             messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
 
@@ -776,19 +1112,38 @@ class App:
 
     def dismiss(self, cands: list[Candidate] | None = None):
         cands = cands if cands is not None else self.list.selected()
-        if not cands:
+        if not cands or self.busy:
             return
-        if not self.demo:
+        self._set_busy(True)
+        if self.demo:
+            self.q.put(("dismissed", cands))
+            return
+        threading.Thread(target=self._dismiss_thread, args=(cands,), name="clai-reopen-dismiss").start()
+
+    def _dismiss_thread(self, cands: list[Candidate]):
+        try:
             from clai_reopen.detect.store import Store
 
             Store().mark_dismissed([c.key for c in cands], now_ms())
+            self.q.put(("dismissed", cands))
+        except Exception as exc:
+            log.exception("dismiss failed")
+            self.q.put(("action_failed", ("Hiding the sessions", f"Could not save the change:\n{exc}")))
+
+    def _on_dismissed(self, cands: list[Candidate]):
         keys = {c.key for c in cands}
-        for s in self.scans:
-            for c in [*s.candidates, *s.sessions]:
-                if c.key in keys:
-                    c.state = ST_DISMISSED
-        self.list.update_rows(keys, "ended", "Not offered", "Hidden")
+        for c in self._all_candidates():
+            if c.key in keys and c.state in SELECTABLE:
+                c.state = ST_DISMISSED
+        for k in keys:
+            self._acted[k] = ST_DISMISSED
+        for checked in self.checked_by_view.values():
+            checked -= keys
+        # "All sessions" can still reopen a hidden session (as a re-render would allow too)
+        self.list.update_rows(keys, "ended", "Not offered", "Hidden", selectable=self.view == 1)
         self.flash(f"{plural(len(cands), 'session')} won't be offered again.")
+        if self._prune_filters():
+            self.render(keep_scroll=True)
 
     def flash(self, text: str, error: bool = False):
         c = self.t.c
@@ -803,9 +1158,8 @@ class App:
         self.flash(f"{what} copied.")
 
     def _context_menu(self, c: Candidate, e: tk.Event):
-        t = self.t
-        m = tk.Menu(self.root, tearoff=0, font=t.fonts["body"])
-        can_open = c.state in (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)
+        m = self._popup_menu()
+        can_open = c.state in SELECTABLE and not self.busy
         m.add_command(label="Reopen this session", command=lambda: self.open_one(c),
                       state="normal" if can_open else "disabled")
         m.add_separator()
@@ -815,14 +1169,17 @@ class App:
         m.add_command(label="Copy session ID", command=lambda: self._copy(c.session_id, "Session ID"))
         if c.state == ST_INTERRUPTED:
             m.add_separator()
-            m.add_command(label="Don't offer again", command=lambda: self.dismiss([c]))
+            m.add_command(label="Don't offer again", command=lambda: self.dismiss([c]),
+                          state="disabled" if self.busy else "normal")
         try:
             m.tk_popup(e.x_root, e.y_root)
         finally:
             m.grab_release()
 
     def _select_all_shortcut(self):
-        if self.root.focus_get() is self.search.entry:
+        # only "Before restart": in "All sessions" it would pick hundreds of old sessions (the Select all
+        # link is hidden there for the same reason)
+        if self.view != 0 or has_focus(self.search.entry):
             return None
         self.list.set_all(True)
         return "break"
@@ -831,12 +1188,22 @@ class App:
         if self.search.value():
             self.search.clear()
         else:
-            self.root.destroy()
+            self.close()
 
     def open_settings(self):
         from clai_reopen.gui.settings import SettingsDialog
 
-        SettingsDialog(self.root, self.t, self.scans, on_saved=self.refresh, demo=self.demo)
+        SettingsDialog(self.root, self.t, self.scans, on_saved=self._settings_saved, demo=self.demo)
+
+    def _settings_saved(self):
+        from clai_reopen import autostart as startup
+
+        try:
+            if startup.is_enabled():
+                self._close_banner()  # switched on in Settings: nothing left to offer
+        except OSError:
+            pass
+        self.refresh()
 
 
 def run_gui(autostart: bool = False, demo: bool = False, theme: str | None = None, view: str = "before") -> int:

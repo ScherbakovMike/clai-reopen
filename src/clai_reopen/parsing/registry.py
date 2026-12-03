@@ -9,29 +9,23 @@ import json
 from pathlib import Path
 
 from clai_reopen.model import RegistryEntry, is_session_id
-
-
-def _int(v, default=0) -> int:
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        return default
+from clai_reopen.util import as_int
 
 
 def parse_entry(data: dict, path: Path | None = None) -> RegistryEntry | None:
     sid = data.get("sessionId")
     if not is_session_id(sid):
         return None
-    pid = _int(data.get("pid"), -1)
+    pid = as_int(data.get("pid"), -1)
     if pid <= 0 and path is not None:
-        pid = _int(path.stem.split(".")[0], -1)
+        pid = as_int(path.stem.split(".")[0], -1)
     proc_start = data.get("procStart")
     return RegistryEntry(
         pid=pid,
         session_id=sid,
         cwd=str(data.get("cwd") or ""),
-        started_at=_int(data.get("startedAt")),
-        updated_at=_int(data.get("updatedAt") or data.get("statusUpdatedAt") or data.get("startedAt")),
+        started_at=as_int(data.get("startedAt")),
+        updated_at=as_int(data.get("updatedAt") or data.get("statusUpdatedAt") or data.get("startedAt")),
         proc_start=str(proc_start) if proc_start not in (None, "") else None,
         version=str(data.get("version") or ""),
         kind=str(data.get("kind") or "interactive"),

@@ -112,7 +112,59 @@ if sys.platform == "win32":
         n = _k32.GetShortPathNameW(path, buf, 1024)
         return buf.value if 0 < n < 1024 else path
 
+    class _WTSINFOW(ctypes.Structure):
+        _fields_ = [
+            ("State", ctypes.c_int),
+            ("SessionId", wintypes.DWORD),
+            ("IncomingBytes", wintypes.DWORD),
+            ("OutgoingBytes", wintypes.DWORD),
+            ("IncomingFrames", wintypes.DWORD),
+            ("OutgoingFrames", wintypes.DWORD),
+            ("IncomingCompressedBytes", wintypes.DWORD),
+            ("OutgoingCompressedBytes", wintypes.DWORD),
+            ("WinStationName", wintypes.WCHAR * 32),  # WINSTATIONNAME_LENGTH
+            ("Domain", wintypes.WCHAR * 17),  # DOMAIN_LENGTH
+            ("UserName", wintypes.WCHAR * 21),  # USERNAME_LENGTH + 1
+            ("ConnectTime", ctypes.c_longlong),
+            ("DisconnectTime", ctypes.c_longlong),
+            ("LastInputTime", ctypes.c_longlong),
+            ("LogonTime", ctypes.c_longlong),
+            ("CurrentTime", ctypes.c_longlong),
+        ]
+
+    _WTS_CURRENT_SESSION = 0xFFFFFFFF
+    _WTS_SESSION_INFO = 24  # WTS_INFO_CLASS.WTSSessionInfo
+
+    def session_logon_filetime() -> int | None:
+        """Logon time (FILETIME, UTC) of this process's Windows session; None if unavailable.
+
+        WTSQuerySessionInformationW on the current session needs no elevation (unlike winlogon.exe)."""
+        try:
+            wts = ctypes.WinDLL("wtsapi32", use_last_error=True)
+        except OSError:
+            return None
+        wts.WTSQuerySessionInformationW.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_int,
+                                                    ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(wintypes.DWORD)]
+        wts.WTSQuerySessionInformationW.restype = wintypes.BOOL
+        wts.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+        wts.WTSFreeMemory.restype = None
+        buf = ctypes.c_void_p()
+        size = wintypes.DWORD()
+        if not wts.WTSQuerySessionInformationW(None, _WTS_CURRENT_SESSION, _WTS_SESSION_INFO,
+                                               ctypes.byref(buf), ctypes.byref(size)):
+            return None
+        try:
+            if not buf.value or size.value < ctypes.sizeof(_WTSINFOW):
+                return None
+            logon = int(_WTSINFOW.from_address(buf.value).LogonTime)
+            return logon if logon > 0 else None
+        finally:
+            wts.WTSFreeMemory(buf)
+
 else:  # pragma: no cover - non-Windows stubs
+
+    def session_logon_filetime() -> int | None:
+        return None
 
     def process_creation_filetime(pid: int) -> int | None:
         raise OSError("Windows only")

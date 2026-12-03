@@ -1,6 +1,9 @@
 """Dev tool (Windows): resize a window by title and capture just that window to a PNG.
 
-    python tools/capture_window.py "clai-reopen" out.png [--size 1180x640] [--dpi-scale]
+    python tools/capture_window.py "clai-reopen" out.png [--size 1180x640]
+
+--size resizes the window first (physical pixels). The first visible window whose title contains the
+text is captured.
 
 Only the window's own rectangle is captured, nothing else on the desktop. Uses Win32 PrintWindow
 with PW_RENDERFULLCONTENT so the window doesn't need to be in front.

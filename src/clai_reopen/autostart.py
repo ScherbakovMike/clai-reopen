@@ -32,6 +32,7 @@ def agent_command() -> list[str]:
 
 # -- Windows --------------------------------------------------------------------------------------
 def _win_enable(cmd: list[str]) -> str:
+    assert sys.platform == "win32"  # only called on Windows (and tells type checkers so)
     import winreg
 
     value = subprocess.list2cmdline(cmd)
@@ -41,6 +42,7 @@ def _win_enable(cmd: list[str]) -> str:
 
 
 def _win_disable() -> str:
+    assert sys.platform == "win32"  # only called on Windows (and tells type checkers so)
     import winreg
 
     try:
@@ -52,6 +54,7 @@ def _win_disable() -> str:
 
 
 def _win_status() -> str | None:
+    assert sys.platform == "win32"  # only called on Windows (and tells type checkers so)
     import winreg
 
     try:
@@ -74,7 +77,7 @@ def _linux_enable(cmd: list[str]) -> str:
         "[Desktop Entry]\n"
         "Type=Application\n"
         f"Name={APP_NAME}\n"
-        "Comment=Offer to reopen the Claude Code sessions that were open before the restart\n"
+        "Comment=Offer to reopen the Claude Code, Codex and Antigravity sessions that were open before the restart\n"
         f"Exec={' '.join(shlex.quote(c) for c in cmd)}\n"
         "Terminal=false\n"
         "X-GNOME-Autostart-enabled=true\n"

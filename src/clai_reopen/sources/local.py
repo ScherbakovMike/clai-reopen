@@ -99,5 +99,7 @@ def local_sources(cfg: dict) -> list[LocalSource]:
         if str(p).lower() in seen or not p.is_dir():
             continue
         seen.add(str(p).lower())
-        out.append(LocalSource(local_env(p, suffix=p.name)))
+        src = LocalSource(local_env(p, suffix=p.name))
+        src.tools = ("claude",)  # same home as the main env: its Codex/Antigravity data is already scanned there
+        out.append(src)
     return out

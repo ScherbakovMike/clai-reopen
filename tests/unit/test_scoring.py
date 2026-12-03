@@ -174,7 +174,11 @@ def test_same_session_two_pids_one_alive_is_running():
     s = sid()
     r = run(registry=[reg(1, s, B - HOUR), reg(2, s, B + 1000)], alive={1: False, 2: True}, transcripts={s: tf(s, B + 2000)})
     assert s in r.live_sids
-    assert s not in r.candidates or r.candidates[s].state == ST_RUNNING
+    assert s not in r.candidates  # the dead pid of a live session is no evidence of anything
+    # with previous-epoch evidence it is listed, as running
+    r = run(registry=[reg(1, s, B - HOUR), reg(2, s, B + 1000)], alive={1: False, 2: True},
+            transcripts={s: tf(s, B + 2000)}, prev_snapshot={"taken_at": B - 60_000, "sessions": {s: {}}})
+    assert r.candidates[s].state == ST_RUNNING
 
 
 def test_prev_epoch_end_defaults_to_epoch_when_no_data():

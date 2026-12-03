@@ -9,10 +9,17 @@ dist/
 .ruff_cache/
 .coverage
 htmlcov/
-# PyInstaller work files (the checked-in spec lives in packaging/)
-/*.spec
+# PyInstaller: packaging/build.py writes its work files and .spec files to build/
+*.spec
 # local e2e artefacts (VM disks, keys, logs)
 tests/e2e/**/out/
 *.vhdx
 *.qcow2
 *.img
+# never commit local secrets or per-user tool settings
+.env
+.env.*
+.claude/settings.local.json
+CLAUDE.local.md
+id_ed25519*
+id_rsa*

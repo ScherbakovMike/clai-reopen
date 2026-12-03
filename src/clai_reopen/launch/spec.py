@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import shlex
+import subprocess
 from dataclasses import dataclass
 
 from clai_reopen.model import Candidate, Env, is_session_id
+
+#: PowerShell also ends a '...' string at the typographic single quotes; doubling escapes any of them.
+_PS_SINGLE_QUOTES = "'‘’‚‛"
 
 
 @dataclass
@@ -31,8 +35,19 @@ class LaunchItem:
         return tools.get(self.tool).resume_args(self.session_id)
 
     def command_line(self) -> str:
-        """`<cli> <resume args>`; the session id is validated, so no quoting is needed for it."""
+        """`<cli> <resume args>` for a POSIX shell; the session id is validated, so it needs no quoting."""
         return " ".join([shlex.quote(self.cmd), *self.resume_args()])
+
+    def windows_command_line(self) -> str:
+        """`<cli> <resume args>` as a Windows command line (cmd.exe / CreateProcess quoting: a path with
+        spaces in double quotes)."""
+        return subprocess.list2cmdline([self.cmd, *self.resume_args()])
+
+    def powershell_command(self) -> str:
+        """`& '<cli>' <resume args>` for powershell -Command: the call operator with a single-quoted path
+        runs a path with spaces, and needs no double quotes (Windows Terminal strips those)."""
+        quoted = "".join(c + c if c in _PS_SINGLE_QUOTES else c for c in self.cmd)
+        return " ".join(["&", f"'{quoted}'", *self.resume_args()])
 
     def posix_command(self, keep_open: bool) -> str:
         """Shell command run inside a POSIX login shell (bash/zsh/fish compatible).

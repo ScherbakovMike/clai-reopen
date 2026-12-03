@@ -20,6 +20,15 @@ def round_rect(c: tk.Canvas, x1, y1, x2, y2, r, **kw):
     return c.create_polygon(pts, smooth=True, **kw)
 
 
+def has_focus(w: tk.Misc) -> bool:
+    """Whether `w` has the keyboard focus. Not focus_get(): that raises KeyError while the focus is in a
+    window tkinter did not create (Tk's own message box on Linux, a menu clone)."""
+    try:
+        return str(w.tk.call("focus")) == str(w)
+    except tk.TclError:
+        return False
+
+
 _FIT_CACHE: dict = {}
 
 
@@ -131,13 +140,18 @@ class RoundButton(tk.Canvas):
         self.bind("<Leave>", lambda e: self._set(hover=False, pressed=False))
         self.bind("<ButtonPress-1>", lambda e: self._set(pressed=True))
         self.bind("<ButtonRelease-1>", self._release)
-        self.bind("<Return>", lambda e: self._invoke())
-        self.bind("<space>", lambda e: self._invoke())
+        # "break": a dialog-level <Return> (e.g. Save) must not fire as well when a button has the focus
+        self.bind("<Return>", self._key_invoke)
+        self.bind("<space>", self._key_invoke)
         self.bind("<FocusIn>", lambda e: self.redraw())
         self.bind("<FocusOut>", lambda e: self.redraw())
         if tooltip:
             Tooltip(self, theme, lambda: tooltip)
         self.redraw()
+
+    def _key_invoke(self, _e=None) -> str:
+        self._invoke()
+        return "break"
 
     def configure_button(self, text: str | None = None, enabled: bool | None = None, kind: str | None = None):
         if text is not None:
@@ -212,7 +226,8 @@ class RoundButton(tk.Canvas):
         if fill or outline:
             round_rect(self, 1, 1, w - 1, self.h - 1, radius, fill=fill or self.parent_bg,
                        outline=outline or fill or self.parent_bg)
-        if self.focus_get() is self and self.kind != "link":
+        focused = has_focus(self)
+        if focused and self.kind != "link":
             round_rect(self, 0, 0, w, self.h, radius + 1, fill="", outline=t.c["accent"], width=2)
         if self.tile or trail or self.count:
             x = left_pad
@@ -231,6 +246,9 @@ class RoundButton(tk.Canvas):
             x += isz + gap
         if self.text:
             self.create_text(x, self.h / 2, text=self.text, anchor="w", font=self.font, fill=fg)
+            if focused and self.kind == "link":  # links have no box: underline them when tabbed to
+                uy = min(self.h - 2, self.h / 2 + self.font.metrics("linespace") / 2)
+                self.create_line(x, uy, x + tw, uy, fill=t.c["accent"], width=2)
             x += tw
         if self.count:
             self.create_text(x + t.px(5), self.h / 2, text=self.count, anchor="w", font=t.fonts["chip"],
@@ -239,7 +257,7 @@ class RoundButton(tk.Canvas):
             cx, cy, s = w - right_pad - t.px(6), self.h / 2, t.px(3.5)
             lw = max(1.0, t.px(1.6))
             if self.dropdown:
-                self.create_line(cx - s, cy - s / 2, cx, cy + s / 2, cx + s, cy - s / 2, fill=fg, width=lw,
+                self.create_line([cx - s, cy - s / 2, cx, cy + s / 2, cx + s, cy - s / 2], fill=fg, width=lw,
                                  capstyle="round", joinstyle="round")
             else:
                 self.create_line(cx - s, cy - s, cx + s, cy + s, fill=fg, width=lw, capstyle="round")
@@ -247,27 +265,44 @@ class RoundButton(tk.Canvas):
 
 
 class Segmented(tk.Canvas):
-    """Two or more tabs in a rounded track."""
+    """Two or more tabs in a rounded track. Keyboard: Tab to it, then Left/Right (or Space) to switch."""
 
     def __init__(self, master, theme: Theme, labels: list[str], on_change: Callable[[int], None], bg: str | None = None):
         self.t = theme
-        super().__init__(master, highlightthickness=0, bd=0, bg=bg or theme.c["window"], cursor="hand2")
+        super().__init__(master, highlightthickness=0, bd=0, bg=bg or theme.c["window"], cursor="hand2", takefocus=1)
         self.labels = labels
-        self.index = 0
+        self.selected = 0  # not `index`: that would shadow Canvas.index()
         self.on_change = on_change
         self.fill_width = False
         self.h = theme.px(36)
         self._spans: list[tuple[float, float]] = []
         self.bind("<Button-1>", self._click)
         self.bind("<Configure>", lambda e: self.fill_width and self.redraw())
+        self.bind("<Left>", lambda e: self._step(-1))
+        self.bind("<Right>", lambda e: self._step(1))
+        self.bind("<space>", lambda e: self._step(1, wrap=True))
+        self.bind("<FocusIn>", lambda e: self.redraw())
+        self.bind("<FocusOut>", lambda e: self.redraw())
         self.redraw()
 
     def set(self, index: int | None = None, labels: list[str] | None = None):
         if index is not None:
-            self.index = index
+            self.selected = index
         if labels is not None:
             self.labels = labels
         self.redraw()
+
+    def _select(self, i: int):
+        if i != self.selected:
+            self.selected = i
+            self.redraw()
+            self.on_change(i)
+
+    def _step(self, delta: int, wrap: bool = False) -> str:
+        n = len(self.labels)
+        i = (self.selected + delta) % n if wrap else max(0, min(n - 1, self.selected + delta))
+        self._select(i)
+        return "break"
 
     def redraw(self):
         self.delete("all")
@@ -287,10 +322,12 @@ class Segmented(tk.Canvas):
         round_rect(self, 0, 0, total, self.h, t.px(9), fill=t.c["seg_bg"], outline=t.c["seg_bg"])
         x = inset
         self._spans = []
+        focused = has_focus(self)
         for i, (lbl, w) in enumerate(zip(self.labels, widths, strict=True)):
-            on = i == self.index
+            on = i == self.selected
             if on:
-                round_rect(self, x, inset, x + w, self.h - inset, t.px(7), fill=t.c["seg_on"], outline=t.c["border"])
+                round_rect(self, x, inset, x + w, self.h - inset, t.px(7), fill=t.c["seg_on"],
+                           outline=t.c["accent"] if focused else t.c["border"], width=2 if focused else 1)
             self.create_text(x + w / 2, self.h / 2, text=lbl, font=f_on if on else f_off,
                              fill=t.c["text"] if on else t.c["seg_text"])
             self._spans.append((x, x + w))
@@ -298,10 +335,8 @@ class Segmented(tk.Canvas):
 
     def _click(self, e):
         for i, (a, b) in enumerate(self._spans):
-            if a <= e.x <= b and i != self.index:
-                self.index = i
-                self.redraw()
-                self.on_change(i)
+            if a <= e.x <= b:
+                self._select(i)
                 return
 
 
@@ -327,8 +362,13 @@ class SearchBox(tk.Frame):
         self._show_placeholder()
         self.entry.bind("<FocusIn>", self._focus_in)
         self.entry.bind("<FocusOut>", lambda e: self._show_placeholder())
-        self.entry.bind("<Escape>", lambda e: self.clear())
+        self.entry.bind("<Escape>", self._escape)
         self.var.trace_add("write", lambda *a: self._changed())
+
+    def _escape(self, _e=None) -> str:
+        # "break": the window's own <Escape> (close) must not run too once the box has been cleared
+        self.clear()
+        return "break"
 
     def value(self) -> str:
         return "" if self._showing_placeholder else self.var.get().strip()
@@ -362,13 +402,17 @@ class SearchBox(tk.Frame):
 
 
 class Tooltip:
-    def __init__(self, widget: tk.Misc, theme: Theme, text_fn: Callable[[], str | None], delay: int = 500):
+    """Hover tip. bind=False: the owner calls show()/hide() itself (the session list, per row)."""
+
+    def __init__(self, widget: tk.Misc, theme: Theme, text_fn: Callable[[], str | None], delay: int = 500,
+                 bind: bool = True):
         self.w, self.t, self.text_fn, self.delay = widget, theme, text_fn, delay
         self.tip: tk.Toplevel | None = None
         self.job = None
-        widget.bind("<Enter>", self._schedule, add="+")
-        widget.bind("<Leave>", self._hide, add="+")
-        widget.bind("<ButtonPress>", self._hide, add="+")
+        if bind:
+            widget.bind("<Enter>", self._schedule, add="+")
+            widget.bind("<Leave>", self.hide, add="+")
+            widget.bind("<ButtonPress>", self.hide, add="+")
 
     def _schedule(self, _e=None):
         self._cancel()
@@ -380,7 +424,7 @@ class Tooltip:
             self.job = None
 
     def show(self, text: str | None = None, x: int | None = None, y: int | None = None):
-        self._hide()
+        self.hide()
         text = text if text is not None else self.text_fn()
         if not text:
             return
@@ -394,8 +438,35 @@ class Tooltip:
         py = y if y is not None else self.w.winfo_rooty() + self.w.winfo_height() + self.t.px(4)
         self.tip.wm_geometry(f"+{px}+{py}")
 
-    def _hide(self, _e=None):
+    def hide(self, _e=None):
         self._cancel()
         if self.tip is not None:
             self.tip.destroy()
             self.tip = None
+
+
+class LinkLabel(tk.Label):
+    """A text link that opens `url` in the browser (or mail client, for mailto:) on click, Enter or Space.
+    Underlined while hovered or focused; the tooltip shows where it goes."""
+
+    def __init__(self, master, theme: Theme, text: str, url: str, font: tkfont.Font | None = None,
+                 bg: str | None = None):
+        self._plain = font or theme.fonts["body"]
+        self._under = self._plain.copy()
+        self._under.configure(underline=True)
+        super().__init__(master, text=text, font=self._plain, fg=theme.c["link"], bg=bg or theme.c["window"],
+                         cursor="hand2", takefocus=1, highlightthickness=0, bd=0, padx=0, pady=0)
+        self.url = url
+        for seq in ("<Enter>", "<FocusIn>"):
+            self.bind(seq, lambda e: self.configure(font=self._under), add="+")
+        for seq in ("<Leave>", "<FocusOut>"):
+            self.bind(seq, lambda e: self.configure(font=self._plain), add="+")
+        for seq in ("<Button-1>", "<Return>", "<space>"):
+            self.bind(seq, self.open)
+        Tooltip(self, theme, lambda: url.removeprefix("mailto:"))
+
+    def open(self, _e=None) -> str:
+        import webbrowser
+
+        webbrowser.open(self.url)
+        return "break"

@@ -20,6 +20,9 @@ class Tool:
     label = ""
     #: what is resumed: claude --resume <id> | codex resume <id> | agy --conversation <id>
     resume_flag: list[str] = []
+    #: a session file's mtime changes only when that session is used (false for agy, whose times come
+    #: from a database the CLI may update on its own)
+    mtime_is_activity: bool = True
 
     def data_dir(self, env: Env) -> Path:
         raise NotImplementedError
@@ -32,6 +35,11 @@ class Tool:
 
     def collect(self, src, now_ms: int, registry: list[RegistryEntry] | None = None) -> ToolData:
         raise NotImplementedError
+
+    def live_entries(self, src, now_ms: int, registry: list[RegistryEntry] | None = None) -> list[RegistryEntry]:
+        """Only the live markers (for the agent's heartbeat); tools override it with something cheaper
+        than a full collect()."""
+        return self.collect(src, now_ms, registry).entries
 
     def read_meta(self, env: Env, tf: TranscriptFile, tail_limit: int) -> TranscriptMeta:
         raise NotImplementedError

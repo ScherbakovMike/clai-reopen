@@ -8,15 +8,21 @@
   5. `clai-reopen open <ids>` must bring all 5 back (one WT window), and a new `list` must show
      them running again
 
+With --agents, a Codex and an Antigravity session in the distro go through the same steps (run
+install-agents.sh in the distro and sign in to both first). With --with-hook, the tracking hook is
+installed in the distro first.
+
 Run on the Windows host from the repo root (Claude must be logged in on Windows and in the distro):
   .venv\\Scripts\\python tests\\e2e\\wsl\\e2e_wsl.py [--distro claude-reopen-test] [--user tester]
-      [--with-hook] [--keep]
-Your own Claude sessions are never touched: only the processes of the 5 test session ids are killed.
+      [--with-hook] [--agents] [--keep]
+Your own Claude sessions are never touched: only the processes of the test session ids are killed, and
+the distro's sessions run on their own tmux server (tmux -L clai-e2e).
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import shutil
@@ -30,6 +36,9 @@ REPO = Path(__file__).resolve().parents[3]
 OUT = REPO / "tests" / "e2e" / "out"
 HERE = Path(__file__).resolve().parent
 PROMPT = "Reply with just the word OK and nothing else."
+TMUX = ["tmux", "-L", "clai-e2e"]  # the tmux server of start-sessions.sh
+CLI_MARKERS = (".claude/projects", ".claude/sessions", ".codex/sessions",
+               ".gemini/antigravity-cli/conversation_summaries.db")
 RESULTS: list[tuple[str, bool, str]] = []
 
 
@@ -82,6 +91,17 @@ def wait_for(pred, timeout: float, step: float = 2.0) -> bool:
             return True
         time.sleep(step)
     return pred()
+
+
+def distro_has_cli_data(distro: str) -> bool | None:
+    """Does any home (/root, /home/*) in the distro hold Claude Code, Codex or Antigravity data?
+    Checked over \\\\wsl.localhost, independently of clai-reopen's own discovery. None: unreadable."""
+    root = Path("\\\\wsl.localhost\\" + distro)
+    try:
+        homes = [root / "root", *[h for h in (root / "home").iterdir() if h.is_dir()]]
+        return any((h / m).exists() for h in homes for m in CLI_MARKERS)
+    except OSError:
+        return None
 
 
 def transcript_answered(sid: str) -> bool:
@@ -139,10 +159,10 @@ def main() -> int:
                        encoding="utf-8", errors="replace", timeout=400, env=env)
     if not check("WSL sessions started and answered", "ALL_STARTED" in r.stdout, r.stderr.strip()[-400:]):
         return report()
-    subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "tmux", "send-keys", "-t", "cr4", "/exit", "Enter"],
-                   capture_output=True)
+    subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", *TMUX, "send-keys", "-t", "cr4", "/exit",
+                    "Enter"], capture_output=True)
     time.sleep(1)
-    subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", "tmux", "send-keys", "-t", "cr4", "Enter"],
+    subprocess.run(["wsl.exe", "-d", args.distro, "-u", args.user, "-e", *TMUX, "send-keys", "-t", "cr4", "Enter"],
                    capture_output=True)  # the slash-command menu may need a second Enter
     time.sleep(6)
 
@@ -179,7 +199,22 @@ def main() -> int:
     env_ids = [s["env_id"] for s in scans]
     check("one scan covers Windows and the WSL distro",
           any(e.startswith("win:") for e in env_ids) and f"wsl:{args.distro}:{args.user}" in env_ids, str(env_ids))
-    check("distros without Claude are skipped", not any(e.startswith("wsl:guac") for e in env_ids))
+    # Of the running distros (reading a stopped one over \\wsl.localhost would start it, and clai-reopen
+    # deliberately leaves distros it found without CLI data alone for a while), exactly those with some
+    # CLI's data are listed. The test distro is running, so this always checks at least one.
+    from clai_reopen.config import DEFAULTS
+    from clai_reopen.sources.wsl import decode_wsl_output
+
+    listed = subprocess.run(["wsl.exe", "-l", "--running", "-q"], capture_output=True, env=env)
+    excluded = [x.lower() for x in DEFAULTS["wsl"]["exclude"]]
+    running = [d.strip() for d in decode_wsl_output(listed.stdout).splitlines() if d.strip()]
+    has_data = {d: distro_has_cli_data(d) for d in running
+                if not any(fnmatch.fnmatch(d.lower(), x) for x in excluded)}
+    scanned = {e.split(":")[1] for e in env_ids if e.startswith("wsl:")}
+    expected = {d for d, v in has_data.items() if v}
+    check("of the running distros, exactly those with CLI data are listed",
+          args.distro in has_data and None not in has_data.values() and scanned & set(has_data) == expected,
+          f"listed {sorted(scanned)}, running with CLI data {sorted(expected)}, running {has_data}")
     states = {sid: (find(scans, sid, "sessions") or {}).get("state") for sid in win_ids + all_wsl}
     check(f"all {n_all} test sessions are reported running", all(v == "running" for v in states.values()), str(states))
     if agent_ids:

@@ -13,7 +13,7 @@ from pathlib import Path, PureWindowsPath
 
 from clai_reopen.model import Env, RegistryEntry, now_ms
 from clai_reopen.sources.base import Source
-from clai_reopen.sources.wsl import windows_path_to_wsl
+from clai_reopen.sources.wsl import decode_wsl_output, windows_path_to_wsl
 from clai_reopen.sysinfo import winapi
 
 log = logging.getLogger(__name__)
@@ -22,12 +22,15 @@ FILETIME_TOLERANCE = 2 * 10_000_000
 
 
 def _cmd_echo(var: str) -> str:
+    """A Windows environment variable via cmd.exe. `/u` makes cmd write UTF-16LE: its default is the
+    OEM code page, which would mangle a non-ASCII user name in USERPROFILE."""
     exe = shutil.which("cmd.exe") or "/mnt/c/Windows/System32/cmd.exe"
     try:
-        res = subprocess.run([exe, "/c", f"echo %{var}%"], capture_output=True, timeout=15, cwd="/mnt/c")
-        return res.stdout.decode("utf-8", "replace").strip()
+        res = subprocess.run([exe, "/u", "/c", f"echo %{var}%"], capture_output=True, timeout=15, cwd="/mnt/c",
+                             stdin=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError):
         return ""
+    return decode_wsl_output(res.stdout).strip()
 
 
 def _to_wsl_path(win_path: str) -> str:
@@ -70,16 +73,10 @@ class WindowsHostSource(Source):
             lines.append(f"$p=Get-Process -Id {int(pid)}; if($p){{'pid {int(pid)} ' + $p.StartTime.ToFileTimeUtc()}}")
         script = "; ".join(lines)
         res = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script],
-                             capture_output=True, timeout=30, cwd="/mnt/c")
-        out: dict = {"pids": {}}
-        for line in res.stdout.decode("utf-8", "replace").splitlines():
-            parts = line.split()
-            if len(parts) == 2 and parts[0] == "epoch" and parts[1].isdigit():
-                out["epoch"] = winapi.filetime_to_unix_ms(int(parts[1]))
-            elif len(parts) == 3 and parts[0] == "tick" and parts[1].isdigit():
-                out["boot"] = int(parts[2]) - int(parts[1])
-            elif len(parts) == 3 and parts[0] == "pid" and parts[1].isdigit() and parts[2].isdigit():
-                out["pids"][int(parts[1])] = int(parts[2])
+                             capture_output=True, timeout=30, cwd="/mnt/c", stdin=subprocess.DEVNULL)
+        out = parse_host_probe(res.stdout.decode("utf-8", "replace"))
+        if "epoch" not in out and "boot" not in out:  # PowerShell failed: no answer is not "nothing alive"
+            raise OSError(f"no answer from powershell.exe (exit {res.returncode})")
         return out
 
     def epoch_ms(self) -> int:
@@ -91,13 +88,8 @@ class WindowsHostSource(Source):
                 self._probe = {"pids": {}}
         return int(self._probe.get("epoch") or self._probe.get("boot") or now_ms())
 
-    def liveness(self, entries: list[RegistryEntry], epoch_ms: int) -> dict[int, bool]:
-        if not entries:
-            return {}
-        try:
-            probe = self._run_probe([e.pid for e in entries])
-        except (OSError, subprocess.SubprocessError):
-            return {e.pid: e.started_at >= epoch_ms for e in entries}
+    @staticmethod
+    def _match(probe: dict, entries: list[RegistryEntry]) -> dict[int, bool]:
         out = {}
         for e in entries:
             ft = probe["pids"].get(e.pid)
@@ -109,13 +101,47 @@ class WindowsHostSource(Source):
                 out[e.pid] = abs(winapi.filetime_to_unix_ms(ft) - e.started_at) <= 120_000
         return out
 
+    def liveness(self, entries: list[RegistryEntry], epoch_ms: int) -> dict[int, bool]:
+        if not entries:
+            return {}
+        try:
+            probe = self._run_probe([e.pid for e in entries])
+        except (OSError, subprocess.SubprocessError) as exc:
+            log.warning("Windows probe failed: %s; treating %d registry entries as alive", exc, len(entries))
+            return {e.pid: True for e in entries}  # unknown must not offer a second copy of a live session
+        return self._match(probe, entries)
+
+    def epoch_and_liveness(self, entries: list[RegistryEntry]) -> tuple[int, dict[int, bool]]:
+        """One PowerShell run for both (each start of powershell.exe through interop costs ~1 s)."""
+        try:
+            self._probe = self._run_probe([e.pid for e in entries])
+        except (OSError, subprocess.SubprocessError) as exc:
+            log.warning("Windows probe failed: %s; treating %d registry entries as alive", exc, len(entries))
+            self._probe = {"pids": {}}
+            self.epoch_fallback = True
+            return now_ms(), {e.pid: True for e in entries}
+        self.epoch_fallback = not (self._probe.get("epoch") or self._probe.get("boot"))
+        return self.epoch_ms(), self._match(self._probe, entries)
+
     def claude_command(self) -> str:
         return "claude"
 
     def locked(self, paths: list) -> dict:
-        # Windows file locks can't be tested from inside WSL; Codex/Antigravity sessions of the host are
-        # still found from their files (recently active) when the app runs inside WSL.
-        return {p: False for p in paths}
+        # Windows file locks can't be tested from inside WSL: "can't tell" (None), never "free".
+        return {p: None for p in paths}
+
+
+def parse_host_probe(text: str) -> dict:
+    out: dict = {"pids": {}}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "epoch" and parts[1].isdigit():
+            out["epoch"] = winapi.filetime_to_unix_ms(int(parts[1]))
+        elif len(parts) == 3 and parts[0] == "tick" and parts[1].isdigit() and parts[2].isdigit():
+            out["boot"] = int(parts[2]) - int(parts[1])
+        elif len(parts) == 3 and parts[0] == "pid" and parts[1].isdigit() and parts[2].isdigit():
+            out["pids"][int(parts[1])] = int(parts[2])
+    return out
 
 
 def windows_host_source() -> WindowsHostSource | None:

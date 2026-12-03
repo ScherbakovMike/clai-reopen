@@ -7,6 +7,7 @@ import shutil
 import sys
 
 from clai_reopen import __version__, autostart, config, hook, paths
+from clai_reopen import tools as tools_mod
 from clai_reopen.detect.store import Store
 from clai_reopen.model import now_ms
 from clai_reopen.util import fmt_time
@@ -43,20 +44,23 @@ def run_doctor(args) -> int:
     from clai_reopen.sources import discover
 
     store = Store()
-    sources = discover(cfg, store, include_wsl=not getattr(args, "no_wsl", False))
+    env_filter = getattr(args, "env", None)
+    sources = discover(cfg, store, include_wsl=not getattr(args, "no_wsl", False), env_filter=env_filter)
     if sys.platform == "win32" and cfg.get("wsl", {}).get("enabled", True) and not getattr(args, "no_wsl", False):
         import fnmatch
 
-        from clai_reopen.sources.wsl import list_distros
+        from clai_reopen.sources.wsl import distro_may_match, list_distros
 
         known = store.load().get("wsl_known", {})
         excludes = [str(x).lower() for x in cfg.get("wsl", {}).get("exclude", [])]
         for d in list_distros():
             if any(fnmatch.fnmatch(d.name.lower(), p) for p in excludes):
                 what = "excluded by config"
+            elif not distro_may_match(env_filter, d.name):
+                what = "skipped (--env)"
             elif d.name in known:
                 users = ", ".join(known[d.name].get("users") or [])
-                what = f"Claude users: {users}" if users else "no Claude found (not re-checked for a while)"
+                what = f"users with CLI data: {users}" if users else "no CLI data found (not re-checked for a while)"
             else:
                 what = "not scanned"
             print(f"  WSL distro {d.name}: {'running' if d.name in running_before else 'stopped'} before scan; {what}")
@@ -71,11 +75,21 @@ def run_doctor(args) -> int:
             print(f"  epoch start: {fmt_time(epoch, now)}{'  (was stopped)' if s.was_stopped else ''}")
             print(f"  registry entries: {len(reg)} ({sum(alive.values())} alive); transcripts: {len(tfs)}")
             print(f"  claude command: {s.claude_command()}")
+            for tool in tools_mod.TOOLS:
+                if tool.name == "claude" or (s.tools is not None and tool.name not in s.tools):
+                    continue
+                if tool.present(env):
+                    print(f"  {tool.label}: {tool.data_dir(env)}; command: {s.tool_command(tool.name)}")
             print(f"  tracking hook: {'installed' if hook.is_installed(hook.settings_path_for(env)) else 'not installed'}")
-            snap = store.load().get("snapshots", {}).get(env.env_id, {})
-            cur = snap.get("current")
-            if cur:
-                print(f"  last snapshot: {fmt_time(cur['taken_at'], now)} ({len(cur.get('sessions', {}))} live)")
+            snaps = store.load().get("snapshots", {})
+            live, taken = [], 0
+            for tool in tools_mod.TOOLS:  # snapshots are kept per "<env_id>|<tool>"
+                cur = (snaps.get(tool.snapshot_key(env.env_id)) or {}).get("current")
+                if cur:
+                    taken = max(taken, int(cur.get("taken_at", 0)))
+                    live.append(f"{tool.name} {len(cur.get('sessions', {}))}")
+            if live:
+                print(f"  last snapshot: {fmt_time(taken, now)} (live: {', '.join(live)})")
         except Exception as exc:
             print(f"  ERROR {exc}")
     return 0

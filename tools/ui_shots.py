@@ -30,7 +30,24 @@ SCENARIOS = {
     "all-dark-narrow": dict(theme="dark", view=1, size=(560, 760)),
     "settings-light": dict(theme="light", view=0, size=(1120, 780), settings=True),
     "settings-dark": dict(theme="dark", view=0, size=(1120, 780), settings=True),
+    "offer-light": dict(theme="light", view=0, size=(1120, 780), offer=True),
+    "offer-dark-narrow": dict(theme="dark", view=0, size=(560, 760), offer=True),
 }
+
+
+def show_startup_offer(app: App) -> None:
+    """Demo mode never offers startup at sign-in (it must not touch the real settings): show it anyway."""
+    from clai_reopen import autostart
+
+    real = autostart.is_enabled
+    autostart.is_enabled = lambda: False
+    app.demo = False
+    app.cfg.pop("startup_offer_dismissed", None)
+    try:
+        app._offer_startup()
+    finally:
+        app.demo = True
+        autostart.is_enabled = real
 
 
 def shoot(name: str, spec: dict, out: Path) -> Path:
@@ -41,6 +58,8 @@ def shoot(name: str, spec: dict, out: Path) -> Path:
         if not app.scanning and app.scans:
             break
         time.sleep(0.02)
+    if spec.get("offer"):
+        show_startup_offer(app)
     w, h = (int(v * app.t.scale) for v in spec["size"])
     root.geometry(f"{w}x{h}+40+40")
     for _ in range(10):
@@ -67,7 +86,7 @@ def shoot(name: str, spec: dict, out: Path) -> Path:
     hwnd = ctypes.windll.user32.GetParent(target.winfo_id())
     path = out / f"{name}.png"
     capture(hwnd, str(path))
-    root.destroy()
+    app.close()
     return path
 
 
