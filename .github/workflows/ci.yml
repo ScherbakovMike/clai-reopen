@@ -32,6 +32,9 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[dev]"
+      - name: Python and Tk versions (the GUI tests depend on Tk)
+        shell: bash
+        run: python -c "import sys, tkinter; print(sys.version); print('Tk', tkinter.Tcl().call('info', 'patchlevel'))" || true
       - run: python -m ruff check src tests tools packaging
       - name: type check (pyright, as this OS sees the code)
         run: python -m pyright --pythonversion ${{ matrix.python }} src

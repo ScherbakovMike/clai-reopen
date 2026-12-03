@@ -164,22 +164,25 @@ def store(tmp_path):
 
 @pytest.fixture
 def root():
-    """A Tk root for one GUI test, hidden like the window of an autostart.
+    """A hidden Tk root for one GUI test, like the window of an autostart.
 
-    Except with Tk 8.6 on macOS, where it stays shown: there, once an earlier root in the same process
-    was destroyed (every GUI test after the first), a hidden root's `update()` never returns after a
-    rescan. Tk's macOS event loop keeps posting itself a redraw (seen with Tk 8.6.13 and 8.6.16; fine
-    with Tk 9). The app makes one root per process, so only tests meet this.
+    Skipped on macOS with Tk 8.6: there the GUI tests are unreliable in a way the app is not. Once an
+    earlier root in the same process was destroyed (every GUI test after the first), a hidden root's
+    `update()` can spin forever (Tk keeps posting itself a redraw; seen with Tk 8.6.13 and 8.6.16),
+    and keeping the windows shown instead let an older Tk abort while drawing. The app makes one root
+    per process. On macOS the GUI tests run with Tk 9 (the Python 3.14 job), and the end-to-end job
+    opens the real window with the same Python and Tk 8.6 as the released app.
     """
     tk = pytest.importorskip("tkinter")
+    if sys.platform == "darwin" and tk.TkVersion < 9:
+        pytest.skip("Tk 8.6 on macOS: GUI unit tests run with Tk 9 (see the root fixture)")
     try:
         r = tk.Tk()
     except tk.TclError as exc:
         pytest.skip(f"no display: {exc}")
     except RuntimeError as exc:  # a Python built against other Tk headers than the Tk it loads
         pytest.skip(f"this Python's Tk is broken: {exc}")
-    if not (sys.platform == "darwin" and tk.TkVersion < 9):
-        r.withdraw()
+    r.withdraw()
     yield r
     try:
         r.destroy()
