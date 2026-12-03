@@ -82,18 +82,28 @@ def run_agent(autostart: bool = True, show_window: bool = True) -> int:
         if not autostart and show_window:
             from clai_reopen.gui.app import run_gui
 
-            return run_gui(autostart=False)
+            return run_gui(autostart=False)  # shows the running agent's window if it has one
         return 0
     cfg = config.load()
+    resident = bool(cfg.get("agent_resident", True))
+    if show_window and not autostart:
+        from clai_reopen import instance
+
+        if instance.ask_running_window_to_show():
+            show_window = False  # a window is already open: it was brought forward instead
     stop = threading.Event()
     loop = SnapshotLoop(float(cfg.get("agent_interval_sec", 60)), stop)
     loop.start()
     try:
         if show_window:
-            from clai_reopen.gui.app import run_gui
+            from clai_reopen.gui.app import run_window
 
-            run_gui(autostart=autostart)
-        if cfg.get("agent_resident", True):
+            # resident: closing the window hides it in the tray; Quit there ends the agent too
+            app = run_window(autostart=autostart, resident=resident)
+            if app is not None and app.stop_agent:
+                log.info("quit from the tray")
+                return 0
+        if resident:
             while loop.is_alive():
                 time.sleep(3600)
     except KeyboardInterrupt:

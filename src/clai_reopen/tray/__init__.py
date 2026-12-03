@@ -1,0 +1,71 @@
+"""An icon in the system tray (Windows notification area, macOS menu bar, Linux StatusNotifierItem).
+
+Click it (or its first menu item) to open the window; its menu also has Quit. Every backend talks to the
+operating system directly (ctypes, or the D-Bus wire protocol on Linux): the app has no dependencies.
+
+`create()` returns None when this system has no tray. A tray whose `visible` is False (the taskbar or panel
+is not up yet, or the desktop shows no tray icons) may still become visible later; until then the window
+is not hidden into it, so it can never become unreachable.
+"""
+
+from __future__ import annotations
+
+import logging
+import sys
+from collections.abc import Callable
+from typing import Protocol
+
+log = logging.getLogger(__name__)
+
+OPEN, QUIT = "open", "quit"
+MenuItem = tuple[str, str] | None  # (event, label), or None for a separator
+
+
+class Tray(Protocol):
+    @property
+    def visible(self) -> bool: ...
+
+    def notify(self, title: str, text: str) -> None:
+        """A one-off notification from the icon (where the platform has them)."""
+
+    def before_show(self) -> None:
+        """Called before the window is shown again (macOS: bring back the Dock icon)."""
+
+    def after_hide(self) -> None:
+        """Called after the window was hidden into the tray (macOS: hide the Dock icon)."""
+
+    def stop(self) -> None:
+        """Remove the icon. Safe to call twice."""
+
+
+def place() -> str:
+    """Where the icon is, in the words of this platform."""
+    return "menu bar" if sys.platform == "darwin" else "system tray"
+
+
+def menu(title: str) -> list[MenuItem]:
+    return [(OPEN, f"Open {title}"), None, (QUIT, f"Quit {title}")]
+
+
+def create(title: str, on_event: Callable[[str], None]) -> Tray | None:
+    """Show the icon. `on_event(OPEN | QUIT)` may be called on any thread: it must only queue the event.
+    macOS: call this on the Tk (main) thread."""
+    from clai_reopen.tray.icon import ico_path
+
+    items = menu(title)
+    try:
+        if sys.platform == "win32":
+            from clai_reopen.tray.win import WinTray
+
+            return WinTray(ico_path(), title, items, on_event)
+        if sys.platform == "darwin":
+            from clai_reopen.tray.mac import MacTray
+
+            return MacTray(ico_path(), title, items, on_event)
+        if sys.platform.startswith("linux"):
+            from clai_reopen.tray.sni import SniTray
+
+            return SniTray(ico_path(), title, items, on_event)
+    except Exception as exc:  # a tray is a convenience: never let it stop the window from opening
+        log.warning("no tray icon: %s", exc, exc_info=log.isEnabledFor(logging.DEBUG))
+    return None

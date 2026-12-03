@@ -20,6 +20,9 @@ DEFAULTS: dict[str, Any] = {
     "agent_interval_sec": 60,
     # After autostart shows (or skips) the window, keep watching in the background.
     "agent_resident": True,
+    # An icon in the system tray (menu bar on macOS) while the window or the background agent runs:
+    # minimizing hides the window there, and the agent's window goes there when closed.
+    "tray": True,
     # Keep a shell open in the tab after claude exits.
     "keep_shell_open": True,
     # Window theme: "auto" (follow the OS) | "light" | "dark"

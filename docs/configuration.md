@@ -24,6 +24,7 @@ The keys, with their defaults:
   "all_max_per_env": 300,
   "agent_interval_sec": 60,
   "agent_resident": true,
+  "tray": true,
   "keep_shell_open": true,
   "theme": "auto",
   "terminal": {
@@ -49,6 +50,7 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 | `lookback_hours` | How long before the restart a session counts as *recently active* (tier C) |
 | `all_days`, `all_max_per_env` | How far back, and how many per environment, the **All sessions** tab lists |
 | `agent_interval_sec`, `agent_resident` | How often the startup agent snapshots live sessions, and whether it keeps running after the window closes |
+| `tray` | Show an icon in the system tray (menu bar on macOS) while the window or the agent runs. Minimizing hides the window there, and so does closing the startup agent's window |
 | `keep_shell_open` | Keep the terminal tab open (in a login shell) after the CLI exits |
 | `theme` | `auto` (match the system), `light` or `dark` |
 | `terminal.windows` | `auto` (Windows Terminal if present), `wt` or `console` |
@@ -73,6 +75,8 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 What the files hold:
 - `state.json`: session ids, folders, session names and titles, and timestamps (snapshots, reopened
   and dismissed sessions);
+- `window.json` (next to `state.json`, while a window is open): the local port and a random token
+  that let a second launch bring that window forward;
 - `clai-reopen.log`: what was scanned and launched (never prompt text);
 - the hook's event files (Claude Code only): the hook input of each session start and end (session
   id, folder, transcript path). Old ones are deleted.

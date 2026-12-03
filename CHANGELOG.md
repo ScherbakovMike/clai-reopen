@@ -6,6 +6,19 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A tray icon: the notification area on Windows, the menu bar on macOS, and the StatusNotifierItem tray
+  on Linux (KDE, GNOME with the AppIndicator extension, XFCE and others). It shows the app's own icon.
+  Click it to open the window; its menu has **Open** and **Quit**. It is on by default and can be
+  turned off in Settings → Startup.
+- Minimizing the window hides it in the tray. The startup agent's window goes there when closed, and
+  after a sign-in with nothing to offer the agent waits there instead of running invisibly. **Quit**
+  stops it until the next sign-in.
+- Starting the app again brings the open (or hidden) window forward instead of opening a second one.
+- macOS: clicking the Dock icon brings back a hidden window. While the window is hidden in the menu
+  bar, the app has no Dock icon.
+
 ## [0.1.0] - 2026-12-03
 
 The first release.

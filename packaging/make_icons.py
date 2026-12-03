@@ -11,6 +11,7 @@ Writes (all committed, so builds need no Pillow):
   packaging/icons/clai-reopen.png     512 px, for the README and Linux desktop files
   packaging/icons/clai-reopen.svg     the same drawing as a vector
   src/clai_reopen/gui/icons/icon-<n>.png   window/taskbar icon loaded by the GUI at runtime
+  src/clai_reopen/gui/icons/clai-reopen.ico   the same .ico, for the tray icon (clai_reopen.tray)
 """
 
 from __future__ import annotations
@@ -151,8 +152,8 @@ def main() -> None:
 
     ico_sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
     imgs = {n: icon(n) for n in ico_sizes}
-    imgs[256].save(OUT / "clai-reopen.ico", sizes=[(n, n) for n in ico_sizes],
-                   append_images=[imgs[n] for n in ico_sizes if n != 256])
+    for ico in (OUT / "clai-reopen.ico", GUI / "clai-reopen.ico"):  # Pillow stores each size as a PNG
+        imgs[256].save(ico, sizes=[(n, n) for n in ico_sizes], append_images=[imgs[n] for n in ico_sizes if n != 256])
     icns = [icon(n, apple=True) for n in (16, 32, 64, 128, 256, 512, 1024)]
     icns[-1].save(OUT / "clai-reopen.icns", append_images=icns[:-1])
     icon(512).save(OUT / "clai-reopen.png", optimize=True)

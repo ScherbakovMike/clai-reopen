@@ -293,7 +293,17 @@ def main() -> int:
         time.sleep(8)
         alive = gui.poll() is None
         check(f"window opens ({theme})", alive, "" if alive else f"exit code {gui.returncode}")
-        screenshot(f"macos-{what}-gui-{theme}.png")
+        screenshot(f"macos-{what}-gui-{theme}.png")  # the menu bar shows the tray icon too
+        if theme == "light" and alive:
+            # a second launch brings the running window forward instead of opening another one
+            second = subprocess.Popen([sys.executable, "-m", "clai_reopen", "gui"], env=env_restart)
+            try:
+                rc = second.wait(timeout=30)  # a window of its own would keep it running
+            except subprocess.TimeoutExpired:
+                second.terminate()
+                second.wait(timeout=10)
+                rc = None
+            check("a second launch hands over to the open window", rc == 0 and gui.poll() is None, f"exit {rc}")
         gui.terminate()
         gui.wait(timeout=10)
 

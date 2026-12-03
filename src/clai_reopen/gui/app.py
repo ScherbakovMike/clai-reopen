@@ -19,6 +19,7 @@ from tkinter import messagebox
 
 from clai_reopen import config
 from clai_reopen import tools as tools_mod
+from clai_reopen import tray as tray_mod
 from clai_reopen.detect.recheck import recheck_before_launch
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
 from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons
@@ -37,6 +38,7 @@ from clai_reopen.model import (
     EnvScan,
     now_ms,
 )
+from clai_reopen.tray import Tray
 from clai_reopen.util import fmt_delta
 
 log = logging.getLogger(__name__)
@@ -46,6 +48,7 @@ HEADLINE = "Restore CLI sessions"
 COMPACT_BELOW = 760
 ALL_VIEW_LIMIT = 400
 CONFIRM_ABOVE = 10  # ask before opening more sessions than this at once
+TRAY_WAIT_MS, TRAY_POLL_MS = 60_000, 2_000  # at sign-in the taskbar or panel may come up after the first scan
 SELECTABLE = (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)  # states that can be reopened
 
 # status chips per view: (key, label)
@@ -188,10 +191,19 @@ def _dpi_aware() -> None:
 # -- the window -----------------------------------------------------------------------------------
 class App:
     def __init__(self, root: tk.Tk, autostart: bool = False, demo: bool = False, theme: str | None = None,
-                 scanner: Callable[[Callable[[str], None]], list[EnvScan]] | None = None, view: int = 0):
+                 scanner: Callable[[Callable[[str], None]], list[EnvScan]] | None = None, view: int = 0,
+                 resident: bool = False, tray_factory: Callable[..., Tray | None] | None = None):
         self.root = root
         self.autostart = autostart
         self.demo = demo
+        # resident: this process keeps running after the window closes (the sign-in agent), so closing the
+        # window only hides it into the tray
+        self.resident = resident
+        self.tray: Tray | None = None
+        self._tray_factory = tray_factory  # None: no tray (tests, or the caller decided)
+        self.hidden_to_tray = False
+        self.stop_agent = False  # Quit from the tray: the agent stops too (until the next sign-in)
+        self._zoomed = False
         self.cfg = config.load()
         self.t: Theme = build_theme(root, theme or self.cfg.get("theme", "auto"))
         self.scanner = scanner or (self._demo_scan if demo else self._real_scan)
@@ -236,6 +248,9 @@ class App:
         self._build()
         self._offer_startup()
         root.bind("<Configure>", self._on_root_configure)
+        root.bind("<Unmap>", self._on_unmap, add="+")
+        if sys.platform == "darwin":  # a click on the Dock icon while the window is hidden brings it back
+            root.createcommand("::tk::mac::ReopenApplication", self.show)
         root.bind("<Escape>", self._escape)
         root.bind("<Control-Return>", lambda e: self.open_selected())
         root.bind("<F5>", lambda e: self.refresh())
@@ -244,6 +259,8 @@ class App:
         root.bind("<Control-Key-1>", lambda e: self.set_view(0))
         root.bind("<Control-Key-2>", lambda e: self.set_view(1))
         self.root.after(100, self.poll)
+        if self.cfg.get("tray", True):
+            self.start_tray()
         self.refresh()
 
     # -- layout -----------------------------------------------------------------------------------
@@ -396,6 +413,12 @@ class App:
     def _on_root_configure(self, e):
         if e.widget is self.root:
             self._apply_compact()
+            try:
+                st = self.root.state()
+            except tk.TclError:
+                return
+            if st in ("normal", "zoomed"):
+                self._zoomed = st == "zoomed"  # restored as it was when the window comes back from the tray
 
     def _apply_compact(self, force: bool = False):
         px, f = self.t.px, self.t.fonts
@@ -630,7 +653,7 @@ class App:
             except Exception:
                 log.exception("handling %r from a worker failed", kind)
                 if kind in ("done", "error") and self.autostart and not self.revealed:
-                    self.close()  # a hidden autostart window must not linger with nothing to show
+                    self._nothing_to_show()  # a hidden autostart window must not linger with nothing to show
                 elif kind == "done":
                     self.sub.configure(text="Something went wrong while listing the sessions (details in the log).")
         if not self.closed:
@@ -660,11 +683,33 @@ class App:
             what, msg = payload
             self.flash(f"{what} failed.", error=True)
             messagebox.showerror(APP_TITLE, msg, parent=self.root)
+        elif kind == "tray":
+            if payload == tray_mod.OPEN:
+                self.show()
+            elif payload == tray_mod.QUIT:
+                self.stop_agent = True
+                self.quit()
 
     def _autostart_retry_or_close(self):
         if not self._retried:
             self._retried = True  # WSL may still be starting at login: try once more
             self.root.after(30_000, self.refresh)
+        else:
+            self._nothing_to_show()
+
+    def _nothing_to_show(self, waited: int = 0):
+        """Autostart found nothing to offer. A resident window waits in the tray (opened from there like a
+        manual launch); otherwise it goes away."""
+        if self.closed or self.revealed:  # shown meanwhile (a second launch, or the icon)
+            return
+        if self.resident and self.tray is not None and not self.tray.visible and waited < TRAY_WAIT_MS:
+            self.root.after(TRAY_POLL_MS, lambda: self._nothing_to_show(waited + TRAY_POLL_MS))
+            return
+        if self.resident and self._in_tray():
+            self.autostart = False
+            self.hidden_to_tray = True
+            if self.tray is not None:
+                self.tray.after_hide()
         else:
             self.close()
 
@@ -700,7 +745,7 @@ class App:
             elif errors:
                 self._autostart_retry_or_close()
             else:
-                self.close()
+                self._nothing_to_show()
 
     def _all_candidates(self) -> list[Candidate]:
         return [c for s in self.scans for c in (*s.candidates, *s.sessions)]
@@ -723,10 +768,90 @@ class App:
         self.root.after(1500, lambda: self.closed or self.root.attributes("-topmost", False))
         self.root.focus_force()
 
+    # -- tray ---------------------------------------------------------------------------------------
+    def start_tray(self):
+        if self.tray is not None or self._tray_factory is None or self.closed:
+            return
+        self.tray = self._tray_factory(APP_TITLE, lambda ev: self.q.put(("tray", ev)))
+
+    def stop_tray(self):
+        t, self.tray = self.tray, None
+        if t is not None:
+            if self.hidden_to_tray:  # the window must not stay hidden with no icon to bring it back
+                self.show()
+            t.stop()
+
+    def _in_tray(self) -> bool:
+        """Hiding the window is only safe while its icon is really there."""
+        return self.tray is not None and self.tray.visible
+
+    def _on_unmap(self, e):
+        if e.widget is self.root and not self.closed:
+            self.root.after_idle(self._minimized)  # the state reads "iconic" once the unmap is done
+
+    def _minimized(self):
+        if self.closed or not self._in_tray():
+            return
+        try:
+            if self.root.state() == "iconic":
+                self.hide()
+        except tk.TclError:
+            pass
+
+    def hide(self):
+        """Into the tray: no window, no taskbar button; the icon brings it back."""
+        if self.closed or not self._in_tray():
+            return
+        assert self.tray is not None
+        self.root.withdraw()
+        self.hidden_to_tray = True
+        self.tray.after_hide()
+        if not self.cfg.get("tray_hint_shown") and not self.demo:
+            self.tray.notify(APP_TITLE, f"Still running in the {tray_mod.place()}: click the icon to open "
+                                        "the window again.")
+            self.cfg["tray_hint_shown"] = True
+            try:
+                cfg = config.load()
+                cfg["tray_hint_shown"] = True
+                config.save(cfg)
+            except OSError:
+                log.warning("could not save the settings", exc_info=True)
+
+    def show(self):
+        """From the tray, the Dock, or a second launch: show the window with a fresh list."""
+        if self.closed:
+            return
+        was_hidden = self.hidden_to_tray or not self.root.winfo_viewable()
+        if self.tray is not None:
+            self.tray.before_show()
+        self.hidden_to_tray = False
+        self.autostart = False  # asked for: from now on it behaves like a manual launch
+        self.reveal()
+        if self._zoomed:
+            try:
+                self.root.state("zoomed")
+            except tk.TclError:
+                pass
+        if was_hidden:
+            self.refresh()  # sessions may have opened or closed while it was away
+
     def close(self):
+        """The close button and Escape. The sign-in agent keeps running anyway, so its window goes into the
+        tray; any other window quits."""
+        if self.closed:
+            return
+        if self.resident and self._in_tray():
+            self.hide()
+        else:
+            self.quit()
+
+    def quit(self):
         if self.closed:
             return
         self.closed = True
+        t, self.tray = self.tray, None
+        if t is not None:
+            t.stop()
         try:
             if getattr(self, "_poll_job", None):
                 self.root.after_cancel(self._poll_job)  # else Tcl reports the dead callback if it fires
@@ -1114,7 +1239,9 @@ class App:
     def open_settings(self):
         from clai_reopen.gui.settings import SettingsDialog
 
-        SettingsDialog(self.root, self.t, self.scans, on_saved=self._settings_saved, demo=self.demo)
+        SettingsDialog(self.root, self.t, self.scans, on_saved=self._settings_saved, demo=self.demo,
+                       tray_missing=self._tray_factory is not None and self.cfg.get("tray", True)
+                       and not self._in_tray())
 
     def _settings_saved(self):
         from clai_reopen import autostart as startup
@@ -1124,17 +1251,24 @@ class App:
                 self._close_banner()  # switched on in Settings: nothing left to offer
         except OSError:
             pass
+        self.cfg = config.load()
+        if self.cfg.get("tray", True):
+            self.start_tray()
+        else:
+            self.stop_tray()
         self.refresh()
 
 
-def run_gui(autostart: bool = False, demo: bool = False, theme: str | None = None, view: str = "before") -> int:
+def run_window(autostart: bool = False, demo: bool = False, theme: str | None = None, view: str = "before",
+               resident: bool = False) -> App | None:
+    """Show the window (with its tray icon) until it quits. None if no window can be opened here."""
     if sys.platform == "darwin" and tk.TkVersion < 8.6:
         msg = (f"clai-reopen: this Python uses Tk {tk.TkVersion} (Apple's system Python), which does not work "
                "on current macOS. Use Python from python.org, or Homebrew Python with `brew install python-tk`. "
                "The CLI works regardless: `clai-reopen list`, `clai-reopen open`.")
         log.error(msg)
         print(msg, file=sys.stderr)
-        return 2
+        return None
     _dpi_aware()
     try:
         root = tk.Tk(className="clai-reopen")
@@ -1142,12 +1276,37 @@ def run_gui(autostart: bool = False, demo: bool = False, theme: str | None = Non
         log.error("cannot open a window: %s", exc)
         print(f"clai-reopen: cannot open a window ({exc}). Use `clai-reopen list` / `open` instead.",
               file=sys.stderr)
-        return 2
+        return None
     if autostart:
         root.withdraw()
-    App(root, autostart=autostart, demo=demo, theme=theme, view=1 if view == "all" else 0)
-    root.mainloop()
-    return 0
+    app = App(root, autostart=autostart, demo=demo, theme=theme, view=1 if view == "all" else 0,
+              resident=resident, tray_factory=None if demo else tray_mod.create)
+    server = None
+    if not demo:  # a second launch shows this window instead of opening another one
+        from clai_reopen import instance
+
+        try:
+            server = instance.Server(lambda: app.q.put(("tray", tray_mod.OPEN)))
+        except OSError as exc:
+            log.warning("a second launch will open a second window: %s", exc)
+    try:
+        root.mainloop()
+    finally:
+        if server is not None:
+            server.close()
+        if app.tray is not None:  # mainloop ended some other way than quit()
+            app.tray.stop()
+    return app
+
+
+def run_gui(autostart: bool = False, demo: bool = False, theme: str | None = None, view: str = "before") -> int:
+    if not demo and not autostart:
+        from clai_reopen import instance
+
+        if instance.ask_running_window_to_show():
+            log.info("clai-reopen is already running: showed its window")
+            return 0
+    return 0 if run_window(autostart=autostart, demo=demo, theme=theme, view=view) is not None else 2
 
 
 __all__ = ["App", "run_gui", "copy_command", "project_name"]

@@ -19,6 +19,7 @@ from clai_reopen import (
     config,
     hook,
     paths,
+    tray,
 )
 from clai_reopen.gui.theme import Theme, title_bar
 from clai_reopen.gui.widgets import LinkLabel, RoundButton, Segmented, has_focus, icon, round_rect
@@ -36,6 +37,17 @@ AUTOSTART_HINT = ("After each restart it checks for interrupted sessions and sho
                   "is something to reopen. Just for your account: no administrator rights needed.")
 AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in clai-reopen on Windows, which "
                       "also covers your WSL distros.")
+
+
+def tray_hint(missing: bool) -> str:
+    """What the tray switch does, and why no icon may be showing."""
+    text = ("Minimize the window to put it there, and click the icon to bring it back. While clai-reopen "
+            "watches in the background, closing the window puts it there too.")
+    if sys.platform.startswith("linux"):
+        text += " Needs a desktop with a tray (on GNOME, the AppIndicator extension)."
+    if missing:
+        text += " No tray icon is showing on this desktop right now."
+    return text
 
 
 def parse_lookback(text: str) -> float | None:
@@ -99,7 +111,8 @@ class CheckRow(tk.Frame):
 
 
 class SettingsDialog(tk.Toplevel):
-    def __init__(self, master, theme: Theme, scans: list[EnvScan], on_saved=None, demo: bool = False):
+    def __init__(self, master, theme: Theme, scans: list[EnvScan], on_saved=None, demo: bool = False,
+                 tray_missing: bool = False):
         super().__init__(master)
         self.t = theme
         self.demo = demo
@@ -141,6 +154,9 @@ class SettingsDialog(tk.Toplevel):
                                    "Remembers which sessions are open once a minute, so they can be found even "
                                    "after Claude tidies up its own records. Recommended.")
         self.c_resident.pack(anchor="w", fill="x", pady=(px(10), 0))
+        self.c_tray = CheckRow(body, theme, f"Show an icon in the {tray.place()}", bool(self.cfg.get("tray", True)),
+                               tray_hint(tray_missing))
+        self.c_tray.pack(anchor="w", fill="x", pady=(px(10), 0))
 
         self._section(body, "Reopening")
         self.c_keep = CheckRow(body, theme, "Keep the terminal tab open after the session ends",
@@ -313,6 +329,7 @@ class SettingsDialog(tk.Toplevel):
             return
         self.cfg["lookback_hours"] = lookback
         self.cfg["agent_resident"] = self.c_resident.value
+        self.cfg["tray"] = self.c_tray.value
         self.cfg["keep_shell_open"] = self.c_keep.value
         if self.term_seg is not None:
             term = self.term_values[self.term_seg.selected]

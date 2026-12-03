@@ -58,6 +58,18 @@ you started a CLI before opening clai-reopen.
 This is why Antigravity conversations can only be offered as *was open* when the agent was running
 before the restart. Without it they are at best *recently active*.
 
+While the agent runs, its icon is in the system tray (the menu bar on macOS), so the watcher is never
+invisible. When there is nothing to offer after a sign-in, it stays there without opening the window.
+Closing the window hides it there, and **Quit** in the icon's menu stops the agent until the next
+sign-in. The icon is drawn by the operating system's own interface: `Shell_NotifyIcon` on Windows,
+`NSStatusItem` on macOS, and on Linux a StatusNotifierItem over D-Bus (the protocol KDE, GNOME's
+AppIndicator extension, XFCE and others use). The app talks to D-Bus itself, so there is still no
+dependency to install.
+
+A second launch doesn't open a second window. The process that owns the window listens on a localhost
+port, and writes the port and a random token to `window.json` in the state folder, which only you can
+read. A new launch sends the token and asks the window to show itself, then exits.
+
 ## The restart point (epoch)
 
 "Before the restart" means before the start of the current epoch:
