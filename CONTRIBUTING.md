@@ -94,3 +94,6 @@ uv run python tools/ui_shots.py build/shots             # Windows: screenshots o
 
 The `ci` workflow tests, builds Windows x64, Linux x64, macOS arm64 and macOS Intel, and publishes a
 GitHub Release with the archives and `SHA256SUMS.txt`.
+
+Builds from a branch (run artifacts, not releases) report `X.Y.Z+dev.<commit>` in `--version` and in
+Settings, so they can't be mistaken for the release they follow.

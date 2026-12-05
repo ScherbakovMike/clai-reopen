@@ -31,6 +31,7 @@ from clai_reopen import AUTHOR, REPO_URL, __version__  # noqa: E402
 DESCRIPTION = "Reopen the AI CLI sessions that were open before a restart"
 COPYRIGHT = f"© {AUTHOR}. MIT license."
 BUNDLE_ID = "io.github.clai-reopen"
+RELEASE = __version__.split("+")[0]  # "0.2.0" of a test build "0.2.0+dev.abc1234": the numeric fields take this
 
 
 def pyinstaller(entry: str, name: str, *, windowed: bool, onefile: bool = True, icon: Path | None = None,
@@ -53,7 +54,7 @@ def pyinstaller(entry: str, name: str, *, windowed: bool, onefile: bool = True, 
 
 def windows_version_file(exe_name: str, description: str) -> Path:
     """The version resource Explorer shows in Properties > Details (PyInstaller's --version-file format)."""
-    nums = tuple(int(x) for x in (__version__.split(".") + ["0", "0", "0"])[:4] if x.isdigit())
+    nums = tuple(int(x) for x in RELEASE.split(".")[:4] if x.isdigit())
     nums = (nums + (0, 0, 0, 0))[:4]
     strings = {
         "CompanyName": AUTHOR,
@@ -93,8 +94,8 @@ def finish_mac_app(app: Path) -> None:
     info.update({
         "CFBundleName": "clai-reopen",
         "CFBundleDisplayName": "clai-reopen",
-        "CFBundleShortVersionString": __version__,
-        "CFBundleVersion": __version__,
+        "CFBundleShortVersionString": RELEASE,  # macOS expects plain numbers here
+        "CFBundleVersion": RELEASE,
         "NSHumanReadableCopyright": COPYRIGHT,
         "LSApplicationCategoryType": "public.app-category.developer-tools",
         "NSHighResolutionCapable": True,
