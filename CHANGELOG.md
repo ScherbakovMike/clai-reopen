@@ -22,6 +22,11 @@ All notable changes to clai-reopen are listed here. The format follows
 - macOS: clicking the Dock icon brings back a hidden window. While the window is hidden in the menu
   bar, the app has no Dock icon.
 
+### Changed
+
+- The download files carry the version in their names, for example `clai-reopen-0.2.0-windows-x64.zip`
+  and `clai-reopen-0.2.0-SHA256SUMS.txt`. The folder inside the archive is still `clai-reopen`.
+
 ## [0.1.0] - 2026-12-03
 
 The first release.

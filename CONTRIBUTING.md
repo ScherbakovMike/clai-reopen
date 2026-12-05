@@ -93,7 +93,8 @@ uv run python tools/ui_shots.py build/shots             # Windows: screenshots o
 3. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 The `ci` workflow tests, builds Windows x64, Linux x64, macOS arm64 and macOS Intel, and publishes a
-GitHub Release with the archives and `SHA256SUMS.txt`.
+GitHub Release with the archives (`clai-reopen-X.Y.Z-<platform>.zip`, `.tar.gz` for Linux) and
+`clai-reopen-X.Y.Z-SHA256SUMS.txt`. The README links to the latest release page, so it needs no change.
 
 Builds from a branch (run artifacts, not releases) report `X.Y.Z+dev.<commit>` in `--version` and in
 Settings, so they can't be mistaken for the release they follow.

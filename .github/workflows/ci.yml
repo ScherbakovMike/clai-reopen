@@ -164,12 +164,12 @@ jobs:
       - name: package
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then ver="${GITHUB_REF_NAME#v}"; else ver="dev-${GITHUB_SHA::7}"; fi
-          # no version in the archive name, so README links to releases/latest/download/<name> always
-          # work; none in the folder inside either, so unzipping an update over the old one keeps the path
-          # that startup at sign-in remembers
+          # the version is in the archive name (0.2.0, or 0.2.0-dev.abc1234 for a branch build); the folder
+          # inside is always clai-reopen, so unzipping an update over the old one keeps the path that
+          # startup at sign-in remembers
+          ver=$(python -c "import clai_reopen; print(clai_reopen.__version__.replace('+', '-'))")
           echo "packaging clai-reopen $ver"
-          name="clai-reopen-${{ matrix.platform }}"
+          name="clai-reopen-$ver-${{ matrix.platform }}"
           dir="clai-reopen"
           mkdir -p pkg "stage/$dir"
           cp README.md LICENSE "stage/$dir/"
@@ -211,19 +211,24 @@ jobs:
           pattern: clai-reopen-*
           path: pkg
           merge-multiple: true
-      - run: cd pkg && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: four archives, named for this version
+        run: |
+          ls -la pkg
+          [ "$(ls pkg | grep -c "^clai-reopen-${GITHUB_REF_NAME#v}-")" = 4 ] || { echo "expected 4 archives named clai-reopen-${GITHUB_REF_NAME#v}-*"; exit 1; }
       - name: build provenance (gh attestation verify <file> -R <this repo>)
         # GitHub offers attestations to public repositories (private ones need Enterprise Cloud)
         if: ${{ !github.event.repository.private }}
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: pkg/clai-reopen-*
+      - name: checksums
+        run: cd pkg && sha256sum -- clai-reopen-* > "clai-reopen-${GITHUB_REF_NAME#v}-SHA256SUMS.txt" && cat clai-reopen-*-SHA256SUMS.txt
       - name: release notes (this version's CHANGELOG section, then the downloads)
         run: |
           v="${GITHUB_REF_NAME#v}"
           awk -v v="$v" 'index($0, "## [" v "]") == 1 {f = 1; next} f && (/^## \[/ || /^\[[^]]+\]: /) {exit} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || { echo "CHANGELOG.md has no section for $v"; exit 1; }
-          cat packaging/release-downloads.md >> notes.md
+          sed "s/{v}/$v/g" packaging/release-downloads.md >> notes.md
           cat notes.md
       - name: publish the release
         env:

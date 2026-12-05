@@ -5,13 +5,13 @@
 
 | Platform | File |
 |---|---|
-| Windows 10 / 11, x64 | `clai-reopen-windows-x64.zip`: `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
-| macOS, Apple silicon | `clai-reopen-macos-arm64.zip`: `clai-reopen.app`, `clai-reopen` (command line) |
-| macOS, Intel | `clai-reopen-macos-x64.zip`: `clai-reopen.app`, `clai-reopen` (command line) |
-| Linux x64 (glibc 2.35+) | `clai-reopen-linux-x64.tar.gz`: `clai-reopen` (app and command line) |
+| Windows 10 / 11, x64 | `clai-reopen-{v}-windows-x64.zip`: `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
+| macOS, Apple silicon | `clai-reopen-{v}-macos-arm64.zip`: `clai-reopen.app`, `clai-reopen` (command line) |
+| macOS, Intel | `clai-reopen-{v}-macos-x64.zip`: `clai-reopen.app`, `clai-reopen` (command line) |
+| Linux x64 (glibc 2.35+) | `clai-reopen-{v}-linux-x64.tar.gz`: `clai-reopen` (app and command line) |
 
-Check a download against `SHA256SUMS.txt`: `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux),
-`shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (macOS), or `Get-FileHash <file> -Algorithm SHA256`
+Check a download against `clai-reopen-{v}-SHA256SUMS.txt`: `sha256sum -c clai-reopen-{v}-SHA256SUMS.txt --ignore-missing`
+(Linux), `shasum -a 256 -c clai-reopen-{v}-SHA256SUMS.txt --ignore-missing` (macOS), or `Get-FileHash <file> -Algorithm SHA256`
 (Windows PowerShell).
 
 Each archive also carries a build provenance attestation, which proves that GitHub Actions built it from

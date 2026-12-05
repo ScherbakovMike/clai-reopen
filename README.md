@@ -16,11 +16,7 @@ tab, in its original folder, with one click.
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776ab)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
-**Download:**
-[Windows](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-windows-x64.zip) ·
-[macOS (Apple silicon)](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-arm64.zip) ·
-[macOS (Intel)](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-x64.zip) ·
-[Linux](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-linux-x64.tar.gz)
+**Download:** [the latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest) for Windows, macOS (Apple silicon or Intel) and Linux
 
 [Quick start](#quick-start) · [Command line](#command-line) · [How it works](docs/how-it-works.md) ·
 [Configuration](docs/configuration.md) · [FAQ](#faq)
@@ -67,13 +63,14 @@ the machine went down and reopens them for you.
 
 | Platform | Download | What's inside |
 |---|---|---|
-| **Windows** 10 / 11, x64 | [clai-reopen-windows-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-windows-x64.zip) | `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
-| **macOS**, Apple silicon | [clai-reopen-macos-arm64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-arm64.zip) | `clai-reopen.app`, `clai-reopen` (command line) |
-| **macOS**, Intel | [clai-reopen-macos-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-macos-x64.zip) | `clai-reopen.app`, `clai-reopen` (command line) |
-| **Linux**, x64 (glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36 or newer) | [clai-reopen-linux-x64.tar.gz](https://github.com/ScherbakovMike/clai-reopen/releases/latest/download/clai-reopen-linux-x64.tar.gz) | `clai-reopen` (app and command line in one file) |
+| **Windows** 10 / 11, x64 | [clai-reopen-*version*-windows-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
+| **macOS**, Apple silicon | [clai-reopen-*version*-macos-arm64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen.app`, `clai-reopen` (command line) |
+| **macOS**, Intel | [clai-reopen-*version*-macos-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen.app`, `clai-reopen` (command line) |
+| **Linux**, x64 (glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36 or newer) | [clai-reopen-*version*-linux-x64.tar.gz](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen` (app and command line in one file) |
 
-Every version, its release notes and `SHA256SUMS.txt` are on the
-[Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
+The file names carry the version, for example `clai-reopen-0.2.0-windows-x64.zip`. The links open the
+[latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
+release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
 
 > [!NOTE]
@@ -86,19 +83,20 @@ Every version, its release notes and `SHA256SUMS.txt` are on the
 <details>
 <summary><b>Verify a download</b></summary>
 
-Compare the archive's SHA-256 with the line for it in `SHA256SUMS.txt`:
+Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
+(here for 0.2.0):
 
 ```sh
-sha256sum -c SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-windows-x64.zip -Algorithm SHA256   # Windows (PowerShell)
+sha256sum -c clai-reopen-0.2.0-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.2.0-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.2.0-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.2.0-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 
