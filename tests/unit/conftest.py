@@ -150,6 +150,16 @@ def write_agy(home: Path, rows: list[dict], history: list[dict] | None = None) -
     return base
 
 
+@pytest.fixture(autouse=True)
+def _own_state_and_config(tmp_path_factory, monkeypatch):
+    """Every test gets its own state and settings folders. Without this a test that starts the window can
+    reach a clai-reopen running on the machine (its window.json is in the real state folder) and pop up
+    that window, or read and write the user's settings."""
+    base = tmp_path_factory.mktemp("clai-reopen-dirs")
+    monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(base / "state"))
+    monkeypatch.setenv("CLAI_REOPEN_CONFIG_DIR", str(base / "cfg"))
+
+
 @pytest.fixture
 def fake_home(tmp_path) -> FakeClaudeHome:
     return FakeClaudeHome(tmp_path / "home")
