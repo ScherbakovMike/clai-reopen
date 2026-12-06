@@ -16,6 +16,11 @@ All notable changes to clai-reopen are listed here. The format follows
   copy, installing points it at the installed one.
 - `clai-reopen agent --background`: start the background watcher in the tray without offering anything.
 
+### Fixed
+
+- Windows: turning on startup at sign-in failed with "The system cannot find the file specified" on a
+  user profile where nothing had registered a startup program yet (no `Run` key in the registry).
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

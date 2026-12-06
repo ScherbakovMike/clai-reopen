@@ -36,7 +36,8 @@ def _win_enable(cmd: list[str]) -> str:
     import winreg
 
     value = subprocess.list2cmdline(cmd)
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+    # Create, not open: a new user profile has no Run key until something registers there
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         winreg.SetValueEx(k, APP_NAME, 0, winreg.REG_SZ, value)
     return f"enabled (HKCU\\{RUN_KEY}\\{APP_NAME} = {value})"
 

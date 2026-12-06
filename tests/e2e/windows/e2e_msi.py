@@ -21,7 +21,9 @@ run unless $CI is set or --i-know-this-is-a-throwaway-machine is given.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -38,7 +40,9 @@ FOLDER = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "clai-reopen"
 GUI, CLI = FOLDER / "clai-reopen-gui.exe", FOLDER / "clai-reopen.exe"
 SHORTCUT = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "clai-reopen.lnk"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall"
+# the one code every version of the package shares (a newer one replaces the installed one by it)
+_WXS = (ROOT / "packaging" / "msi" / "clai-reopen.wxs").read_text("utf-8")
+UPGRADE_CODE = "{" + re.search(r'UpgradeCode="([0-9A-Fa-f-]{36})"', _WXS)[1] + "}"
 
 results: list[tuple[bool, str]] = []
 
@@ -56,21 +60,21 @@ def msiexec(*args: str, log: str) -> int:
 
 
 def arp_entries() -> list[str]:
-    """DisplayVersion of every clai-reopen entry in Apps & features (per user)."""
-    out = []
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
-            for i in range(winreg.QueryInfoKey(k)[0]):
-                name = winreg.EnumKey(k, i)
-                try:
-                    with winreg.OpenKey(k, name) as sub:
-                        if winreg.QueryValueEx(sub, "DisplayName")[0] == "clai-reopen":
-                            out.append(str(winreg.QueryValueEx(sub, "DisplayVersion")[0]))
-                except OSError:
-                    continue
-    except OSError:
-        pass
-    return out
+    """The version of every installed product with clai-reopen's upgrade code. A per-user MSI isn't listed
+    under HKCU\\...\\Uninstall: Windows Installer keeps it, and Settings > Apps asks Windows Installer."""
+    msi = ctypes.WinDLL("msi")
+    out, i = [], 0
+    while True:
+        product = ctypes.create_unicode_buffer(39)
+        if msi.MsiEnumRelatedProductsW(UPGRADE_CODE, 0, i, product) != 0:  # 259: no more
+            return out
+        version, n = ctypes.create_unicode_buffer(64), ctypes.c_uint32(64)
+        msi.MsiGetProductInfoW(product.value, "VersionString", version, ctypes.byref(n))
+        name, m = ctypes.create_unicode_buffer(128), ctypes.c_uint32(128)
+        msi.MsiGetProductInfoW(product.value, "ProductName", name, ctypes.byref(m))
+        print(f"  installed: {product.value} {name.value} {version.value}", flush=True)
+        out.append(version.value)
+        i += 1
 
 
 def run_value() -> str | None:
@@ -90,7 +94,7 @@ def run_exe() -> str | None:
 
 
 def set_run_value(value: str) -> None:
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
         winreg.SetValueEx(k, "clai-reopen", 0, winreg.REG_SZ, value)
 
 
