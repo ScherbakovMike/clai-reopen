@@ -7,8 +7,8 @@ close   before an update or a repair replaces the files: stop every clai-reopen 
 finish  after the files are in place: start the agent again if `close` stopped it (in the tray, without
         offering anything), and if startup at sign-in is on but points at another copy (for example an
         unzipped download), point it at this one.
-remove  before an uninstall: stop clai-reopen like `close`, and turn startup at sign-in off if it points
-        at this copy. Settings and history stay, as with the zip.
+remove  before an uninstall: stop clai-reopen like `close`, turn startup at sign-in off if it points
+        at this copy, and delete downloaded updates. Settings and history stay, as with the zip.
 
 Only processes whose executable is in this program's folder are touched: a copy run from elsewhere is
 left alone. The installer ignores the exit code; the log says what happened.
@@ -125,6 +125,7 @@ class Installer:
         current = autostart.status_command()
         if current is not None and os.path.normcase(str(self.folder)) in os.path.normcase(current):
             log.info("installer: %s", autostart.disable())
+        update.remove_downloads()
 
 
 def _restart_file() -> Path:

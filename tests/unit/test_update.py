@@ -278,12 +278,31 @@ def test_the_next_start_removes_the_old_programs(portable, monkeypatch):
     app, archive, _ = portable
     update.swap_portable(archive, app, "9.0.0")
     update.updates_dir().mkdir(parents=True)
-    (update.updates_dir() / f"clai-reopen-{__version__}-windows-x64.msi").write_bytes(b"done")
+    (update.updates_dir() / f"clai-reopen-{__version__}-windows-x64.zip").write_bytes(b"installed")
+    (update.updates_dir() / "clai-reopen-0.0.1-windows-x64.msi").write_bytes(b"an older installer")
     (update.updates_dir() / "clai-reopen-99.0.0-windows-x64.msi").write_bytes(b"not yet installed")
     monkeypatch.setattr(update, "frozen", lambda: True)
     update.cleanup_after_update()
     assert not list(app.glob("*.old*"))
     assert [p.name for p in update.updates_dir().iterdir()] == ["clai-reopen-99.0.0-windows-x64.msi"]
+
+
+def test_the_installer_of_this_version_stays_for_repairs(github, monkeypatch):
+    # Windows Installer reads the .msi it installed from again to repair; deleted, a repair fails (1706)
+    folder = update.updates_dir()
+    folder.mkdir(parents=True)
+    mine = folder / f"clai-reopen-{__version__}-windows-x64.msi"
+    mine.write_bytes(b"installed from here")
+    (folder / "msi-update.log").write_text("log")
+    monkeypatch.setattr(update, "frozen", lambda: True)
+    update.cleanup_after_update()
+    assert mine.exists()
+    rel = update.check(force=True, current="0.2.0")
+    asset = rel.asset("clai-reopen-9.0.0-windows-x64.msi")
+    update.download(rel, asset)  # a new download clears the folder, but not this
+    assert sorted(p.name for p in folder.iterdir()) == sorted([mine.name, asset.name])
+    update.remove_downloads()  # the uninstall
+    assert not folder.exists()
 
 
 def test_install_portable_end_to_end(github, portable, monkeypatch):
@@ -367,3 +386,29 @@ def test_the_window_info_says_which_version_runs():
         assert json.loads(instance.info_file().read_text("utf-8"))["version"] == __version__
     finally:
         srv.close()
+
+
+@pytest.mark.parametrize("original", ["/opt/lib", None])
+def test_programs_started_from_a_built_clai_reopen_get_the_systems_libraries(monkeypatch, original):
+    # on Linux the launcher puts its unpacked libraries first; Fedora's dnf broke on the bundled OpenSSL
+    from clai_reopen import cli
+
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/tmp/_MEI123:/opt/lib" if original else "/tmp/_MEI123")
+    if original is None:
+        monkeypatch.delenv("LD_LIBRARY_PATH_ORIG", raising=False)
+    else:
+        monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", original)
+    cli.forget_launcher_env()
+    assert os.environ.get("LD_LIBRARY_PATH") == original
+    assert "LD_LIBRARY_PATH_ORIG" not in os.environ
+
+
+def test_from_source_the_library_path_is_left_alone(monkeypatch):
+    from clai_reopen import cli
+
+    monkeypatch.delattr(sys, "frozen", raising=False)
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/mine")
+    monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/other")
+    cli.forget_launcher_env()
+    assert os.environ["LD_LIBRARY_PATH"] == "/mine"

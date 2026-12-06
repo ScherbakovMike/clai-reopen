@@ -43,6 +43,10 @@ All notable changes to clai-reopen are listed here. The format follows
 - A clai-reopen started from a built clai-reopen inherited its launcher's settings: started again from
   the same path, for example `clai-reopen` typed in a terminal that clai-reopen opened, it ran from the
   first one's temporary files, and failed once that had closed ("Tk data directory not found").
+- Programs started by a built clai-reopen no longer see its unpacked files. On Linux they found its bundled
+  libraries first: the terminals it opens, and the package manager of an update (Fedora's `dnf` failed on
+  the older OpenSSL). On every system, a Python program using Tk in a reopened terminal looked for Tk in a
+  folder that was deleted when clai-reopen exited.
 
 ## [0.2.0] - 2026-12-05
 

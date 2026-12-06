@@ -109,7 +109,9 @@ Installing it:
      `pkexec` (the window) or `sudo` (a terminal).
    - **pipx or source**: nothing is downloaded; the window says which command updates it.
 3. clai-reopen restarts: the background watcher (hidden, or with its window open, as before) or the
-   window. The next start deletes the `*.old` programs and the installed download.
+   window. The next start deletes the `*.old` programs and the installed download, except an `.msi`:
+   Windows Installer repairs clai-reopen from the file it installed from, so that one stays until the
+   next version replaces it, or until clai-reopen is uninstalled.
 
 ## Claude Code's retention
 

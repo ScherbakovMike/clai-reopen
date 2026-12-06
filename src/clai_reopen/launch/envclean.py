@@ -12,9 +12,11 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import sys
 import threading
 
 _EXACT = {"CLAUDECODE", "CLAUDE_PID"}
+TK_VARS = ("TCL_LIBRARY", "TK_LIBRARY")
 _SESSION_MARKER = re.compile(r"^CLAUDE_CODE_(.*(SESSION|CHILD|MESSAGING|BRIDGE|PARENT).*|ENTRYPOINT|SSE_PORT)$")
 
 
@@ -26,6 +28,13 @@ def clean_env(base: dict[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ if base is None else base)
     for k in [k for k in env if is_session_marker(k.upper())]:
         del env[k]
+    # a built clai-reopen points Tk at its own unpacked files, which are deleted when it exits: the
+    # shells it opens (Windows Terminal passes the caller's environment to new tabs) must not keep them
+    unpacked = getattr(sys, "_MEIPASS", None)
+    if unpacked:
+        for k in TK_VARS:
+            if env.get(k, "").startswith(unpacked):
+                del env[k]
     return env
 
 

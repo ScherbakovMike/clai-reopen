@@ -242,7 +242,14 @@ def main() -> int:
     # the installer's last step runs on its own (it may start the watcher, which keeps running)
     check(wait_for(lambda: in_folder(run_exe()), 30), "startup still starts the installed program", run_value() or "")
 
-    # 4. repair points startup back at the installed program
+    from clai_reopen import paths
+
+    updates = paths.state_dir() / "updates"
+    if args.assets:  # Windows Installer repairs from the .msi it installed from: B's start must not delete it
+        kept = updates / f"clai-reopen-{args.version_b}-windows-x64.msi"
+        check(kept.exists(), "B's installer is kept for repairs", str(sorted(p.name for p in updates.glob("*"))))
+
+    # 4. repair points startup back at the installed program (an update by the app: from its kept .msi)
     set_run_value(r'"C:\Somewhere\else\clai-reopen-gui.exe" agent --autostart')
     code = msiexec("/fa", b, log="msi-3-repair.log")
     check(code == 0, "repair B", f"exit {code}")
@@ -266,8 +273,11 @@ def main() -> int:
     check(not SHORTCUT.exists(), "no Start menu shortcut")
     check(str(FOLDER).lower() not in user_path().lower(), "the folder is off the user's PATH")
     check(run_value() is None, "startup at sign-in is off")
+    if args.assets:
+        check(not updates.exists(), "the downloaded updates are deleted",
+              str(sorted(p.name for p in updates.glob("*"))))
 
-    from clai_reopen import paths  # the app's own log says what `installer close/finish/remove` did
+    # the app's own log says what `installer close/finish/remove` did
 
     for f in paths.log_file().parent.glob(paths.log_file().name + "*"):
         shutil.copy(f, OUT / f"app-{f.name}")

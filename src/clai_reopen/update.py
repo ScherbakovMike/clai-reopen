@@ -440,7 +440,7 @@ def download(release: Release, asset: Asset, progress: Progress | None = None, t
     folder = updates_dir()
     folder.mkdir(parents=True, exist_ok=True)
     for old in folder.iterdir():  # one download at a time: earlier ones are no longer needed
-        if old.name != asset.name:
+        if old.name != asset.name and not installed_package(old):
             _remove(old)
     dest = folder / asset.name
     part = dest.with_name(dest.name + ".part")
@@ -477,6 +477,21 @@ def download(release: Release, asset: Asset, progress: Progress | None = None, t
     os.replace(part, dest)
     log.info("downloaded %s (%d bytes, sha256 ok)", dest, done)
     return dest
+
+
+def _download_version(name: str) -> str:
+    return name.removeprefix(APP_NAME + "-").split("-")[0]
+
+
+def installed_package(f: Path) -> bool:
+    """The .msi this copy was installed from by an update. Windows Installer keeps where that was and reads
+    it again to repair clai-reopen (Settings > Apps), so it stays until a newer version replaces it."""
+    return f.suffix == ".msi" and version_tuple(_download_version(f.name)) == version_tuple(__version__)
+
+
+def remove_downloads() -> None:
+    """At an uninstall: the downloads, including the kept .msi, go too."""
+    _remove(updates_dir())
 
 
 def _remove(p: Path) -> None:
@@ -661,7 +676,8 @@ def swap_portable(archive: Path, folder: Path, version: str) -> list[str]:
 
 
 def cleanup_after_update() -> None:
-    """At start: remove what an earlier update left (the old program files, a finished download)."""
+    """At start: remove what an earlier update left (the old program files, a finished download; not the
+    .msi of this version, see installed_package)."""
     if not frozen():
         return
     folder = program_folder()
@@ -670,8 +686,7 @@ def cleanup_after_update() -> None:
             _remove(old)
     try:
         for f in updates_dir().iterdir():
-            v = f.name.removeprefix(APP_NAME + "-").split("-")[0]
-            if f.suffix != ".log" and not is_newer(v):
+            if f.suffix != ".log" and not is_newer(_download_version(f.name)) and not installed_package(f):
                 _remove(f)
     except OSError:
         pass

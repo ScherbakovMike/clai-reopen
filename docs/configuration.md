@@ -87,7 +87,9 @@ What the files hold:
 - `update.json`: when GitHub was last asked, its answer (the latest release and its files), and the
   versions you skipped or were already notified about;
 - `updates/` (next to `state.json`): a downloaded new version, until the next start after it is
-  installed, and the installer's log of an update through the `.msi`;
+  installed, and the installer's log of an update through the `.msi`. The `.msi` of the installed version
+  stays, because Windows Installer repairs clai-reopen from the file it installed from; uninstalling
+  deletes the folder;
 - `clai-reopen.log`: what was scanned and launched (never prompt text);
 - the hook's event files (Claude Code only): the hook input of each session start and end (session
   id, folder, transcript path). Old ones are deleted.

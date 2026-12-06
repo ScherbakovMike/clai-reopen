@@ -30,3 +30,20 @@ def test_strips_only_session_markers():
 def test_marker_names():
     assert is_session_marker("CLAUDE_CODE_PARENT_SESSION_ID")
     assert not is_session_marker("CLAUDE_CODE_MAX_OUTPUT_TOKENS")
+
+
+def test_terminals_dont_get_a_built_clai_reopens_tk_files(monkeypatch):
+    # they are deleted when clai-reopen exits; a user's own Tk settings stay
+    import sys
+
+    monkeypatch.setattr(sys, "_MEIPASS", "/tmp/_MEI42", raising=False)
+    out = clean_env({"PATH": "/usr/bin", "TCL_LIBRARY": "/tmp/_MEI42/_tcl_data", "TK_LIBRARY": "/usr/share/tk8.6"})
+    assert out == {"PATH": "/usr/bin", "TK_LIBRARY": "/usr/share/tk8.6"}
+
+
+def test_from_source_tk_settings_are_kept(monkeypatch):
+    import sys
+
+    monkeypatch.delattr(sys, "_MEIPASS", raising=False)
+    base = {"TCL_LIBRARY": "/tmp/_MEI42/_tcl_data"}
+    assert clean_env(base) == base

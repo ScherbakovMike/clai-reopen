@@ -403,6 +403,7 @@ def _safe_output() -> None:
 
 
 LAUNCHER_ENV_PREFIX = "_PYI_"
+LIBRARY_PATH = "LD_LIBRARY_PATH"
 
 
 def forget_launcher_env() -> None:
@@ -412,9 +413,21 @@ def forget_launcher_env() -> None:
     clai-reopen typed in a terminal this window opened), its launcher would take itself for a part of this
     process: it would run this process's unpacked copy, the old version's code, from a folder that is
     deleted when this process ends, and this process's launcher couldn't delete it. Without them, every
-    program started from here starts on its own."""
+    program started from here starts on its own.
+
+    On Linux the launcher also puts its unpacked libraries first in LD_LIBRARY_PATH (keeping the original
+    in LD_LIBRARY_PATH_ORIG). This process loaded them at its start; a program started from here (dnf, a
+    terminal) must get the system's own, or it breaks: Fedora's dnf failed on the bundled, older OpenSSL.
+    (Tk's TCL_LIBRARY and TK_LIBRARY stay: this process's Tk reads them later. The terminals it opens
+    don't get them, see launch.envclean.)"""
     for key in [k for k in os.environ if k.startswith(LAUNCHER_ENV_PREFIX)]:
         del os.environ[key]
+    if getattr(sys, "frozen", False):
+        original = os.environ.pop(LIBRARY_PATH + "_ORIG", None)
+        if original is not None:
+            os.environ[LIBRARY_PATH] = original
+        else:
+            os.environ.pop(LIBRARY_PATH, None)
 
 
 def main(argv: list[str] | None = None) -> int:
