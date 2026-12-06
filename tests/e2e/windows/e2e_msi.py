@@ -192,13 +192,15 @@ def main() -> int:
     check(bool(after) and not set(after) & set(before), "the agent was started again", str(sorted(after)))
     check(all(winapi.process_session_id(pid) == own_session for pid in after),
           "... in the user's session (not the installer service's)")
-    check(in_folder(run_exe()), "startup still starts the installed program", run_value() or "")
+    # the installer's last step runs on its own (it may start the watcher, which keeps running)
+    check(wait_for(lambda: in_folder(run_exe()), 30), "startup still starts the installed program", run_value() or "")
 
     # 4. repair points startup back at the installed program
     set_run_value(r'"C:\Somewhere\else\clai-reopen-gui.exe" agent --autostart')
     code = msiexec("/fa", b, log="msi-3-repair.log")
     check(code == 0, "repair B", f"exit {code}")
-    check(in_folder(run_exe()), "repair pointed startup at the installed program", run_value() or "")
+    check(wait_for(lambda: in_folder(run_exe()), 30), "repair pointed startup at the installed program",
+          run_value() or "")
     check(bool(wait_for(running, 60)), "the agent runs after the repair")
 
     # 5. no downgrade

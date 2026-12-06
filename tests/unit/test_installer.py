@@ -29,6 +29,14 @@ def test_components_with_files_keep_their_guids():
                      "LicenseFile": "8683894E-1463-431E-A059-FEFA9D60922B"}
 
 
+def test_the_installer_does_not_wait_for_the_finish_step():
+    # it may start the background watcher again, which runs until sign-out: waiting for it hung the update
+    actions = dict(re.findall(r'<CustomAction Id="(\w+)"[^>]*?Return="(\w+)"', WXS.read_text(encoding="utf-8"),
+                              re.S))
+    assert actions["FinishInstall"] == "asyncNoWait" and actions["LaunchApp"] == "asyncNoWait"
+    assert actions["CloseRunningApp"] == "ignore"  # this one must finish before the files are replaced
+
+
 def test_msi_is_per_user_and_replaces_older_versions():
     wxs = WXS.read_text(encoding="utf-8")
     assert 'Scope="perUser"' in wxs and "<MajorUpgrade" in wxs and "DowngradeErrorMessage" in wxs

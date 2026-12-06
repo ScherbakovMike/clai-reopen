@@ -82,7 +82,9 @@
                   ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot; installer close" />
     <CustomAction Id="CleanUpBeforeRemove" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
                   ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot; installer remove" />
-    <CustomAction Id="FinishInstall" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+    <!-- not waited for: it may start the background watcher again, which runs until sign-out, and
+         Windows Installer would otherwise wait for it (it stays in the custom action's job) -->
+    <CustomAction Id="FinishInstall" Directory="INSTALLFOLDER" Execute="immediate" Return="asyncNoWait"
                   ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot; installer finish" />
     <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" Return="asyncNoWait"
                   ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot;" />
