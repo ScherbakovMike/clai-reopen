@@ -49,7 +49,7 @@ def _is_ours(h) -> bool:
     return isinstance(h, dict) and MARKER_PREFIX in str(h.get("command", ""))
 
 
-def _load(path: Path) -> dict:
+def read_settings(path: Path) -> dict:
     try:
         text = path.read_text(encoding="utf-8-sig")  # editors such as Notepad may add a BOM
     except FileNotFoundError:
@@ -99,7 +99,7 @@ def _strip_ours(data: dict) -> bool:
     return changed
 
 
-def _write(path: Path, data: dict) -> Path | None:
+def write_settings(path: Path, data: dict) -> Path | None:
     """Back up, then atomically replace. A symlinked settings.json (dotfiles) is written through: the
     link stays and its target changes. The file keeps its permission bits."""
     backup = None
@@ -122,7 +122,7 @@ def _write(path: Path, data: dict) -> Path | None:
 
 def is_installed(settings_path: Path) -> bool:
     try:
-        data = _load(settings_path)
+        data = read_settings(settings_path)
     except HookError:
         return False
     hooks = data.get("hooks")
@@ -138,7 +138,7 @@ def is_installed(settings_path: Path) -> bool:
 
 
 def install(settings_path: Path, windows: bool) -> str:
-    data = _load(settings_path)
+    data = read_settings(settings_path)
     _strip_ours(data)
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
@@ -148,7 +148,7 @@ def install(settings_path: Path, windows: bool) -> str:
         if not isinstance(groups, list):
             raise HookError(f"{settings_path}: hooks.{event} is not a list; not touching it")
         groups.append({"hooks": [entry]})
-    backup = _write(settings_path, data)
+    backup = write_settings(settings_path, data)
     notes = []
     if data.get("disableAllHooks"):
         notes.append("note: disableAllHooks is true in this file, so hooks will not run")
@@ -157,10 +157,10 @@ def install(settings_path: Path, windows: bool) -> str:
 
 
 def uninstall(settings_path: Path) -> str:
-    data = _load(settings_path)
+    data = read_settings(settings_path)
     if not _strip_ours(data):
         return f"not installed in {settings_path}"
-    backup = _write(settings_path, data)
+    backup = write_settings(settings_path, data)
     return f"removed from {settings_path}" + (f" (backup: {backup.name})" if backup else "")
 
 

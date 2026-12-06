@@ -86,6 +86,47 @@ itself, and an older one is refused. The program does the rest, run by the insta
 - **Before an uninstall**, `remove` closes clai-reopen the same way and turns startup at sign-in off if
   it points at the installed copy. Settings and history stay, as with the zip.
 
+## Updates
+
+Once a day (when **Check for new versions** is on) clai-reopen asks GitHub's API for the latest release,
+with the answer's ETag, so an unchanged answer costs nothing. A newer version is offered in the window,
+in the tray icon's menu and, while the window is hidden, once in a notification. Settings → **Check now**
+asks at once.
+
+Installing it:
+
+1. The release file for this system and this kind of install is downloaded from the release, into
+   `updates/` in the state folder. It must match the SHA-256 GitHub publishes for it (the asset's
+   digest, or the release's `SHA256SUMS` file); otherwise it is deleted and nothing changes.
+2. It is installed the way the running copy was:
+   - **Installed with the `.msi`** (Windows): the installer runs. It closes clai-reopen and starts the
+     background watcher again, as when you run a newer `.msi` yourself.
+   - **Unzipped** (Windows, macOS, the Linux `.tar.gz`): the new archive is unpacked next to the old
+     programs, and the new program must report the new version. Then the running programs are renamed
+     to `*.old` and the new ones take their place (if anything fails, the old ones are put back). Only
+     the programs are replaced; other files in the folder are left alone.
+   - **The `.deb` or `.rpm`**: `apt-get`, `dnf`, `zypper` or `rpm` installs the new package, through
+     `pkexec` (the window) or `sudo` (a terminal).
+   - **pipx or source**: nothing is downloaded; the window says which command updates it.
+3. clai-reopen restarts: the background watcher (hidden, or with its window open, as before) or the
+   window. The next start deletes the `*.old` programs and the installed download.
+
+## Claude Code's retention
+
+Claude Code deletes session transcripts older than its `cleanupPeriodDays` setting (30 days by default)
+when it starts. clai-reopen reads the value Claude Code would use in each environment:
+
+1. an organization's managed settings: `managed-settings.json` and `managed-settings.d/*.json` in
+   `C:\Program Files\ClaudeCode` (Windows, and the `HKLM`/`HKCU` `SOFTWARE\Policies\ClaudeCode`
+   registry key), `/Library/Application Support/ClaudeCode` (macOS) or `/etc/claude-code` (Linux, WSL).
+   clai-reopen shows such a value and never changes it;
+2. otherwise the user's `~/.claude/settings.json` (or `CLAUDE_CONFIG_DIR`), or Claude Code's default.
+
+If sessions would be deleted after fewer than 100 years, the window asks once per start (Settings →
+Claude Code → **Ask when clai-reopen starts**). **Keep 100 years** sets `cleanupPeriodDays: 36500` in the
+user's file. Project settings (`.claude/settings.json` inside a project) can set their own value for
+that project; clai-reopen doesn't look at those.
+
 ## The restart point (epoch)
 
 "Before the restart" means before the start of the current epoch:

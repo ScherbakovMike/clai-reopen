@@ -17,13 +17,13 @@ import traceback
 from collections.abc import Callable
 from tkinter import messagebox
 
-from clai_reopen import config
+from clai_reopen import __version__, config
 from clai_reopen import tools as tools_mod
 from clai_reopen import tray as tray_mod
 from clai_reopen.detect.recheck import recheck_before_launch
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
 from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons
-from clai_reopen.gui.widgets import RoundButton, SearchBox, Segmented, has_focus, icon
+from clai_reopen.gui.widgets import LinkLabel, RoundButton, SearchBox, Segmented, has_focus, icon
 from clai_reopen.launch.resume import copy_command
 from clai_reopen.model import (
     ST_CLOSED,
@@ -48,6 +48,8 @@ HEADLINE = "Restore CLI sessions"
 COMPACT_BELOW = 760
 ALL_VIEW_LIMIT = 400
 CONFIRM_ABOVE = 10  # ask before opening more sessions than this at once
+# new versions: the first check a little after start, then hourly (GitHub itself is asked at most daily)
+UPDATE_FIRST_MS, UPDATE_EVERY_MS = 20_000, 3_600_000
 TRAY_WAIT_MS, TRAY_POLL_MS = 60_000, 2_000  # at sign-in the taskbar or panel may come up after the first scan
 SELECTABLE = (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)  # states that can be reopened
 
@@ -193,7 +195,7 @@ class App:
     def __init__(self, root: tk.Tk, autostart: bool = False, demo: bool = False, theme: str | None = None,
                  scanner: Callable[[Callable[[str], None]], list[EnvScan]] | None = None, view: int = 0,
                  resident: bool = False, tray_factory: Callable[..., Tray | None] | None = None,
-                 offer: bool = True):
+                 offer: bool = True, update_checker: Callable[[bool], object] | None = None):
         self.root = root
         self.autostart = autostart
         # offer=False (an agent started again after an update): a hidden autostart window never shows
@@ -231,6 +233,25 @@ class App:
         self._acted: dict[tuple[str, str], str] = {}
         self._popup: tk.Menu | None = None
         self._menu_vars: list[tk.BooleanVar] = []
+        # new versions (update.py): what was found, and the steps of installing it (replaceable in tests)
+        from clai_reopen import update as update_mod
+
+        self.update_release: update_mod.Release | None = None
+        self.update_bar: tk.Frame | None = None
+        self._update_bar_version: str | None = None
+        self._update_later: str | None = None  # "Later": not in this window again
+        self._update_checking = self._updating = False
+        self._update_job = None
+        self._update_checker = update_checker or (lambda force: update_mod.check(force=force))
+        self._update_download = update_mod.download
+        self._update_install = lambda plan, file, version: update_mod.install(plan, file, version, gui=True)
+        self._ask = messagebox.askokcancel
+        # Claude Code's own retention (retention.py): asked once per start, after the first scan
+        self.retention_bar: tk.Frame | None = None
+        self.retention_short: list = []  # Retention of the environments that delete sessions early
+        self._retention_asked = False
+        self._retention_status = None  # (env) -> Retention; replaceable in tests
+        self._retention_keep = None  # (env) -> message
 
         t, px = self.t, self.t.px
         # errors in Tk callbacks go to the log file (stderr is None in the windowed build)
@@ -266,6 +287,7 @@ class App:
         if self.cfg.get("tray", True):
             self.start_tray()
         self.refresh()
+        self._schedule_update_check(UPDATE_FIRST_MS)
 
     # -- layout -----------------------------------------------------------------------------------
     def _build(self):
@@ -367,8 +389,9 @@ class App:
             wraplength=max(px(180), e.width - btns.winfo_reqwidth() - px(48))), add="+")
 
     def _banner_frames(self) -> list[tk.Frame]:
-        b = getattr(self, "banner", None)
-        return [b] if b is not None and b.winfo_exists() else []
+        bars = [getattr(self, "banner", None), getattr(self, "update_bar", None),
+                getattr(self, "retention_bar", None)]
+        return [b for b in bars if b is not None and b.winfo_exists()]
 
     def _close_banner(self):
         if self.banner is not None:
@@ -396,6 +419,218 @@ class App:
             config.save(cfg)
         except OSError:
             log.warning("could not save the settings", exc_info=True)
+
+    # -- new versions -------------------------------------------------------------------------------
+    def _schedule_update_check(self, delay_ms: int):
+        if self.demo or self.closed:
+            return
+        self._update_job = self.root.after(delay_ms, self._update_tick)
+
+    def _update_tick(self):
+        self._update_job = None
+        if self.closed:
+            return
+        if self.cfg.get("update_check", True):
+            self.check_for_update()
+        self._schedule_update_check(UPDATE_EVERY_MS)
+
+    def check_for_update(self, force: bool = False):
+        """In the background. GitHub is asked at most once a day, unless forced."""
+        if self._update_checking or self.demo:
+            return
+        self._update_checking = True
+        threading.Thread(target=self._update_check_thread, args=(force,), name="clai-reopen-update-check",
+                         daemon=True).start()
+
+    def _update_check_thread(self, force: bool):
+        from clai_reopen import update
+
+        try:
+            self.q.put(("update", (self._update_checker(force), force)))
+        except update.UpdateError as exc:
+            self.q.put(("update_error", (str(exc), force)))
+        except Exception:
+            log.exception("the update check failed")
+            self.q.put(("update_error", ("the check failed (details in the log)", force)))
+
+    def on_update_found(self, rel, force: bool = False):
+        """A newer release (or None): offer it in the window, the tray menu and, once, a notification."""
+        from clai_reopen import update
+
+        self._update_checking = False
+        if rel is None:
+            if force:
+                self.flash(f"clai-reopen {__version__} is up to date.")
+            return
+        if update.is_skipped(rel.version) and not force:
+            return
+        self.update_release = rel
+        if force:
+            self._update_later = None
+        self._set_tray_items()
+        self._show_update_bar()
+        hidden = self.hidden_to_tray or not self.root.winfo_viewable()
+        if self.tray is not None and hidden and update.should_notify(rel.version):
+            self.tray.notify(f"clai-reopen {rel.version} is available",
+                             f"You have {__version__}. Click to see what's new and install it.")
+            update.mark_notified(rel.version)
+
+    def _set_tray_items(self):
+        rel = self.update_release
+        if self.tray is not None and hasattr(self.tray, "set_items"):
+            self.tray.set_items(tray_mod.menu(APP_TITLE, f"Update to {rel.version}…" if rel else None))
+
+    def _show_update_bar(self):
+        from clai_reopen import update
+
+        rel = self.update_release
+        if rel is None or self.closed or self._update_later == rel.version:
+            return
+        if self.update_bar is not None and self.update_bar.winfo_exists():
+            if self._update_bar_version == rel.version:
+                return
+            self.update_bar.destroy()
+        plan = update.plan_for(rel)
+        t, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        bg = c["row_focus"]
+        b = self.update_bar = tk.Frame(self.root, bg=bg, highlightthickness=1, highlightbackground=c["border"])
+        self._update_bar_version = rel.version
+        b.pack(fill="x", padx=px(18 if self.compact else 28), pady=(px(4), px(4)), after=self.header)
+        b.columnconfigure(0, weight=1)
+        text = tk.Frame(b, bg=bg)
+        text.grid(row=0, column=0, sticky="w", padx=(px(14), px(10)), pady=px(10))
+        tk.Label(text, text=f"clai-reopen {rel.version} is available", font=f["body_bold"], fg=c["text"], bg=bg,
+                 anchor="w").pack(anchor="w")
+        line = tk.Frame(text, bg=bg)
+        line.pack(anchor="w", pady=(px(2), 0))
+        self.update_hint = tk.Label(line, text=self._update_hint_text(plan), font=f["small"], fg=c["muted"], bg=bg,
+                                    anchor="w", justify="left")
+        self.update_hint.pack(side="left")
+        LinkLabel(line, t, "What's new", rel.page, font=f["small"], bg=bg).pack(side="left", padx=(px(8), 0))
+        btns = tk.Frame(b, bg=bg)
+        btns.grid(row=0, column=1, sticky="e", padx=(0, px(12)))
+        self.update_skip_btn = RoundButton(btns, t, "Skip this version", self._update_skip, kind="link", bg=bg,
+                                           font=f["body_bold"], height=30)
+        self.update_skip_btn.pack(side="left", padx=(0, px(10)))
+        self.update_later_btn = RoundButton(btns, t, "Later", self._update_dismiss, kind="link", bg=bg,
+                                            font=f["body_bold"], height=30)
+        self.update_later_btn.pack(side="left", padx=(0, px(10)))
+        self.update_install_btn = RoundButton(btns, t, "Install" if plan.automatic else "Download",
+                                              self.install_update, kind="primary", bg=bg, height=32)
+        self.update_install_btn.pack(side="left")
+
+    @staticmethod
+    def _update_hint_text(plan) -> str:
+        if plan.automatic:
+            return f"You have {__version__}."
+        return f"You have {__version__}. {plan.reason}"
+
+    def _close_update_bar(self):
+        if self.update_bar is not None:
+            self.update_bar.destroy()
+            self.update_bar = None
+            self._update_bar_version = None
+
+    def _update_dismiss(self):
+        if self.update_release is not None:
+            self._update_later = self.update_release.version
+        self._close_update_bar()
+
+    def _update_skip(self):
+        from clai_reopen import update
+
+        if self.update_release is not None:
+            update.skip(self.update_release.version)
+        self.update_release = None
+        self._close_update_bar()
+        self._set_tray_items()
+
+    def _set_update_busy(self, busy: bool, text: str):
+        self._updating = busy
+        if self.update_bar is None or not self.update_bar.winfo_exists():
+            return
+        self.update_hint.configure(text=text)
+        for btn in (self.update_install_btn, self.update_skip_btn, self.update_later_btn):
+            btn.configure_button(enabled=not busy)
+
+    def install_update(self):
+        """Download the new version, check it, and install it the way this copy was installed."""
+        from clai_reopen import update
+
+        rel = self.update_release
+        if rel is None or self._updating:
+            return
+        plan = update.plan_for(rel)
+        if plan.asset is None:
+            import webbrowser
+
+            webbrowser.open(rel.page)
+            return
+        size = f" ({plan.asset.size / 1e6:.0f} MB)" if plan.asset.size else ""
+        if not self._ask(APP_TITLE, f"Install clai-reopen {rel.version}?\n\nIt is downloaded from GitHub{size} and "
+                                    f"checked against its published checksum. {plan.describe()}", parent=self.root):
+            return
+        if self.update_bar is None or not self.update_bar.winfo_exists():
+            self._update_later = None
+            self._show_update_bar()
+        self._set_update_busy(True, "Downloading…")
+        threading.Thread(target=self._install_thread, args=(rel, plan), name="clai-reopen-update",
+                         daemon=True).start()
+
+    def _install_thread(self, rel, plan):
+        from clai_reopen import update
+
+        last = [-2]
+
+        def progress(done: int, total: int):
+            pct = 100 * done // total if total else -1
+            if pct != last[0]:
+                last[0] = pct
+                self.q.put(("update_progress", pct))
+
+        try:
+            file = self._update_download(rel, plan.asset, progress)
+            self.q.put(("update_progress", plan.kind))
+            self.q.put(("update_done", self._update_install(plan, file, rel.version)))
+        except update.UpdateError as exc:
+            self.q.put(("update_failed", str(exc)))
+        except Exception:
+            log.exception("installing the update failed")
+            self.q.put(("update_failed", "Installing the new version failed (details in the log)."))
+
+    def _on_update_progress(self, what):
+        if isinstance(what, int):
+            self._set_update_busy(True, f"Downloading… {what}%" if what >= 0 else "Downloading…")
+        elif what == "msi":
+            self._set_update_busy(True, "Starting the installer…")
+        elif what in ("deb", "rpm"):
+            self._set_update_busy(True, "Installing the package (your system may ask for your password)…")
+        else:
+            self._set_update_busy(True, "Installing…")
+
+    def _on_update_done(self, outcome: str):
+        if outcome == "started":  # the Windows installer: it closes this window and starts the new version
+            self._set_update_busy(True, "The installer is running: clai-reopen closes while it works and starts "
+                                        "again afterwards.")
+            self.root.after(60_000, lambda: self._set_update_busy(False, "If the installer was cancelled, click "
+                                                                        "Install to try again."))
+            return
+        self.restart_for_update()
+
+    def _on_update_failed(self, msg: str):
+        self._set_update_busy(False, f"You have {__version__}.")
+        messagebox.showerror(APP_TITLE, msg, parent=self.root)
+
+    def restart_for_update(self):
+        """The new version is in place: start it (the same way: the background watcher, the window) and quit."""
+        from clai_reopen import update
+
+        shown = not self.hidden_to_tray and self.root.winfo_viewable()
+        log.info("restarting with the new version")
+        if not self.demo:
+            update.restart(agent=self.resident, show=bool(shown))
+        self.stop_agent = True
+        self.quit()
 
     def _build_empty(self):
         t, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
@@ -687,9 +922,31 @@ class App:
             what, msg = payload
             self.flash(f"{what} failed.", error=True)
             messagebox.showerror(APP_TITLE, msg, parent=self.root)
+        elif kind == "update":
+            self.on_update_found(*payload)
+        elif kind == "update_error":
+            self._update_checking = False
+            msg, force = payload
+            if force:
+                self.flash(f"Couldn't check for a new version: {msg}", error=True)
+        elif kind == "update_progress":
+            self._on_update_progress(payload)
+        elif kind == "update_done":
+            self._on_update_done(payload)
+        elif kind == "update_failed":
+            self._on_update_failed(payload)
+        elif kind == "retention":
+            self.on_retention(payload)
+        elif kind == "retention_done":
+            self._on_retention_kept(*payload)
+        elif kind == "restart":  # `clai-reopen update` installed a new version
+            self.restart_for_update()
         elif kind == "tray":
             if payload == tray_mod.OPEN:
                 self.show()
+            elif payload == tray_mod.UPDATE:
+                self.show()
+                self.root.after_idle(self.install_update)
             elif payload == tray_mod.QUIT:
                 self.stop_agent = True
                 self.quit()
@@ -743,6 +1000,8 @@ class App:
         self.seg.set(index=self.view)
         self._apply_compact(force=True)
         self.render()
+        if first:
+            self._check_retention(scans)
         if self.autostart and not self.revealed:
             if n_pre and self.offer:
                 self.reveal()
@@ -750,6 +1009,117 @@ class App:
                 self._autostart_retry_or_close()
             else:
                 self._nothing_to_show()
+
+    # -- Claude Code's retention -----------------------------------------------------------------------
+    def _check_retention(self, scans: list[EnvScan]):
+        """Once per start: does Claude Code delete sessions sooner than clai-reopen could reopen them?
+        Read on a worker thread (a WSL distro's settings are read over the network share)."""
+        if self.demo or self._retention_asked or not self.cfg.get("retention_ask", True):
+            return
+        self._retention_asked = True
+        from clai_reopen import retention
+
+        envs = [s.env for s in scans]
+        check = self._retention_status or retention.status
+
+        def work():
+            try:
+                found = [st for st in map(check, retention.envs_with_claude(envs)) if st.too_short]
+            except Exception:
+                log.exception("reading Claude Code's retention failed")
+                return
+            self.q.put(("retention", found))
+
+        threading.Thread(target=work, name="retention", daemon=True).start()
+
+    def on_retention(self, short: list):
+        """Ask to keep sessions longer, in a bar under the header: Keep, Not now, or Don't ask again (the
+        same switch is in Settings > Claude Code)."""
+        from clai_reopen import retention
+
+        self.retention_short = short
+        if not short or self.closed:
+            return
+        if self.retention_bar is not None and self.retention_bar.winfo_exists():
+            self.retention_bar.destroy()
+        t, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        bg = c["row_focus"]
+        b = self.retention_bar = tk.Frame(self.root, bg=bg, highlightthickness=1, highlightbackground=c["border"])
+        b.pack(fill="x", padx=px(18 if self.compact else 28), pady=(px(4), px(4)), after=self.header)
+        b.columnconfigure(0, weight=1)
+        text = tk.Frame(b, bg=bg)
+        text.grid(row=0, column=0, sticky="w", padx=(px(14), px(10)), pady=px(10))
+        shortest = min(st.days for st in short)
+        tk.Label(text, text=f"Claude Code deletes sessions after {retention.describe(shortest)}",
+                 font=f["body_bold"], fg=c["text"], bg=bg, anchor="w").pack(anchor="w")
+        hint = tk.Label(text, text="Deleted sessions can't be reopened.", font=f["small"], fg=c["muted"], bg=bg,
+                        anchor="w", justify="left")
+        hint.pack(anchor="w", pady=(px(2), 0))
+        btns = tk.Frame(b, bg=bg)
+        btns.grid(row=0, column=1, sticky="e", padx=(0, px(12)))
+        RoundButton(btns, t, "Don't ask again", self._retention_never, kind="link", bg=bg, font=f["body_bold"],
+                    height=30).pack(side="left", padx=(0, px(10)))
+        RoundButton(btns, t, "Not now", self._close_retention_bar, kind="link", bg=bg, font=f["body_bold"],
+                    height=30).pack(side="left", padx=(0, px(10)))
+        self.retention_keep_btn = RoundButton(btns, t, f"Keep {retention.describe(retention.KEEP_DAYS)}",
+                                              self.keep_sessions, kind="primary", bg=bg, height=32,
+                                              tooltip="Sets cleanupPeriodDays in Claude Code's settings.json")
+        self.retention_keep_btn.pack(side="left")
+        b.bind("<Configure>", lambda e: hint.configure(
+            wraplength=max(px(180), e.width - btns.winfo_reqwidth() - px(48))), add="+")
+
+    def _close_retention_bar(self):
+        if self.retention_bar is not None:
+            self.retention_bar.destroy()
+            self.retention_bar = None
+
+    def _retention_never(self):
+        cfg = config.load()
+        cfg["retention_ask"] = False
+        try:
+            config.save(cfg)
+        except OSError as exc:
+            messagebox.showerror(APP_TITLE, f"Could not save the settings: {exc}", parent=self.root)
+            return
+        self.cfg = cfg
+        self._close_retention_bar()
+        self.flash("Not asking again. Settings > Claude Code can still change it.")
+
+    def keep_sessions(self):
+        """Set cleanupPeriodDays to 100 years where it is shorter (worker thread: WSL is a network share)."""
+        from clai_reopen import hook, retention
+
+        short = list(self.retention_short)
+        if not short:
+            return
+        self.retention_keep_btn.configure_button(enabled=False)
+        keep = self._retention_keep or retention.keep
+
+        def work():
+            done, failed = [], []
+            for st in short:
+                try:
+                    keep(st.env)
+                    done.append(st.env.label)
+                except (hook.HookError, OSError) as exc:
+                    failed.append(f"{st.env.label}: {exc}")
+                except Exception as exc:
+                    log.exception("changing Claude Code's retention failed")
+                    failed.append(f"{st.env.label}: {exc}")
+            self.q.put(("retention_done", (done, failed)))
+
+        threading.Thread(target=work, name="retention-keep", daemon=True).start()
+
+    def _on_retention_kept(self, done: list[str], failed: list[str]):
+        from clai_reopen import retention
+
+        self.retention_short = []
+        self._close_retention_bar()
+        if done:
+            self.flash(f"Claude Code now keeps sessions for {retention.describe(retention.KEEP_DAYS)}.")
+        if failed:
+            messagebox.showerror(APP_TITLE, "Couldn't change how long Claude Code keeps sessions:\n\n"
+                                 + "\n".join(failed), parent=self.root)
 
     def _all_candidates(self) -> list[Candidate]:
         return [c for s in self.scans for c in (*s.candidates, *s.sessions)]
@@ -790,6 +1160,8 @@ class App:
         if self.tray is not None or self._tray_factory is None or self.closed:
             return
         self.tray = self._tray_factory(APP_TITLE, lambda ev: self.q.put(("tray", ev)))
+        if self.update_release is not None:
+            self._set_tray_items()
 
     def stop_tray(self):
         t, self.tray = self.tray, None
@@ -872,8 +1244,9 @@ class App:
         if t is not None:
             t.stop()
         try:
-            if getattr(self, "_poll_job", None):
-                self.root.after_cancel(self._poll_job)  # else Tcl reports the dead callback if it fires
+            for job in (getattr(self, "_poll_job", None), self._update_job):
+                if job:
+                    self.root.after_cancel(job)  # else Tcl reports the dead callback if it fires
             self.root.destroy()
         except tk.TclError:
             pass
@@ -1260,7 +1633,8 @@ class App:
 
         SettingsDialog(self.root, self.t, self.scans, on_saved=self._settings_saved, demo=self.demo,
                        tray_missing=self._tray_factory is not None and self.cfg.get("tray", True)
-                       and not self._in_tray())
+                       and not self._in_tray(), checker=self._update_checker,
+                       on_update=lambda rel: self.on_update_found(rel, force=True))
 
     def _settings_saved(self):
         from clai_reopen import autostart as startup
@@ -1306,7 +1680,8 @@ def run_window(autostart: bool = False, demo: bool = False, theme: str | None = 
 
         try:  # "quit" comes from the Windows installer: like Quit in the tray menu
             server = instance.Server(lambda: app.q.put(("tray", tray_mod.OPEN)),
-                                     on_quit=lambda: app.q.put(("tray", tray_mod.QUIT)), agent=resident)
+                                     on_quit=lambda: app.q.put(("tray", tray_mod.QUIT)), agent=resident,
+                                     on_restart=lambda: app.q.put(("restart", None)))
         except OSError as exc:
             log.warning("a second launch will open a second window: %s", exc)
     try:

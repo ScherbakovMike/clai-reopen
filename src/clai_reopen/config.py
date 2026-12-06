@@ -23,6 +23,11 @@ DEFAULTS: dict[str, Any] = {
     # An icon in the system tray (menu bar on macOS) while the window or the background agent runs:
     # minimizing hides the window there, and the agent's window goes there when closed.
     "tray": True,
+    # Ask GitHub once a day for a newer release, and offer it (the window, the tray menu, a notification).
+    "update_check": True,
+    # Ask, when the window opens, to keep Claude Code's sessions longer if it deletes them after fewer than
+    # 100 years (its cleanupPeriodDays setting). Settings > Claude Code has the switch and the same change.
+    "retention_ask": True,
     # Keep a shell open in the tab after claude exits.
     "keep_shell_open": True,
     # Window theme: "auto" (follow the OS) | "light" | "dark"

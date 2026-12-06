@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import sys
+import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
@@ -19,6 +20,7 @@ from clai_reopen import (
     config,
     hook,
     paths,
+    retention,
     tray,
 )
 from clai_reopen.gui.theme import Theme, title_bar
@@ -33,8 +35,8 @@ LINUX_TERMINALS = ["auto", "gnome-terminal", "ptyxis", "konsole", "xfce4-termina
                    "alacritty", "foot", "tilix", "ghostty", "x-terminal-emulator", "tmux"]
 THEMES = [("auto", "Match system"), ("light", "Light"), ("dark", "Dark")]
 LOOKBACK_MIN, LOOKBACK_MAX = 1, 168  # hours
-AUTOSTART_HINT = ("After each restart it checks for interrupted sessions and shows this window only if there "
-                  "is something to reopen. Just for your account: no administrator rights needed.")
+AUTOSTART_HINT = ("After a restart it offers the sessions that were open, if there are any. No administrator "
+                  "rights needed.")
 AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in clai-reopen on Windows, which "
                       "also covers your WSL distros.")
 
@@ -42,15 +44,13 @@ AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in c
 def tray_hint(missing: bool) -> str:
     """What the tray switch does, and why no icon may be showing."""
     if sys.platform == "darwin":  # minimizing goes to the Dock, as on every Mac
-        text = ("Click the icon to open the window. While clai-reopen watches in the background, closing the "
-                "window puts it there.")
+        text = "Click it to open the window; closing the background watcher's window puts it there."
     else:
-        text = ("Minimize the window to put it there, and click the icon to bring it back. While clai-reopen "
-                "watches in the background, closing the window puts it there too.")
+        text = "Minimizing (or closing, while it watches in the background) puts the window there."
     if sys.platform.startswith("linux"):
-        text += " Needs a desktop with a tray (on GNOME, the AppIndicator extension)."
+        text += " Needs a desktop with a tray (GNOME: the AppIndicator extension)."
     if missing:
-        text += " No tray icon is showing on this desktop right now."
+        text += " No tray icon is showing right now."
     return text
 
 
@@ -116,10 +116,13 @@ class CheckRow(tk.Frame):
 
 class SettingsDialog(tk.Toplevel):
     def __init__(self, master, theme: Theme, scans: list[EnvScan], on_saved=None, demo: bool = False,
-                 tray_missing: bool = False):
+                 tray_missing: bool = False, checker=None, on_update=None):
         super().__init__(master)
         self.t = theme
         self.demo = demo
+        self.checker = checker  # (force) -> a newer Release or None; raises update.UpdateError
+        self.on_update = on_update  # a newer release was found by "Check now"
+        self._check_result = None
         c, px, f = theme.c, theme.px, theme.fonts
         self.title("clai-reopen settings" + (" (demo: not saved)" if demo else ""))
         self.configure(bg=c["window"])
@@ -139,6 +142,12 @@ class SettingsDialog(tk.Toplevel):
         RoundButton(fi, theme, "Cancel", self.destroy, bg=c["chrome"], height=38, font=f["button2"]).pack(
             side="right", padx=(0, px(10)))
 
+        # the tabs stay put; the pages below them scroll if the screen is too short (many WSL distros)
+        top = tk.Frame(self, bg=c["window"])
+        top.pack(fill="x", padx=px(28), pady=(px(20), px(6)))
+        tk.Label(top, text="Settings", font=f["h1_compact"], fg=c["text"], bg=c["window"]).pack(anchor="w")
+        self.tabs = Segmented(top, theme, [name for name, _ in self.PAGES], self.show_page)
+        self.tabs.pack(anchor="w", pady=(px(14), 0))
         holder = tk.Frame(self, bg=c["window"])
         holder.pack(fill="both", expand=True)
         self.canvas = tk.Canvas(holder, bg=c["window"], highlightthickness=0, bd=0)
@@ -146,28 +155,85 @@ class SettingsDialog(tk.Toplevel):
         inner = tk.Frame(self.canvas, bg=c["window"])
         self.canvas.create_window(0, 0, window=inner, anchor="nw")
         body = tk.Frame(inner, bg=c["window"])
-        body.pack(fill="both", expand=True, padx=px(28), pady=(px(22), px(8)))
-        tk.Label(body, text="Settings", font=f["h1_compact"], fg=c["text"], bg=c["window"]).pack(anchor="w")
+        body.pack(fill="both", expand=True, padx=px(28), pady=(px(8), px(20)))
+        # every page in the same cell: the dialog keeps the size of the largest, so switching doesn't jump
+        self.pages: list[tk.Frame] = []
+        for _name, build in self.PAGES:
+            page = tk.Frame(body, bg=c["window"])
+            page.grid(row=0, column=0, sticky="nsew")
+            getattr(self, build)(page, scans, tray_missing)
+            self.pages.append(page)
+        self.show_page(0)
 
-        self._section(body, "Startup")
-        self.c_autostart = CheckRow(body, theme, "Start clai-reopen when I sign in", autostart.is_enabled(),
+        self._fit_to_screen(holder, inner, foot)
+        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Return>", lambda e: self.save())
+        x = master.winfo_rootx() + max(0, (master.winfo_width() - self.winfo_reqwidth()) // 2)
+        y = master.winfo_rooty() + max(0, (master.winfo_height() - self.winfo_reqheight()) // 3)
+        x = max(0, min(x, self.winfo_screenwidth() - self.winfo_reqwidth()))
+        y = max(0, min(y, self.winfo_screenheight() - self.winfo_reqheight() - px(80)))
+        self.geometry(f"+{x}+{y}")
+        self.tabs.focus_set()
+        if master.winfo_viewable():  # a transient of a hidden window stays hidden: waiting would hang
+            try:
+                self.wait_visibility()  # X11: grabbing a window that is not mapped yet fails
+                self.grab_set()
+            except tk.TclError:
+                pass
+
+    PAGES = [("General", "_page_general"), ("Reopening", "_page_reopening"), ("Claude Code", "_page_claude"),
+             ("About", "_page_about")]
+
+    def show_page(self, index: int):
+        self.pages[index].tkraise()
+        if self.tabs.selected != index:
+            self.tabs.set(index=index)
+
+    def _page_general(self, page: tk.Frame, scans, tray_missing: bool):
+        theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        self.c_autostart = CheckRow(page, theme, "Start clai-reopen when I sign in", autostart.is_enabled(),
                                     AUTOSTART_HINT_WSL if paths.is_wsl() else AUTOSTART_HINT)
-        self.c_autostart.pack(anchor="w", fill="x")
-        self.c_resident = CheckRow(body, theme, "Keep watching in the background",
+        self.c_autostart.pack(anchor="w", fill="x", pady=(px(6), 0))
+        self.c_resident = CheckRow(page, theme, "Keep watching in the background",
                                    bool(self.cfg.get("agent_resident", True)),
-                                   "Remembers which sessions are open once a minute, so they can be found even "
-                                   "after Claude tidies up its own records. Recommended.")
-        self.c_resident.pack(anchor="w", fill="x", pady=(px(10), 0))
-        self.c_tray = CheckRow(body, theme, f"Show an icon in the {tray.place()}", bool(self.cfg.get("tray", True)),
+                                   "Notes which sessions are open once a minute. Recommended.")
+        self.c_resident.pack(anchor="w", fill="x", pady=(px(12), 0))
+        self.c_tray = CheckRow(page, theme, f"Show an icon in the {tray.place()}", bool(self.cfg.get("tray", True)),
                                tray_hint(tray_missing))
-        self.c_tray.pack(anchor="w", fill="x", pady=(px(10), 0))
+        self.c_tray.pack(anchor="w", fill="x", pady=(px(12), 0))
+        self.c_update = CheckRow(page, theme, "Check for new versions", bool(self.cfg.get("update_check", True)),
+                                 "Asks GitHub once a day and offers a new version. Sends nothing about you.")
+        self.c_update.pack(anchor="w", fill="x", pady=(px(12), 0))
+        urow = tk.Frame(page, bg=c["window"])
+        urow.pack(anchor="w", fill="x", pady=(px(4), 0), padx=(px(32), 0))
+        self.check_btn = RoundButton(urow, theme, "Check now", self.check_now, kind="link", font=f["small_bold"],
+                                     height=24)
+        self.check_btn.pack(side="left")
+        self.check_label = tk.Label(urow, text="", font=f["small"], fg=c["muted"], bg=c["window"], justify="left",
+                                    wraplength=px(380))
+        self.check_label.pack(side="left", padx=px(10))
+        if self.demo or self.checker is None:
+            self.check_btn.configure_button(enabled=False)
 
-        self._section(body, "Reopening")
-        self.c_keep = CheckRow(body, theme, "Keep the terminal tab open after the session ends",
+        row = tk.Frame(page, bg=c["window"])
+        row.pack(anchor="w", fill="x", pady=(px(18), 0))
+        tk.Label(row, text="Theme", font=f["body"], fg=c["text"], bg=c["window"]).pack(side="left",
+                                                                                      padx=(0, px(14)))
+        self.theme_values = [k for k, _ in THEMES]
+        cur_theme = self.cfg.get("theme", "auto")
+        self.theme_seg = Segmented(row, theme, [lbl for _, lbl in THEMES], lambda i: None)
+        self.theme_seg.set(index=self.theme_values.index(cur_theme) if cur_theme in self.theme_values else 0)
+        self.theme_seg.pack(side="left")
+        tk.Label(page, text="The theme applies the next time the window opens.", font=f["small"], fg=c["muted"],
+                 bg=c["window"]).pack(anchor="w", pady=(px(4), 0))
+
+    def _page_reopening(self, page: tk.Frame, scans, tray_missing: bool):
+        theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        self.c_keep = CheckRow(page, theme, "Keep the terminal tab open after the session ends",
                                bool(self.cfg.get("keep_shell_open", True)))
-        self.c_keep.pack(anchor="w", fill="x")
-        row = tk.Frame(body, bg=c["window"])
-        row.pack(anchor="w", fill="x", pady=(px(12), 0))
+        self.c_keep.pack(anchor="w", fill="x", pady=(px(6), 0))
+        row = tk.Frame(page, bg=c["window"])
+        row.pack(anchor="w", fill="x", pady=(px(16), 0))
         tk.Label(row, text="Also list sessions active up to", font=f["body"], fg=c["text"], bg=c["window"]).pack(
             side="left")
         self.v_lookback = tk.StringVar(value=str(self.cfg.get("lookback_hours", 12)))
@@ -181,72 +247,80 @@ class SettingsDialog(tk.Toplevel):
         key, choices = TERMINALS.get(sys.platform, ("linux", [(x, x) for x in LINUX_TERMINALS]))
         self.term_key = key
         current = str(self.cfg.get("terminal", {}).get(key, "auto"))
-        tk.Label(body, text="Open sessions in", font=f["body"], fg=c["text"], bg=c["window"]).pack(
-            anchor="w", pady=(px(14), px(6)))
+        tk.Label(page, text="Open sessions in", font=f["body"], fg=c["text"], bg=c["window"]).pack(
+            anchor="w", pady=(px(18), px(6)))
         self.term_values = [k for k, _ in choices]
         self.term_seg: Segmented | None = None
         self.v_term: tk.StringVar | None = None
         if len(choices) <= 3:
             idx = self.term_values.index(current) if current in self.term_values else 0
-            self.term_seg = Segmented(body, theme, [lbl for _, lbl in choices], lambda i: None)
+            self.term_seg = Segmented(page, theme, [lbl for _, lbl in choices], lambda i: None)
             self.term_seg.set(index=idx)
             self.term_seg.pack(anchor="w")
         else:
             self.v_term = tk.StringVar(value=current)
-            om = tk.OptionMenu(body, self.v_term, *self.term_values)
+            om = tk.OptionMenu(page, self.v_term, *self.term_values)
             om.configure(font=f["body"], bg=c["btn_bg"], fg=c["text"], activebackground=c["btn_hover"],
                          activeforeground=c["text"], relief="flat", highlightthickness=1,
                          highlightbackground=c["btn_border"])
             om["menu"].configure(font=f["body"], bg=c["window"], fg=c["text"])
             om.pack(anchor="w")
 
-        self._section(body, "Appearance")
-        self.theme_values = [k for k, _ in THEMES]
-        cur_theme = self.cfg.get("theme", "auto")
-        self.theme_seg = Segmented(body, theme, [lbl for _, lbl in THEMES], lambda i: None)
-        self.theme_seg.set(index=self.theme_values.index(cur_theme) if cur_theme in self.theme_values else 0)
-        self.theme_seg.pack(anchor="w")
-        tk.Label(body, text="Applies the next time the window opens.", font=f["small"], fg=c["muted"],
-                 bg=c["window"]).pack(anchor="w", pady=(px(4), 0))
+    def _heading(self, page: tk.Frame, text: str, hint: str, top: int):
+        c, px, f = self.t.c, self.t.px, self.t.fonts
+        tk.Label(page, text=text, font=f["body_bold"], fg=c["text"], bg=c["window"]).pack(anchor="w",
+                                                                                         pady=(px(top), 0))
+        tk.Label(page, text=hint, font=f["small"], fg=c["muted"], bg=c["window"], justify="left",
+                 wraplength=px(500)).pack(anchor="w", pady=(px(2), px(8)))
 
-        self._section(body, "Tracking hook (optional)")
-        tk.Label(body, text="Adds a small SessionStart/SessionEnd hook to Claude's settings in that environment, so "
-                            "sessions you closed yourself are never offered. Without it detection still works.",
-                 font=f["small"], fg=c["muted"], bg=c["window"], justify="left", wraplength=px(500)).pack(
-            anchor="w", pady=(0, px(8)))
+    def _page_claude(self, page: tk.Frame, scans, tray_missing: bool):
+        """Claude Code's settings.json in each environment: how long it keeps sessions, and the hook."""
+        theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        self._heading(page, "Keep sessions", "Claude Code deletes old sessions (cleanupPeriodDays, 30 days unless "
+                                             "set). Deleted sessions can't be reopened.", 6)
+        self.c_retention_ask = CheckRow(page, theme, "Ask when clai-reopen starts",
+                                        bool(self.cfg.get("retention_ask", True)))
+        self.c_retention_ask.pack(anchor="w", fill="x", pady=(0, px(6)))
+        self.retention_rows = {}
+        envs = [] if self.demo else retention.envs_with_claude([s.env for s in scans])
+        for env in envs:
+            rr = tk.Frame(page, bg=c["window"])
+            rr.pack(fill="x", pady=px(3))
+            tk.Label(rr, text=env.label, font=f["body_bold"], fg=c["text"], bg=c["window"]).pack(side="left")
+            lbl = tk.Label(rr, text="", font=f["small"], bg=c["window"])
+            lbl.pack(side="left", padx=px(10))
+            btn = RoundButton(rr, theme, f"Keep {retention.describe(retention.KEEP_DAYS)}",
+                              lambda e=env: self._keep_sessions(e), height=30, font=f["small"], min_width=84)
+            self.retention_rows[env.env_id] = (lbl, btn)
+            self._show_retention(env)
+        if not envs and not self.demo:
+            tk.Label(page, text="Environments with Claude Code appear here once the first scan has finished.",
+                     font=f["small"], fg=c["muted"], bg=c["window"]).pack(anchor="w")
+
+        self._heading(page, "Tracking hook",
+                      "Optional. A small hook in Claude's settings records when sessions start and end, so a "
+                      "session you closed yourself is never offered. Detection works without it.", 20)
         self.hook_rows = {}
         for s in scans:
-            hr = tk.Frame(body, bg=c["window"])
+            hr = tk.Frame(page, bg=c["window"])
             hr.pack(fill="x", pady=px(3))
             tk.Label(hr, text=s.env.label, font=f["body_bold"], fg=c["text"], bg=c["window"]).pack(side="left")
-            installed = (not demo) and hook.is_installed(hook.settings_path_for(s.env))
+            installed = (not self.demo) and hook.is_installed(hook.settings_path_for(s.env))
             lbl = tk.Label(hr, text="", font=f["small"], bg=c["window"])
             lbl.pack(side="left", padx=px(10))
             btn = RoundButton(hr, theme, "", lambda e=s.env: self._hook(e), height=30, font=f["small"], min_width=84)
             btn.pack(side="right")
-            if demo:
+            if self.demo:
                 btn.configure_button(enabled=False)
             self.hook_rows[s.env.env_id] = (lbl, btn)
             self._show_hook(s.env.env_id, installed)
+        if not scans:
+            tk.Label(page, text="Environments appear here once the first scan has finished.", font=f["small"],
+                     fg=c["muted"], bg=c["window"]).pack(anchor="w")
 
-        self._section(body, "About")
-        self._about(body)
-
-        self._fit_to_screen(holder, inner, foot)
-        self.bind("<Escape>", lambda e: self.destroy())
-        self.bind("<Return>", lambda e: self.save())
-        x = master.winfo_rootx() + max(0, (master.winfo_width() - self.winfo_reqwidth()) // 2)
-        y = master.winfo_rooty() + max(0, (master.winfo_height() - self.winfo_reqheight()) // 3)
-        x = max(0, min(x, self.winfo_screenwidth() - self.winfo_reqwidth()))
-        y = max(0, min(y, self.winfo_screenheight() - self.winfo_reqheight() - px(80)))
-        self.geometry(f"+{x}+{y}")
-        self.c_autostart.box.focus_set()
-        if master.winfo_viewable():  # a transient of a hidden window stays hidden: waiting would hang
-            try:
-                self.wait_visibility()  # X11: grabbing a window that is not mapped yet fails
-                self.grab_set()
-            except tk.TclError:
-                pass
+    def _page_about(self, page: tk.Frame, scans, tray_missing: bool):
+        tk.Frame(page, bg=self.t.c["window"], height=self.t.px(6)).pack()
+        self._about(page)
 
     def _fit_to_screen(self, holder: tk.Frame, inner: tk.Frame, foot: tk.Frame):
         """Size the scrolling body to its content, but no taller than the screen allows (small or highly
@@ -276,6 +350,45 @@ class SettingsDialog(tk.Toplevel):
             return self._scroll(-e.delta)
         return self._scroll(-1 if e.delta > 0 else 1) if e.delta else "break"
 
+    def check_now(self):
+        """Ask GitHub now (on a worker thread); the answer shows next to the button."""
+        checker = self.checker
+        if checker is None or self._check_result is not None:
+            return
+        self.check_btn.configure_button(enabled=False)
+        self.check_label.configure(text="Checking…", fg=self.t.c["muted"])
+        result: list[tuple[str, object]] = []
+        self._check_result = result
+
+        def work():
+            try:
+                result.append(("ok", checker(True)))
+            except Exception as exc:  # update.UpdateError, or anything unexpected: shown, never raised in Tk
+                result.append(("error", str(exc)))
+
+        threading.Thread(target=work, name="clai-reopen-check-now", daemon=True).start()
+        self.after(100, self._check_done)
+
+    def _check_done(self):
+        if not self.winfo_exists():
+            return
+        if not self._check_result:
+            self.after(100, self._check_done)
+            return
+        kind, value = self._check_result[0]
+        self._check_result = None
+        self.check_btn.configure_button(enabled=True)
+        c = self.t.c
+        if kind == "error":
+            self.check_label.configure(text=f"Couldn't check: {value}", fg=c["error"])
+        elif value is None:
+            self.check_label.configure(text=f"You have the latest version ({__version__}).", fg=c["success"])
+        else:
+            self.check_label.configure(text=f"Version {getattr(value, 'version', '?')} is available: it's offered at the top of the "
+                                            "window.", fg=c["text"])
+            if self.on_update:
+                self.on_update(value)
+
     def _about(self, parent):
         t = self.t
         c, f, px = t.c, t.fonts, t.px
@@ -296,10 +409,27 @@ class SettingsDialog(tk.Toplevel):
                                                                                                padx=px(8))
                 LinkLabel(row, t, label, url).pack(side="left")
 
-    def _section(self, parent, text: str):
-        t = self.t
-        tk.Label(parent, text=text.upper(), font=t.fonts["group"], fg=t.c["group"], bg=t.c["window"]).pack(
-            anchor="w", pady=(t.px(20), t.px(8)))
+    def _show_retention(self, env):
+        lbl, btn = self.retention_rows[env.env_id]
+        st = retention.status(env)
+        ok = st.days >= retention.KEEP_DAYS or st.source == "unreadable"  # unreadable: Claude doesn't clean up
+        lbl.configure(text=st.text(), fg=self.t.c["success"] if ok and st.source != "unreadable"
+                      else self.t.c["muted"])
+        if st.too_short:
+            btn.pack(side="right")
+        else:
+            btn.pack_forget()
+
+    def _keep_sessions(self, env):
+        if self.demo:
+            return
+        try:
+            msg = retention.keep(env)
+        except (hook.HookError, OSError) as exc:
+            messagebox.showerror("clai-reopen", str(exc), parent=self)
+            return
+        self._show_retention(env)
+        messagebox.showinfo("clai-reopen", msg + "\n\nClaude Code reads it the next time it starts.", parent=self)
 
     def _show_hook(self, env_id: str, installed: bool):
         lbl, btn = self.hook_rows[env_id]
@@ -341,6 +471,8 @@ class SettingsDialog(tk.Toplevel):
             term = self.v_term.get() if self.v_term is not None else "auto"
         self.cfg.setdefault("terminal", {})[self.term_key] = term
         self.cfg["theme"] = self.theme_values[self.theme_seg.selected]
+        self.cfg["update_check"] = self.c_update.value
+        self.cfg["retention_ask"] = self.c_retention_ask.value
         try:
             config.save(self.cfg)
         except OSError as exc:

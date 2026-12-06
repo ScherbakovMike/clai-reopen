@@ -138,3 +138,62 @@ def test_stopping_removes_the_icon(session_bus):
 def test_no_session_bus_means_no_tray(monkeypatch, tmp_path):
     monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={tmp_path}/no-bus")
     assert tray_mod.create("clai-reopen", lambda e: None) is None
+
+
+class Notifications:
+    """A desktop's notification server: records Notify calls and can report a click on one."""
+
+    def __init__(self):
+        self.bus = dbus.Bus()
+        self.calls: queue.Queue = queue.Queue()
+        self.bus.export("/org/freedesktop/Notifications", self._handle)
+        self.bus.call(dbus.BUS_NAME, dbus.BUS_PATH, dbus.BUS_IFACE, "RequestName", "su",
+                      ("org.freedesktop.Notifications", 4))
+
+    def _handle(self, msg):
+        if msg.member == "Notify":
+            self.calls.put(msg.body)
+            return "u", (7,)
+        raise dbus.DBusError("org.freedesktop.DBus.Error.UnknownMethod", msg.member)
+
+    def click(self, note_id: int):
+        self.bus.emit("/org/freedesktop/Notifications", "org.freedesktop.Notifications", "ActionInvoked", "us",
+                      (note_id, "default"))
+
+
+def test_a_click_on_the_notification_opens_the_window(session_bus):
+    Panel()
+    server = Notifications()
+    events: queue.Queue = queue.Queue()
+    t = _tray(events)
+    try:
+        t.notify("clai-reopen 9.0.0 is available", "Click to see what's new and install it.")
+        body = server.calls.get(timeout=3)
+        assert body[3] == "clai-reopen 9.0.0 is available" and body[5][0] == "default"
+        for _ in range(100):  # the reply (our id) arrives on the reader thread
+            if 7 in t._notes:
+                break
+            time.sleep(0.02)
+        server.click(99)  # someone else's notification: not ours
+        server.click(7)
+        assert events.get(timeout=3) == tray_mod.OPEN
+        assert events.empty()
+    finally:
+        t.stop()
+
+
+def test_the_menu_offers_an_update_once_one_is_found(session_bus):
+    Panel()
+    events: queue.Queue = queue.Queue()
+    t = _tray(events)
+    item = ["call", "--session", "--dest", t.name, "--object-path", "/MenuBar", "--method"]
+    try:
+        before = gdbus(*item, "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]")
+        t.set_items(tray_mod.menu("clai-reopen", "Update to 9.0.0…"))
+        after = gdbus(*item, "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]")
+        assert "Update to 9.0.0" not in before and "'Update to 9.0.0…'" in after
+        assert after.split(",")[0] != before.split(",")[0]  # a new layout revision: panels fetch it again
+        gdbus(*item, "com.canonical.dbusmenu.Event", "2", "clicked", "<int32 0>", "0")
+        assert events.get(timeout=2) == tray_mod.UPDATE
+    finally:
+        t.stop()

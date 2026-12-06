@@ -119,7 +119,12 @@ class MacTray:
 
         self.target = send(send(_target_cls(), "alloc"), "init")
         _targets[self.target] = self
-        self.menu = send(send(cls("NSMenu"), "alloc"), "init")
+        self.menu = self._build_menu(items)
+        send(self.item, "setMenu:", self.menu, restype=None, argtypes=(ctypes.c_void_p,))
+        self._accessory = False
+
+    def _build_menu(self, items: list[MenuItem]) -> int:
+        menu = send(send(cls("NSMenu"), "alloc"), "init")
         for i, it in enumerate(items):
             if it is None:
                 mi = send(cls("NSMenuItem"), "separatorItem")
@@ -128,9 +133,8 @@ class MacTray:
                           sel(_ACTION), nsstring(""), argtypes=(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p))
                 send(mi, "setTarget:", self.target, restype=None, argtypes=(ctypes.c_void_p,))
                 send(mi, "setTag:", i, restype=None, argtypes=(ctypes.c_long,))
-            send(self.menu, "addItem:", mi, restype=None, argtypes=(ctypes.c_void_p,))
-        send(self.item, "setMenu:", self.menu, restype=None, argtypes=(ctypes.c_void_p,))
-        self._accessory = False
+            send(menu, "addItem:", mi, restype=None, argtypes=(ctypes.c_void_p,))
+        return menu
 
     # -- Tray ---------------------------------------------------------------------------------------
     @property
@@ -139,6 +143,15 @@ class MacTray:
 
     def notify(self, title: str, text: str) -> None:
         pass  # the icon itself is the hint on macOS: it sits in the menu bar, next to the clock
+
+    def set_items(self, items: list[MenuItem]) -> None:
+        """On the main (Tk) thread, like everything here."""
+        if self.item is None:
+            return
+        old, self.items = self.menu, items
+        self.menu = self._build_menu(items)
+        send(self.item, "setMenu:", self.menu, restype=None, argtypes=(ctypes.c_void_p,))
+        send(old, "release", restype=None)
 
     def _policy(self, accessory: bool) -> None:
         self._accessory = accessory

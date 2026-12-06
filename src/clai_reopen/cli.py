@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import logging.handlers
+import os
 import sys
 
 from clai_reopen import AUTHOR, AUTHOR_WEBSITE, REPO_URL, __version__, config, paths
@@ -203,10 +204,71 @@ def cmd_installer(args) -> int:
     return installer.run(args.action)
 
 
+def cmd_update(args) -> int:
+    from clai_reopen import instance, update
+
+    try:
+        rel = update.check(force=True)
+    except update.UpdateError as exc:
+        print(f"clai-reopen: {exc}", file=sys.stderr)
+        return 1
+    if rel is None:
+        print(f"clai-reopen {__version__} is up to date.")
+        return 0
+    print(f"clai-reopen {rel.version} is available (this is {__version__}): {rel.page}")
+    plan = update.plan_for(rel)
+    if not args.install:
+        print("Install it with:  clai-reopen update --install" if plan.automatic else plan.reason)
+        return 0
+    asset = plan.asset
+    if asset is None:
+        print(plan.reason, file=sys.stderr)
+        return 1
+    size = f" ({asset.size / 1e6:.0f} MB)" if asset.size else ""
+    if not args.yes:
+        if sys.stdin is None or not sys.stdin.isatty():
+            print("clai-reopen: add --yes to install without asking", file=sys.stderr)
+            return 2
+        print(plan.describe())
+        if input(f"Download {asset.name}{size} from GitHub and install it? [y/N] ").strip().lower() not in (
+                "y", "yes"):
+            return 1
+    tty = sys.stdout is not None and sys.stdout.isatty()
+
+    def progress(done: int, total: int) -> None:
+        if tty and total:
+            print(f"\rDownloading {asset.name}: {100 * done // total}%", end="", flush=True)
+
+    try:
+        file = update.download(rel, asset, progress)
+        if tty:
+            print()
+        print(f"Downloaded and checked {file}")
+        outcome = update.install(plan, file, rel.version, quiet=args.quiet)
+    except update.UpdateError as exc:
+        if tty:
+            print()  # end the progress line
+        print(f"clai-reopen: {exc}", file=sys.stderr)
+        return 1
+    if outcome == "started":
+        print("The installer is running: it closes clai-reopen and starts it again when it's done.")
+        return 0
+    print(f"clai-reopen {rel.version} is installed.")
+    if instance.ask_running_window_to_restart():  # the open window or the background watcher: still the old one
+        print("The running clai-reopen restarts with the new version.")
+    return 0
+
+
 def cmd_hook(args) -> int:
     from clai_reopen.hook import hook_cli
 
     return hook_cli(args)
+
+
+def cmd_retention(args) -> int:
+    from clai_reopen.retention import retention_cli
+
+    return retention_cli(args)
 
 
 def cmd_autostart(args) -> int:
@@ -296,10 +358,26 @@ def build_parser() -> argparse.ArgumentParser:
                                       "environment)")
     sp.set_defaults(func=cmd_hook)
 
+    sp = add("retention", help="how long Claude Code keeps sessions before it deletes them")
+    sp.add_argument("action", nargs="?", choices=["status", "keep"], default="status",
+                    help="show it (default), or keep sessions longer (cleanupPeriodDays in the user's "
+                         "settings.json)")
+    sp.add_argument("--days", type=int, default=None, help="with keep: how many days (default: 36500, 100 years)")
+    sp.add_argument("--env", help="only environments whose id contains this text")
+    sp.set_defaults(func=cmd_retention)
+
     sp = add("autostart", help="start the agent at sign-in (per user, no admin rights)")
     sp.add_argument("action", choices=["enable", "disable", "status"],
                     help="turn startup at sign-in on or off, or show it")
     sp.set_defaults(func=cmd_autostart)
+
+    sp = add("update", help="check GitHub for a new version, and install it")
+    sp.add_argument("--install", action="store_true",
+                    help="download the new version, check its SHA-256, and install it the way this copy was "
+                         "installed")
+    sp.add_argument("--yes", action="store_true", help="install without asking")
+    sp.add_argument("--quiet", action="store_true", help="Windows: run the installer without its windows")
+    sp.set_defaults(func=cmd_update)
 
     sp = add("doctor", help="diagnose discovery, terminals and hooks")
     scan_opts(sp)
@@ -324,7 +402,23 @@ def _safe_output() -> None:
             pass
 
 
+LAUNCHER_ENV_PREFIX = "_PYI_"
+
+
+def forget_launcher_env() -> None:
+    """A built clai-reopen (a PyInstaller one-file program) is started by a small launcher that unpacks it
+    and tells it where, in _PYI_* variables. A program started from here would inherit them, and if it is
+    clai-reopen again from the same path (the restart after an update, the watcher the installer starts,
+    clai-reopen typed in a terminal this window opened), its launcher would take itself for a part of this
+    process: it would run this process's unpacked copy, the old version's code, from a folder that is
+    deleted when this process ends, and this process's launcher couldn't delete it. Without them, every
+    program started from here starts on its own."""
+    for key in [k for k in os.environ if k.startswith(LAUNCHER_ENV_PREFIX)]:
+        del os.environ[key]
+
+
 def main(argv: list[str] | None = None) -> int:
+    forget_launcher_env()
     _safe_output()
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -332,6 +426,14 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "command", None):
         args = parser.parse_args([*argv, "gui"])
     _setup_logging(args.verbose)
+    if args.command != "installer":
+        from clai_reopen import update
+
+        update.wait_for_previous()  # started again after an update: let the old copy exit first
+        try:
+            update.cleanup_after_update()
+        except OSError:
+            logging.getLogger(__name__).debug("cleanup after an update failed", exc_info=True)
     return int(args.func(args) or 0)
 
 

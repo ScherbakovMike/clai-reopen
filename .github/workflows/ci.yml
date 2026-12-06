@@ -169,44 +169,24 @@ jobs:
           ./dist/clai-reopen list --no-wsl
           if [ "$RUNNER_OS" = macOS ]; then ./dist/clai-reopen.app/Contents/MacOS/clai-reopen --version; fi
           if [ "$RUNNER_OS" = Windows ]; then ls -la dist/clai-reopen.msi; fi
-      - name: package
-        shell: bash
-        run: |
-          # the version is in the archive name (0.2.0, or 0.2.0-dev.abc1234 for a branch build); the folder
-          # inside is always clai-reopen, so unzipping an update over the old one keeps the path that
-          # startup at sign-in remembers
-          ver=$(python -c "import clai_reopen; print(clai_reopen.__version__.replace('+', '-'))")
-          echo "packaging clai-reopen $ver"
-          name="clai-reopen-$ver-${{ matrix.platform }}"
-          dir="clai-reopen"
-          mkdir -p pkg "stage/$dir"
-          cp README.md LICENSE "stage/$dir/"
-          case "$RUNNER_OS" in
-            Windows)
-              cp dist/clai-reopen.exe dist/clai-reopen-gui.exe "stage/$dir/"
-              (cd stage && 7z a -tzip "../pkg/$name.zip" "$dir" > /dev/null)
-              cp dist/clai-reopen.msi "pkg/$name.msi" ;;
-            macOS)
-              cp dist/clai-reopen "stage/$dir/"
-              ditto dist/clai-reopen.app "stage/$dir/clai-reopen.app"
-              ditto -c -k --keepParent "stage/$dir" "pkg/$name.zip" ;;
-            Linux)
-              cp dist/clai-reopen packaging/icons/clai-reopen.png "stage/$dir/"
-              tar -C stage -czf "pkg/$name.tar.gz" "$dir" ;;
-          esac
-          ls -la pkg
+      - name: rpmbuild for the .rpm
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+      - name: package (clai-reopen-<version>-<platform>.*, see packaging/package.py)
+        run: python packaging/package.py --out pkg ${{ runner.os == 'Linux' && '--linux-packages' || '' }}
       - uses: actions/upload-artifact@v7
         with:
           name: clai-reopen-${{ matrix.platform }}
           path: pkg/*
 
-  windows-msi-e2e:
-    # the installer on a clean Windows: install, update over a running agent, repair, no downgrade,
-    # uninstall (tests/e2e/windows/e2e_msi.py)
+  windows-e2e:
+    # updates on a clean Windows (tests/e2e/update, tests/e2e/windows/e2e_msi.py): a portable copy updates
+    # itself and restarts its running watcher; the installer installs, the installed program updates itself
+    # through B's installer (the running agent closed and started again), repair, no downgrade, uninstall
     if: github.event_name != 'workflow_dispatch'
     needs: test
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -219,27 +199,82 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
           "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/5.0.2
-      - name: two installers (B is the next patch version, with its own executables)
+      - name: versions A and B (the next patch version, with its own executables)
+        run: python tests/e2e/update/two_versions.py --out e2e --msi
+      - name: a portable copy updates itself
         shell: bash
         run: |
-          a=$(python -c "import clai_reopen; print(clai_reopen.__version__)")
-          b=$(python -c "import sys; x, y, z = sys.argv[1].split('.'); print(f'{x}.{y}.{int(z) + 1}')" "$a")
-          python packaging/build.py --msi --msi-out e2e/A.msi
-          sed -i -E "s/^__version__ = \"[^\"]+\"/__version__ = \"$b\"/" src/clai_reopen/__init__.py
-          python packaging/build.py --msi --msi-out e2e/B.msi
-          git checkout -- src/clai_reopen/__init__.py
-          echo "VERSION_A=$a" >> "$GITHUB_ENV"
-          echo "VERSION_B=$b" >> "$GITHUB_ENV"
-      - run: python tests/e2e/windows/e2e_msi.py e2e/A.msi ${{ env.VERSION_A }} e2e/B.msi ${{ env.VERSION_B }}
+          mkdir -p "$RUNNER_TEMP/apps" && 7z x -o"$RUNNER_TEMP/apps" "e2e/A/clai-reopen-$VERSION_A-windows-x64.zip" > /dev/null
+          python tests/e2e/update/e2e_update.py --kind portable --program "$RUNNER_TEMP/apps/clai-reopen/clai-reopen.exe" \
+            --version-a "$VERSION_A" --version-b "$VERSION_B" --assets e2e/B --agent --real-github
+      - name: the installer, and an update through it
+        shell: bash
+        run: |
+          python tests/e2e/windows/e2e_msi.py "e2e/A/clai-reopen-$VERSION_A-windows-x64.msi" "$VERSION_A" \
+            "e2e/B/clai-reopen-$VERSION_B-windows-x64.msi" "$VERSION_B" --assets e2e/B
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: windows-msi-e2e-logs
+          name: windows-e2e-logs
           path: tests/e2e/out/
+
+  linux-e2e:
+    # updates on Linux: a portable copy, the .deb (Ubuntu, apt) and the .rpm (Fedora, dnf) each update
+    # themselves to B; the built program's HTTPS to the real GitHub
+    if: github.event_name != 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyinstaller -e .
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
+      - name: versions A and B, each as .tar.gz, .deb and .rpm
+        run: python tests/e2e/update/two_versions.py --out e2e --linux-packages
+      - name: a portable copy updates itself
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps" && tar -C "$RUNNER_TEMP/apps" -xzf "e2e/A/clai-reopen-$VERSION_A-linux-x64.tar.gz"
+          python tests/e2e/update/e2e_update.py --kind portable --program "$RUNNER_TEMP/apps/clai-reopen/clai-reopen" \
+            --version-a "$VERSION_A" --version-b "$VERSION_B" --assets e2e/B --real-github
+      - name: the .deb updates itself (apt, with sudo)
+        run: |
+          sudo apt-get install -y -qq "./e2e/A/clai-reopen-$VERSION_A-linux-x64.deb"
+          python tests/e2e/update/e2e_update.py --kind deb --program /usr/bin/clai-reopen \
+            --version-a "$VERSION_A" --version-b "$VERSION_B" --assets e2e/B
+          sudo apt-get remove -y -qq clai-reopen
+      - name: the .rpm updates itself (Fedora, dnf)
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w -e VERSION_A -e VERSION_B fedora:41 bash -euc '
+            dnf -y -q install python3 > /dev/null
+            rpm -i "e2e/A/clai-reopen-$VERSION_A-linux-x64.rpm"
+            python3 tests/e2e/update/e2e_update.py --kind rpm --program /usr/bin/clai-reopen \
+              --version-a "$VERSION_A" --version-b "$VERSION_B" --assets e2e/B'
+
+  macos-update-e2e:
+    # a portable copy (clai-reopen.app and the command) updates itself and restarts its menu-bar watcher
+    if: github.event_name != 'workflow_dispatch'
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyinstaller -e .
+      - run: python tests/e2e/update/two_versions.py --out e2e
+      - name: a portable copy updates itself
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps" && ditto -x -k "e2e/A/clai-reopen-$VERSION_A-macos-arm64.zip" "$RUNNER_TEMP/apps"
+          python tests/e2e/update/e2e_update.py --kind portable --program "$RUNNER_TEMP/apps/clai-reopen/clai-reopen" \
+            --version-a "$VERSION_A" --version-b "$VERSION_B" --assets e2e/B --agent --real-github
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, macos-e2e, windows-msi-e2e]
+    needs: [build, macos-e2e, windows-e2e, linux-e2e, macos-update-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -257,12 +292,16 @@ jobs:
           pattern: clai-reopen-*
           path: pkg
           merge-multiple: true
-      - name: four archives and the Windows installer, named for this version
+      - name: four archives, the Windows installer and the Linux packages, named for this version
+        # the app's updates look for exactly these names (clai_reopen.update.asset_name)
         run: |
           ls -la pkg
           v="${GITHUB_REF_NAME#v}"
-          [ "$(ls pkg | grep -c "^clai-reopen-$v-")" = 5 ] || { echo "expected 5 files named clai-reopen-$v-*"; exit 1; }
-          [ -f "pkg/clai-reopen-$v-windows-x64.msi" ] || { echo "no clai-reopen-$v-windows-x64.msi"; exit 1; }
+          for f in windows-x64.zip windows-x64.msi macos-arm64.zip macos-x64.zip linux-x64.tar.gz linux-x64.deb \
+                   linux-x64.rpm; do
+            [ -f "pkg/clai-reopen-$v-$f" ] || { echo "no clai-reopen-$v-$f"; exit 1; }
+          done
+          [ "$(ls pkg | grep -c "^clai-reopen-$v-")" = 7 ] || { echo "expected 7 files named clai-reopen-$v-*"; exit 1; }
       - name: build provenance (gh attestation verify <file> -R <this repo>)
         # GitHub offers attestations to public repositories (private ones need Enterprise Cloud)
         if: ${{ !github.event.repository.private }}

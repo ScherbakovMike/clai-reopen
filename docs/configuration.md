@@ -25,6 +25,8 @@ The keys, with their defaults:
   "agent_interval_sec": 60,
   "agent_resident": true,
   "tray": true,
+  "update_check": true,
+  "retention_ask": true,
   "keep_shell_open": true,
   "theme": "auto",
   "terminal": {
@@ -51,6 +53,8 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 | `all_days`, `all_max_per_env` | How far back, and how many per environment, the **All sessions** tab lists |
 | `agent_interval_sec`, `agent_resident` | How often the startup agent snapshots live sessions, and whether it keeps running after the window closes |
 | `tray` | Show an icon in the system tray (menu bar on macOS) while the window or the agent runs. Minimizing hides the window there (on macOS it goes to the Dock as usual), and so does closing the startup agent's window |
+| `update_check` | Ask GitHub once a day for a newer release, and offer it in the window, the tray menu and (once) a notification |
+| `retention_ask` | When the window opens, ask to keep Claude Code's sessions for 100 years if it deletes them sooner (its `cleanupPeriodDays`) |
 | `keep_shell_open` | Keep the terminal tab open (in a login shell) after the CLI exits |
 | `theme` | `auto` (match the system), `light` or `dark` |
 | `terminal.windows` | `auto` (Windows Terminal if present), `wt` or `console` |
@@ -80,6 +84,10 @@ What the files hold:
   whether the window belongs to the startup agent;
 - `installer-restart.json` (Windows installer, for a moment during an update): a note that the
   update stopped the startup agent, so the new version starts it again;
+- `update.json`: when GitHub was last asked, its answer (the latest release and its files), and the
+  versions you skipped or were already notified about;
+- `updates/` (next to `state.json`): a downloaded new version, until the next start after it is
+  installed, and the installer's log of an update through the `.msi`;
 - `clai-reopen.log`: what was scanned and launched (never prompt text);
 - the hook's event files (Claude Code only): the hook input of each session start and end (session
   id, folder, transcript path). Old ones are deleted.
@@ -92,6 +100,11 @@ Environment variables:
 - `CLAUDE_CONFIG_DIR` (Claude Code's folder, default `~/.claude`) and `CODEX_HOME` (Codex's folder,
   default `~/.codex`) are honoured for the local environment.
 - `CLAI_REOPEN_FAKE_EPOCH_MS` is for tests only: it pretends the machine restarted at that time.
+- `CLAI_REOPEN_UPDATE_API` is for tests only: the address asked instead of GitHub's latest-release API.
+
+Claude Code's own `settings.json` (in each environment's `~/.claude`) is changed only when you ask:
+installing the tracking hook, or **Keep 100 years**, which sets `cleanupPeriodDays`. Each change first
+saves a copy next to it, `settings.json.clai-reopen-<date>.bak`.
 
 ## Uninstalling completely
 

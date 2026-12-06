@@ -1,6 +1,7 @@
 """An icon in the system tray (Windows notification area, macOS menu bar, Linux StatusNotifierItem).
 
-Click it (or its first menu item) to open the window; its menu also has Quit. Every backend talks to the
+Click it (or its first menu item) to open the window; its menu also has Quit, and "Update to X" while a
+new version is waiting. Every backend talks to the
 operating system directly (ctypes, or the D-Bus wire protocol on Linux): the app has no dependencies.
 
 `create()` returns None when this system has no tray. A tray whose `visible` is False (the taskbar or panel
@@ -17,7 +18,7 @@ from typing import Protocol
 
 log = logging.getLogger(__name__)
 
-OPEN, QUIT = "open", "quit"
+OPEN, QUIT, UPDATE = "open", "quit", "update"
 MenuItem = tuple[str, str] | None  # (event, label), or None for a separator
 
 
@@ -26,7 +27,10 @@ class Tray(Protocol):
     def visible(self) -> bool: ...
 
     def notify(self, title: str, text: str) -> None:
-        """A one-off notification from the icon (where the platform has them)."""
+        """A one-off notification from the icon (where the platform has them). Clicking it opens the window."""
+
+    def set_items(self, items: list[MenuItem]) -> None:
+        """Replace the menu (the first item stays what a click on the icon does)."""
 
     def before_show(self) -> None:
         """Called before the window is shown again (macOS: bring back the Dock icon)."""
@@ -43,8 +47,12 @@ def place() -> str:
     return "menu bar" if sys.platform == "darwin" else "system tray"
 
 
-def menu(title: str) -> list[MenuItem]:
-    return [(OPEN, f"Open {title}"), None, (QUIT, f"Quit {title}")]
+def menu(title: str, update: str | None = None) -> list[MenuItem]:
+    """`update`: the label of the "install the new version" item, if one is waiting."""
+    items: list[MenuItem] = [(OPEN, f"Open {title}")]
+    if update:
+        items.append((UPDATE, update))
+    return [*items, None, (QUIT, f"Quit {title}")]
 
 
 def create(title: str, on_event: Callable[[str], None]) -> Tray | None:

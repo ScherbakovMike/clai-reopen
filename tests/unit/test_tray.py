@@ -5,10 +5,11 @@ import json
 import queue
 import sys
 import time
+import tkinter as tk
 
 import pytest
 
-from clai_reopen import config, instance
+from clai_reopen import __version__, config, instance
 from clai_reopen import tray as tray_mod
 from clai_reopen.tray import icon
 
@@ -153,6 +154,9 @@ class FakeTray:
 
     def notify(self, title, text):
         self.notes.append((title, text))
+
+    def set_items(self, items):
+        self.items = items
 
     def before_show(self):
         self.calls.append("before_show")
@@ -344,6 +348,11 @@ def test_windows_icon_click_and_removal():
         assert events.get(timeout=3) == tray_mod.OPEN
         win.user32.PostMessageW(t.hwnd, win.WM_TRAY, 0, win.NIN_KEYSELECT | (1 << 16))
         assert events.get(timeout=3) == tray_mod.OPEN
+        t.set_items(tray_mod.menu("clai-reopen-test", "Update to 9.0.0…"))
+        assert (tray_mod.UPDATE, "Update to 9.0.0…") in t.items
+        # a click on the notification ("clai-reopen 9.0.0 is available") opens the window
+        win.user32.PostMessageW(t.hwnd, win.WM_TRAY, 0, win.NIN_BALLOONUSERCLICK | (1 << 16))
+        assert events.get(timeout=3) == tray_mod.OPEN
     finally:
         t.stop()
     assert not t.visible and not t._thread.is_alive()
@@ -365,6 +374,12 @@ def test_macos_menu_bar_icon_menu_and_dock():
         assert events.get_nowait() == tray_mod.OPEN
         t.click(2)
         assert events.get_nowait() == tray_mod.QUIT
+        t.set_items(tray_mod.menu("clai-reopen-test", "Update to 9.0.0…"))
+        assert mac.send(t.menu, "numberOfItems", restype=ctypes.c_long) == 4
+        t.click(1)
+        assert events.get_nowait() == tray_mod.UPDATE
+        t.click(3)
+        assert events.get_nowait() == tray_mod.QUIT
         t.after_hide()  # hidden into the menu bar: no Dock icon
         assert mac.send(t.app, "activationPolicy", restype=ctypes.c_long) == mac.ActivationPolicyAccessory
         t.before_show()
@@ -374,3 +389,204 @@ def test_macos_menu_bar_icon_menu_and_dock():
         t.stop()
     assert not t.visible  # and the Dock icon is back, so the app is never unreachable
     assert mac.send(t.app, "activationPolicy", restype=ctypes.c_long) == mac.ActivationPolicyRegular
+
+
+# -- a new version, in the window and the tray --------------------------------------------------------
+def _release(version="9.0.0"):
+    from clai_reopen.update import Asset, Release
+
+    return Release(version=version, tag="v" + version, page="https://example.invalid/releases/tag/v" + version,
+                   assets=[Asset(f"clai-reopen-{version}-windows-x64.zip", "http://127.0.0.1:9/x", 2_000_000,
+                                 "0" * 64)])
+
+
+def _portable_plan(monkeypatch):
+    from clai_reopen import update
+
+    monkeypatch.setattr(update, "plan_for", lambda rel, kind=None: update.Plan("portable", rel.assets[0]))
+
+
+def _bar_text(app) -> str:
+    out = []
+
+    def walk(w):
+        if isinstance(w, tk.Label):
+            out.append(w.cget("text"))
+        for ch in w.winfo_children():
+            walk(ch)
+
+    if app.update_bar is not None and app.update_bar.winfo_exists():
+        walk(app.update_bar)
+    return " ".join(out)
+
+
+def test_a_new_version_is_offered_in_the_window_the_menu_and_once_as_a_notification(root, dirs):
+    a, trays = _app(root, resident=True)
+    a.hide()
+    a.on_update_found(_release())
+    assert "clai-reopen 9.0.0 is available" in _bar_text(a) and "You have" in _bar_text(a)
+    assert (tray_mod.UPDATE, "Update to 9.0.0…") in trays[0].items
+    update_notes = [n for n in trays[0].notes if "9.0.0" in n[0]]  # (after the one-time "still running" hint)
+    assert update_notes == [("clai-reopen 9.0.0 is available",
+                             f"You have {__version__}. Click to see what's new and install it.")]
+    a.on_update_found(_release())  # the hourly check finds it again: no second notification, no second bar
+    assert len([n for n in trays[0].notes if "9.0.0" in n[0]]) == 1
+    assert len([w for w in a.root.winfo_children() if w is a.update_bar]) == 1
+    a.quit()
+
+
+def test_later_hides_the_bar_and_skip_forgets_the_version(root, dirs):
+    from clai_reopen import update
+
+    a, trays = _app(root)
+    a.on_update_found(_release())
+    a._update_dismiss()
+    assert a.update_bar is None
+    a.on_update_found(_release())  # "Later": not again in this window, but still in the tray menu
+    assert a.update_bar is None and (tray_mod.UPDATE, "Update to 9.0.0…") in trays[0].items
+    a.on_update_found(_release(), force=True)  # Settings > Check now shows it again
+    assert a.update_bar is not None
+    a._update_skip()
+    assert update.is_skipped("9.0.0") and a.update_bar is None
+    assert all(it is None or it[0] != tray_mod.UPDATE for it in trays[0].items)
+    a.on_update_found(_release())
+    assert a.update_bar is None
+    a.on_update_found(_release("9.1.0"))  # a newer one is offered again
+    assert "9.1.0" in _bar_text(a)
+    a.quit()
+
+
+def test_install_downloads_installs_and_restarts_into_the_new_version(root, dirs, monkeypatch, tmp_path):
+    from clai_reopen import update
+
+    _portable_plan(monkeypatch)
+    restarts = []
+    monkeypatch.setattr(update, "restart", lambda agent, show=False: restarts.append((agent, show)))
+    a, trays = _app(root, resident=True)
+    a.on_update_found(_release())
+    asked = []
+    a._ask = lambda title, msg, parent=None: asked.append(msg) or True
+    def download(rel, asset, progress):  # on the worker thread: only reports progress, as the real one does
+        progress(1, 2)
+        f = tmp_path / asset.name
+        f.write_bytes(b"x")
+        return f
+
+    installed = []
+    a._update_download = download
+    a._update_install = lambda plan, file, version: installed.append((plan.kind, file.name, version)) or "installed"
+    a.install_update()
+    assert "Install clai-reopen 9.0.0?" in asked[0] and "(2 MB)" in asked[0]
+    _wait(root, lambda: a.closed)
+    assert installed == [("portable", "clai-reopen-9.0.0-windows-x64.zip", "9.0.0")]
+    assert restarts == [(True, False)]  # the agent, hidden in the tray as before
+    assert a.stop_agent  # this process ends; the new one takes over
+
+
+def test_the_windows_installer_takes_over_from_the_app(root, dirs, monkeypatch, tmp_path):
+    _portable_plan(monkeypatch)
+    a, _ = _app(root)
+    a.on_update_found(_release())
+    a._ask = lambda *args, **kw: True
+    a._update_download = lambda rel, asset, progress: tmp_path / "x.msi"
+    a._update_install = lambda plan, file, version: "started"
+    a.install_update()
+    _wait(root, lambda: "installer is running" in _bar_text(a))
+    assert not a.closed  # the installer closes it when it replaces the files
+    assert not a.update_install_btn.enabled
+    a.quit()
+
+
+def test_a_failed_install_says_why_and_keeps_the_current_version(root, dirs, monkeypatch, tmp_path):
+    from tkinter import messagebox
+
+    from clai_reopen import update
+
+    _portable_plan(monkeypatch)
+    errors = []
+    monkeypatch.setattr(messagebox, "showerror", lambda title, msg, parent=None: errors.append(msg))
+    a, _ = _app(root)
+    a.on_update_found(_release())
+    a._ask = lambda *args, **kw: True
+
+    def fail(rel, asset, progress):
+        raise update.UpdateError("The download doesn't match its published SHA-256 checksum")
+
+    a._update_download = fail
+    a.install_update()
+    _wait(root, lambda: errors)
+    assert "checksum" in errors[0] and not a.closed and a.update_install_btn.enabled
+    a._ask = lambda *args, **kw: False  # declined: nothing happens
+    a.install_update()
+    assert not a._updating
+    a.quit()
+
+
+def test_update_from_the_tray_menu_opens_the_window_and_asks(root, dirs, monkeypatch):
+    a, trays = _app(root, resident=True)
+    a.hide()
+    a.on_update_found(_release())
+    calls = []
+    a.install_update = lambda: calls.append("install")
+    trays[0].on_event(tray_mod.UPDATE)
+    _wait(root, lambda: calls)
+    assert not a.hidden_to_tray
+    a.quit()
+
+
+def test_the_background_check_runs_only_when_switched_on(root, dirs):
+    from clai_reopen.gui import app as app_mod
+    from clai_reopen.gui.demo import demo_scans
+
+    asked = []
+
+    def checker(force):
+        asked.append(force)
+        return _release()
+
+    a = app_mod.App(root, theme="light", scanner=lambda p: demo_scans(), update_checker=checker)
+    a._update_tick()
+    _wait(root, lambda: a.update_bar is not None)
+    assert asked == [False]  # not forced: GitHub itself is asked at most once a day
+    a.quit()
+    config.save({**config.load(), "update_check": False})
+    root2 = tk.Tk()
+    root2.withdraw()
+    try:
+        b = app_mod.App(root2, theme="light", scanner=lambda p: demo_scans(), update_checker=checker)
+        b._update_tick()
+        root2.update()
+        assert asked == [False] and b.update_bar is None
+        b.quit()
+    finally:
+        try:
+            root2.destroy()
+        except tk.TclError:
+            pass
+
+
+def test_settings_check_now(root, dirs):
+    from clai_reopen import update
+    from clai_reopen.gui.settings import SettingsDialog
+
+    a, _ = _app(root)
+    found = []
+    d = SettingsDialog(root, a.t, [], checker=lambda force: _release(), on_update=found.append)
+    d.check_now()
+    _wait(root, lambda: "9.0.0" in d.check_label.cget("text"))
+    assert found and found[0].version == "9.0.0"
+    d.checker = lambda force: None
+    d.check_now()
+    _wait(root, lambda: "latest version" in d.check_label.cget("text"))
+
+    def fail(force):
+        raise update.UpdateError("Couldn't reach GitHub: offline")
+
+    d.checker = fail
+    d.check_now()
+    _wait(root, lambda: "offline" in d.check_label.cget("text"))
+    for i in range(len(d.pages)):  # every tab opens
+        d.show_page(i)
+        assert d.tabs.selected == i
+    d.destroy()
+    a.quit()

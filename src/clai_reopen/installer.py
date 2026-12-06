@@ -19,13 +19,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-import subprocess
 import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-from clai_reopen import autostart, instance, paths
+from clai_reopen import autostart, instance, paths, update
 
 log = logging.getLogger(__name__)
 
@@ -70,7 +69,7 @@ class Installer:
         self.folder = folder or program_dir()
         self.processes = processes
         self.terminate = terminate
-        self.spawn = spawn or _spawn_detached
+        self.spawn = spawn or update.spawn_detached
         self.sleep = sleep
         self.clock = clock
         # this process and the onefile launcher that started it run from the same folder
@@ -150,17 +149,6 @@ def _take_restart() -> bool:
     except OSError:
         pass
     return 0 <= time.time() - at <= RESTART_MAX_AGE_S
-
-
-def _spawn_detached(cmd: list[str]) -> None:
-    """Start a process that outlives the installer's custom action."""
-    flags = 0
-    if sys.platform == "win32":
-        flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    try:  # out of the installer's job object, if it allows that
-        subprocess.Popen(cmd, close_fds=True, creationflags=flags | getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0))
-    except OSError:
-        subprocess.Popen(cmd, close_fds=True, creationflags=flags)
 
 
 def run(action: str) -> int:

@@ -77,11 +77,19 @@ throwaway WSL distros**, never next to sessions you care about:
   it uses the real, signed-in CLIs; that run is started by hand (`gh workflow run ci.yml`) with
   sign-ins from repository secrets. It refuses to run outside CI unless given
   `--i-know-this-is-a-throwaway-mac`.
+- `update/`: updates with built programs, against `fake_github.py`, a local stand-in for GitHub's
+  release API. `two_versions.py --out e2e` builds and packages version A (this one) and B (the next
+  patch version); `e2e_update.py` installs B over A the way a user's copy would (portable, `.deb`,
+  `.rpm`) and checks the checksum refusal, the restart of a running watcher and the clean-up. CI runs it
+  on Windows, Ubuntu, Fedora (in a container) and macOS; `windows/e2e_msi.py --assets` does the same
+  through the installer. The portable kind is safe on your own machine: it uses its own state folder.
 
 ## Building the executables
 
 ```sh
-uv run --with pyinstaller python packaging/build.py     # into dist/ for the current OS
+uv run --python 3.12 --with pyinstaller python packaging/build.py   # into dist/ for the current OS
+python packaging/package.py --out pkg                   # the release files, named for the version
+python packaging/package.py --out pkg --linux-packages  # Linux: also the .deb and .rpm (dpkg-deb, rpmbuild)
 uv run --with pillow python packaging/make_icons.py     # regenerate the icons
 uv run python tools/ui_shots.py build/shots             # Windows: screenshots of the window in demo mode
 ```
@@ -93,14 +101,20 @@ uv run python tools/ui_shots.py build/shots             # Windows: screenshots o
 3. Commit, then tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z`.
 
 The `ci` workflow tests, builds Windows x64, Linux x64, macOS arm64 and macOS Intel, and publishes a
-GitHub Release with the archives (`clai-reopen-X.Y.Z-<platform>.zip`, `.tar.gz` for Linux) and
-`clai-reopen-X.Y.Z-SHA256SUMS.txt`. The README links to the latest release page, so it needs no change.
+GitHub Release with the archives (`clai-reopen-X.Y.Z-<platform>.zip`, `.tar.gz` for Linux), the
+Windows installer, the Linux `.deb` and `.rpm`, and `clai-reopen-X.Y.Z-SHA256SUMS.txt`. The README links
+to the latest release page, so it needs no change. The app's updates look for exactly these file names
+(`clai_reopen.update.asset_name`): don't rename them, or older versions can't update.
+
+Build with a current PyInstaller and the Python CI uses (3.12): an old PyInstaller can leave out Tk's
+files, and the program then fails at every start.
 
 The Windows installer is built with `python packaging/build.py --msi` and needs WiX Toolset **5.0.2**
 (`dotnet tool install --global wix --version 5.0.2`, then
 `wix extension add --global WixToolset.UI.wixext/5.0.2`). WiX 6 and later come with a maintenance-fee
-EULA, so the project stays on 5.0.2 (MS-RL). The `windows-msi-e2e` job installs, updates, repairs and
-uninstalls two builds on a clean runner; a release waits for it. Never change the MSI's `UpgradeCode`:
+EULA, so the project stays on 5.0.2 (MS-RL). The `windows-e2e` job installs, updates (through the app),
+repairs and uninstalls two builds on a clean runner; a release waits for it and for the other update
+tests. Never change the MSI's `UpgradeCode`:
 a new version would then install next to the old one instead of replacing it.
 
 Builds from a branch (run artifacts, not releases) report `X.Y.Z+dev.<commit>` in `--version` and in

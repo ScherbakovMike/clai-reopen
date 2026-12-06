@@ -15,11 +15,34 @@ All notable changes to clai-reopen are listed here. The format follows
   Uninstalling (Settings → Apps) also turns startup at sign-in off. If startup pointed at an unzipped
   copy, installing points it at the installed one.
 - `clai-reopen agent --background`: start the background watcher in the tray without offering anything.
+- Updates from inside the app. Once a day clai-reopen asks GitHub for the latest release (it sends
+  nothing about you; **Check for new versions** in Settings turns it off). A new version shows in the
+  window and in the tray icon's menu, and once as a notification while the window is hidden (not on
+  macOS). **Install** downloads it, checks its SHA-256 against the release, and installs it the way
+  clai-reopen was installed: the `.msi`, the new programs in an unzipped folder, or the new `.deb` or
+  `.rpm` package. Then clai-reopen restarts. **Skip this version** stops offering it.
+- `clai-reopen update` shows whether there is a new version; `clai-reopen update --install` installs it.
+- Linux packages: `clai-reopen-<version>-linux-x64.deb` (Debian, Ubuntu) and `.rpm` (Fedora, openSUSE).
+  They install `clai-reopen` into `/usr/bin` with an app-menu entry, and a newer package updates it.
+- Keeping Claude Code's sessions: Claude Code deletes sessions after 30 days unless its
+  `cleanupPeriodDays` setting says otherwise, and then they can't be reopened. When clai-reopen starts
+  and finds a shorter period, it asks once whether to keep sessions for 100 years. **Keep 100 years**
+  sets `cleanupPeriodDays` to 36500 in that environment's Claude settings (after a backup). A value from
+  an organization's managed settings is shown and left alone. `clai-reopen retention` shows it, and
+  `clai-reopen retention keep` changes it.
+
+### Changed
+
+- Settings has tabs: General, Reopening, Claude Code (how long sessions are kept, and the tracking hook)
+  and About.
 
 ### Fixed
 
 - Windows: turning on startup at sign-in failed with "The system cannot find the file specified" on a
   user profile where nothing had registered a startup program yet (no `Run` key in the registry).
+- A clai-reopen started from a built clai-reopen inherited its launcher's settings: started again from
+  the same path, for example `clai-reopen` typed in a terminal that clai-reopen opened, it ran from the
+  first one's temporary files, and failed once that had closed ("Tk data directory not found").
 
 ## [0.2.0] - 2026-12-05
 

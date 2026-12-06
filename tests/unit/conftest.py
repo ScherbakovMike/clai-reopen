@@ -158,6 +158,8 @@ def _own_state_and_config(tmp_path_factory, monkeypatch):
     base = tmp_path_factory.mktemp("clai-reopen-dirs")
     monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(base / "state"))
     monkeypatch.setenv("CLAI_REOPEN_CONFIG_DIR", str(base / "cfg"))
+    # an update check a test sets off by accident fails at once instead of asking GitHub
+    monkeypatch.setenv("CLAI_REOPEN_UPDATE_API", "http://127.0.0.1:9/no-network-in-tests")
 
 
 @pytest.fixture

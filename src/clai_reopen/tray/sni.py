@@ -104,6 +104,8 @@ class SniTray:
         pngs = ico_pngs(icon.read_bytes())
         self.pixmaps = [argb32(pngs[s]) for s in PIXMAP_SIZES if s in pngs]
         self._note_png = pngs.get(48) or pngs.get(64)
+        self._revision = MENU_REVISION
+        self._notes: set[int] = set()  # our notifications: clicking one opens the window
         self.bus = bus or Bus()
         self.name = f"org.kde.StatusNotifierItem-{os.getpid()}-{next(self._n)}"
         self._registered = False
@@ -114,6 +116,7 @@ class SniTray:
             self.bus.on_signal = self._signal
             self.bus.add_match(f"type='signal',sender='{BUS_NAME}',interface='{BUS_IFACE}',"
                                f"member='NameOwnerChanged',arg0='{WATCHER}'")
+            self.bus.add_match(f"type='signal',interface='{NOTIFY}',member='ActionInvoked'")
         except Exception:
             self.bus.close()
             raise
@@ -126,6 +129,14 @@ class SniTray:
 
     def notify(self, title: str, text: str) -> None:
         threading.Thread(target=self._notify, args=(title, text), name="clai-reopen-notify", daemon=True).start()
+
+    def set_items(self, items: list[MenuItem]) -> None:
+        self.items = items
+        self._revision += 1
+        try:  # the panel asks for the new layout
+            self.bus.emit(MENU_PATH, MENU_IFACE, "LayoutUpdated", "ui", (self._revision, 0))
+        except OSError as exc:
+            log.debug("menu update not sent: %s", exc)
 
     def before_show(self) -> None:
         pass
@@ -149,6 +160,10 @@ class SniTray:
             log.info("no tray on this desktop yet (%s): the icon appears when one starts", exc.name)
 
     def _signal(self, msg: Message) -> None:
+        if msg.member == "ActionInvoked" and msg.interface == NOTIFY and msg.body and msg.body[0] in self._notes:
+            self._notes.discard(msg.body[0])
+            self._fire(next((i for i, it in enumerate(self.items) if it), -1))
+            return
         if msg.member == "NameOwnerChanged" and msg.body and msg.body[0] == WATCHER:
             if msg.body[2]:  # a (new) panel: register with it, off the reader thread
                 threading.Thread(target=self._register, name="clai-reopen-tray-register", daemon=True).start()
@@ -161,8 +176,11 @@ class SniTray:
             w, h, rgba = png_rgba(self._note_png)
             hints["image-data"] = Variant("(iiibiiay)", (w, h, w * 4, True, 8, 4, rgba))
         try:
-            self.bus.call(NOTIFY, "/org/freedesktop/Notifications", NOTIFY, "Notify", "susssasa{sv}i",
-                          (self.title, 0, "", title, text, [], hints, -1))
+            # the "default" action is a click on the notification itself
+            reply = self.bus.call(NOTIFY, "/org/freedesktop/Notifications", NOTIFY, "Notify", "susssasa{sv}i",
+                                  (self.title, 0, "", title, text, ["default", f"Open {self.title}"], hints, -1))
+            if reply:
+                self._notes.add(int(reply[0]))
         except (DBusError, OSError) as exc:
             log.info("no notification: %s", exc)
 
@@ -230,7 +248,7 @@ class SniTray:
             parent, depth = body[0], body[1]
             if parent not in ids:
                 raise DBusError("org.freedesktop.DBus.Error.InvalidArgs", f"no menu item {parent}")
-            return "u(ia{sv}av)", (MENU_REVISION, self._layout(parent, depth))
+            return "u(ia{sv}av)", (self._revision, self._layout(parent, depth))
         if m == "GetGroupProperties":
             wanted = [i for i in body[0] if i in ids] if body[0] else list(ids)
             return "a(ia{sv})", ([(i, self._menu_item_props(i)) for i in wanted],)

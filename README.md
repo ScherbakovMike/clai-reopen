@@ -52,13 +52,18 @@ the machine went down and reopens them for you.
 - **Out of the way in the tray.** While it runs, its icon sits in the system tray (the menu bar on
   macOS). On Windows and Linux, minimize the window to put it there; click the icon to bring it back.
   Starting the app again brings the open window forward instead of opening a second one.
+- **Keeps your sessions reopenable.** Claude Code deletes sessions after 30 days unless told
+  otherwise. clai-reopen offers to keep them for 100 years, once, in the window; Settings has the same.
+- **Updates itself.** It checks GitHub once a day and offers a new version in the window and the tray.
+  One click downloads it, checks its SHA-256 and installs it the way you installed clai-reopen.
 - **Careful by default.**
-  - It never changes the CLIs' settings; the tracking hook is opt-in.
+  - It changes the CLIs' settings only when you ask: the tracking hook, and how long Claude Code keeps
+    sessions.
   - It never opens a second copy of a session that is still running.
-  - It makes no network connections and sends no telemetry.
+  - Its only network request is the daily check for a new version, which you can turn off. No telemetry.
 - **Lightweight.** It uses only the Python standard library, and the downloads are standalone
-  executables. On Windows there is also an installer, which needs no admin rights and updates itself
-  when you run a newer one.
+  executables. There is an installer for Windows (no admin rights) and packages for Debian, Ubuntu,
+  Fedora and openSUSE.
 
 ## Download
 
@@ -68,7 +73,12 @@ the machine went down and reopens them for you.
 | **Windows** 10 / 11, x64: zip | [clai-reopen-*version*-windows-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
 | **macOS**, Apple silicon | [clai-reopen-*version*-macos-arm64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen.app`, `clai-reopen` (command line) |
 | **macOS**, Intel | [clai-reopen-*version*-macos-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen.app`, `clai-reopen` (command line) |
-| **Linux**, x64 (glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36 or newer) | [clai-reopen-*version*-linux-x64.tar.gz](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen` (app and command line in one file) |
+| **Linux**, x64: Debian, Ubuntu | [clai-reopen-*version*-linux-x64.deb](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `sudo apt install ./clai-reopen-*-linux-x64.deb`: `clai-reopen` in `/usr/bin` and in the app menu |
+| **Linux**, x64: Fedora, openSUSE | [clai-reopen-*version*-linux-x64.rpm](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `sudo dnf install ./clai-reopen-*-linux-x64.rpm` (or `zypper install`): the same |
+| **Linux**, x64: any distribution | [clai-reopen-*version*-linux-x64.tar.gz](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen` (app and command line in one file) |
+
+On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
+or later.
 
 The file names carry the version, for example `clai-reopen-0.2.0-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
@@ -121,11 +131,11 @@ Tkinter must be available:
 
 ## Quick start
 
-1. **Install:** on Windows, run the `.msi`. Elsewhere (or with the Windows zip), unzip to a folder where
-   it will stay, for example `~/Applications`; startup at sign-in remembers this location.
+1. **Install:** on Windows, run the `.msi`; on Linux, install the `.deb` or `.rpm`. Otherwise unzip to a
+   folder where it will stay, for example `~/Applications`; startup at sign-in remembers this location.
 2. **Start it:** from the installer's last page or the Start menu (Windows), `clai-reopen.app` on macOS,
-   `./clai-reopen` on Linux.
-3. **Click Turn on** when it offers to start when you sign in (it is also under Settings → Startup).
+   the app menu or `clai-reopen` on Linux.
+3. **Click Turn on** when it offers to start when you sign in (it is also under Settings → General).
 
 That's it. After the next restart the window appears by itself if any session was interrupted:
 check the ones you want back and click **Reopen**.
@@ -170,6 +180,8 @@ clai-reopen open 65d31cc9       # reopen specific sessions (an id prefix, or ENV
 clai-reopen open --dry-run      # print the terminal commands instead of running them
 clai-reopen dismiss 65d31       # stop offering a session
 clai-reopen autostart enable    # start at sign-in (what the Turn on button does)
+clai-reopen update --install    # install a new version, if there is one
+clai-reopen retention keep      # have Claude Code keep sessions for 100 years
 clai-reopen doctor              # what was found where, and which terminal will be used
 ```
 
@@ -188,6 +200,8 @@ clai-reopen doctor              # what was found where, and which terminal will 
 | `agent` | the sign-in agent: offer to reopen, then keep snapshotting in the background | `--autostart`, `--no-window`, `--background` (start in the tray, offer nothing) |
 | `hook install\|uninstall\|status` | the optional Claude Code tracking hook | `--env TEXT` |
 | `autostart enable\|disable\|status` | start the agent at sign-in (per user, no admin rights) | |
+| `update` | check GitHub for a new version | `--install` (download it, check its SHA-256 and install it the way this copy was installed), `--yes` (without asking), `--quiet` (Windows: the installer without its windows) |
+| `retention [status\|keep]` | how long Claude Code keeps sessions (its `cleanupPeriodDays`), or keep them longer | `--days N` (default 36500, 100 years), `--env TEXT` |
 | `doctor` | diagnose discovery, terminals and hooks | `--no-wsl`, `--env` |
 
 `--env TEXT` keeps only environments whose id contains the text. Ids look like `win:<host>`,
@@ -217,9 +231,14 @@ hook, is in **[How it works](docs/how-it-works.md)**. Every setting is described
 
 ## Privacy
 
-Everything stays on your machine: clai-reopen makes no network connections. It reads metadata from
-the CLIs' session files (folder, git branch, title, first and last prompt) to show them in the window,
-and never writes prompt text to its log. Its own state is a small JSON file of session ids, folders,
+Everything stays on your machine. The one network request is the daily check for a new version: it
+asks GitHub's API for clai-reopen's latest release and sends nothing about you or your sessions (only
+the app's version, in the User-Agent). Turn it off with **Check for new versions** in Settings → General.
+Updates are downloaded only from this repository's releases and installed only if they match the SHA-256
+GitHub publishes for them.
+
+clai-reopen reads metadata from the CLIs' session files (folder, git branch, title, first and last
+prompt) to show them in the window, and never writes prompt text to its log. Its own state is a small JSON file of session ids, folders,
 titles and timestamps. See [what it stores and where](docs/configuration.md#files-and-environment-variables).
 
 ## FAQ
@@ -245,7 +264,7 @@ its lock files, so only a snapshot taken while it ran can prove it was open.
   do. GNOME needs the AppIndicator extension, which Ubuntu includes. Without a tray, minimizing works
   as usual.
 
-To have no icon at all, turn off **Show an icon in the system tray** in Settings → Startup.
+To have no icon at all, turn off **Show an icon in the system tray** in Settings → General.
 
 </details>
 
@@ -253,7 +272,7 @@ To have no icon at all, turn off **Show an icon in the system tray** in Settings
 <summary><b>It offers a session I closed on purpose</b></summary>
 
 Select it and click **Don't offer again** (or `clai-reopen dismiss <id>`). To have closed sessions
-never offered at all, install the optional Claude Code tracking hook in Settings
+never offered at all, install the optional Claude Code tracking hook in Settings → Claude Code
 (or with `clai-reopen hook install`).
 
 </details>
@@ -279,16 +298,38 @@ on macOS. Inside WSL there is no sign-in, so turn startup on in the Windows app:
 <details>
 <summary><b>How do I update?</b></summary>
 
-**Windows installer:** run the newer `.msi`. It closes clai-reopen, replaces it, and starts the
-background watcher again if it was running. An older `.msi` than the installed version is refused.
+clai-reopen checks GitHub once a day. When there is a new version, the window says so, the tray
+icon's menu gets **Update to …**, and while the window is hidden a notification appears once (on macOS
+only the menu item and the window). **Install** downloads it, checks its SHA-256, and installs it the
+way this copy was installed:
 
-**Zip:** quit clai-reopen, download the new archive, and unzip it over the old folder (on macOS, replace
-`clai-reopen.app`). The folder inside the archive is always called `clai-reopen`, so startup at sign-in
-keeps pointing at the right place. Moving from the zip to the installer: run the `.msi`; startup at
+- **Windows installer:** runs the new `.msi`, which closes clai-reopen, replaces it and starts the
+  background watcher again.
+- **Zip, `.tar.gz`, macOS:** replaces the programs in the folder and restarts clai-reopen.
+- **`.deb`, `.rpm`:** installs the new package with apt, dnf or zypper, after asking for your password.
+- **pipx or source:** tells you the command: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
+
+From a terminal: `clai-reopen update`, then `clai-reopen update --install`. **Skip this version** stops
+offering that version. Your settings and history are kept in every case.
+
+By hand works too: run the newer `.msi` (an older one is refused), install the newer package, or unzip
+the new archive over the old folder (the folder inside is always `clai-reopen`, so startup at sign-in
+keeps pointing at the right place). Moving from the zip to the installer: run the `.msi`; startup at
 sign-in then starts the installed copy, and the unzipped folder can be deleted.
 
-Installed with pipx: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`). Your settings and
-history are kept in every case.
+</details>
+
+<details>
+<summary><b>Why does it ask to keep Claude Code's sessions longer?</b></summary>
+
+Claude Code deletes sessions older than its `cleanupPeriodDays` setting, 30 days unless set, and a
+deleted session can't be reopened. **Keep 100 years** sets `cleanupPeriodDays` to 36500 in that
+environment's `~/.claude/settings.json`, after a backup next to it, and changes nothing else. (`0` does
+not mean "never": Claude Code rejects it.)
+
+Settings → Claude Code shows the value for Windows and each WSL distro, and has the question's switch.
+A value your organization sets in Claude Code's managed settings comes first; clai-reopen shows it and
+leaves it alone. `clai-reopen retention` shows the same from a terminal.
 
 </details>
 
@@ -311,6 +352,7 @@ startup at sign-in off and takes clai-reopen off your PATH.
 ```sh
 clai-reopen autostart disable
 clai-reopen hook uninstall      # only if you installed the tracking hook
+sudo apt remove clai-reopen     # the .deb (or: sudo dnf remove clai-reopen for the .rpm)
 ```
 
 Then delete the app (or `pipx uninstall clai-reopen`), and optionally its

@@ -134,6 +134,9 @@ class WinTray:
         if self.hwnd:
             user32.PostMessageW(self.hwnd, WM_BALLOON, 0, 0)
 
+    def set_items(self, items: list[MenuItem]) -> None:
+        self.items = items  # the menu is built when it opens
+
     def before_show(self) -> None:
         pass
 

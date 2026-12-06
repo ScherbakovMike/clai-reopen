@@ -6,12 +6,13 @@ Two MSIs of different versions, A (older) and B (newer, built from different exe
   2. turn startup at sign-in on and start the agent from the installed program
   3. install B over it: one entry left (version B), the program reports B, no reboot needed; the running
      agent was closed before the files were replaced and started again afterwards; startup still points
-     at the installed program
+     at the installed program. With --assets, the installed A does it itself: `clai-reopen update` finds B
+     at a local stand-in for GitHub, downloads B's .msi, checks its SHA-256 and runs it
   4. point startup at another copy, then repair B: startup points at the installed program again
   5. installing A again is refused (no downgrade), B stays
   6. uninstall: program, shortcut, PATH entry, Apps & features entry and startup are gone, nothing runs
 
-Run from the repo root:  python tests/e2e/windows/e2e_msi.py A.msi A_VERSION B.msi B_VERSION
+Run from the repo root:  python tests/e2e/windows/e2e_msi.py A.msi A_VERSION B.msi B_VERSION [--assets DIR]
 
 Only on a throwaway Windows machine (CI does this): it installs into the real user profile, changes the
 user's PATH and startup entry, and stops any clai-reopen running from the installed folder. It refuses to
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import json
 import os
 import re
 import shutil
@@ -59,7 +61,7 @@ def msiexec(*args: str, log: str) -> int:
     return subprocess.run(cmd).returncode
 
 
-def arp_entries() -> list[str]:
+def arp_entries(verbose: bool = True) -> list[str]:
     """The version of every installed product with clai-reopen's upgrade code. A per-user MSI isn't listed
     under HKCU\\...\\Uninstall: Windows Installer keeps it, and Settings > Apps asks Windows Installer."""
     msi = ctypes.WinDLL("msi")
@@ -72,7 +74,8 @@ def arp_entries() -> list[str]:
         msi.MsiGetProductInfoW(product.value, "VersionString", version, ctypes.byref(n))
         name, m = ctypes.create_unicode_buffer(128), ctypes.c_uint32(128)
         msi.MsiGetProductInfoW(product.value, "ProductName", name, ctypes.byref(m))
-        print(f"  installed: {product.value} {name.value} {version.value}", flush=True)
+        if verbose:
+            print(f"  installed: {product.value} {name.value} {version.value}", flush=True)
         out.append(version.value)
         i += 1
 
@@ -134,15 +137,52 @@ def version_of_installed() -> str:
     return r.stdout.strip()
 
 
-def log_has(log: str, text: str) -> bool:
-    data = (OUT / log).read_bytes()
+def read_log(path: Path) -> str:
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return ""
     for enc in ("utf-16", "utf-8", "mbcs"):
         try:
-            if text in data.decode(enc):
-                return True
+            return data.decode(enc)
         except (UnicodeDecodeError, LookupError):
             continue
-    return False
+    return ""
+
+
+def log_has(log: str, text: str) -> bool:
+    return text in read_log(OUT / log)
+
+
+def update_by_the_app(assets: Path, a: str, b: str) -> None:
+    """Step 3 the way a user gets it: the installed program downloads and runs B's installer."""
+    sys.path.insert(0, str(ROOT / "tests" / "e2e" / "update"))
+    from fake_github import FakeGitHub
+
+    from clai_reopen import paths
+
+    files = {p.name: p for p in assets.iterdir() if p.name.startswith(f"clai-reopen-{b}-")}
+    msi_log = paths.state_dir() / "updates" / "msi-update.log"
+    with FakeGitHub(b, files) as gh:
+        env = {**os.environ, "CLAI_REOPEN_UPDATE_API": gh.api_url}
+
+        def cli(*args: str) -> subprocess.CompletedProcess:
+            r = subprocess.run([str(CLI), *args], capture_output=True, text=True, env=env, timeout=600)
+            print(f"$ clai-reopen {' '.join(args)}  -> exit {r.returncode}\n{r.stdout}{r.stderr}", flush=True)
+            return r
+
+        r = cli("update")
+        check(f"clai-reopen {b} is available (this is {a})" in r.stdout and "update --install" in r.stdout,
+              "the installed A finds B")
+        r = cli("update", "--install", "--yes", "--quiet")
+        check(r.returncode == 0 and "installer is running" in r.stdout, "update --install starts B's installer")
+        check(any(path.endswith(f"/clai-reopen-{b}-windows-x64.msi") for path, _ in gh.requests),
+              "... after downloading the .msi (the zip is for portable copies)")
+        done = wait_for(lambda: "Installation success or error status" in read_log(msi_log), 300, step=2)
+        shutil.copy(msi_log, OUT / "msi-2-update-to-b.log") if msi_log.exists() else None
+        check(done and log_has("msi-2-update-to-b.log", "Installation success or error status: 0"),
+              "B's installer finished successfully")
+        check(not log_has("msi-2-update-to-b.log", "requires a system restart"), "... and needs no reboot")
 
 
 def main() -> int:
@@ -151,6 +191,7 @@ def main() -> int:
     ap.add_argument("version_a")
     ap.add_argument("msi_b")
     ap.add_argument("version_b")
+    ap.add_argument("--assets", help="B's release files: the installed A updates itself from a stand-in GitHub")
     ap.add_argument("--i-know-this-is-a-throwaway-machine", action="store_true")
     args = ap.parse_args()
     if not os.environ.get("CI") and not args.i_know_this_is_a_throwaway_machine:
@@ -181,8 +222,11 @@ def main() -> int:
     time.sleep(5)  # let it finish starting (window, tray, window.json)
 
     # 3. update to B
-    code = msiexec("/i", b, log="msi-2-update-to-b.log")
-    check(code == 0, "install B over A (no reboot needed)", f"exit {code}")
+    if args.assets:
+        update_by_the_app(Path(args.assets), args.version_a, args.version_b)
+    else:
+        code = msiexec("/i", b, log="msi-2-update-to-b.log")
+        check(code == 0, "install B over A (no reboot needed)", f"exit {code}")
     check(arp_entries() == [args.version_b], "Apps & features lists only version B", str(arp_entries()))
     check(version_of_installed() == f"clai-reopen {args.version_b}", "the installed program is version B",
           version_of_installed())
@@ -192,6 +236,9 @@ def main() -> int:
     check(bool(after) and not set(after) & set(before), "the agent was started again", str(sorted(after)))
     check(all(winapi.process_session_id(pid) == own_session for pid in after),
           "... in the user's session (not the installer service's)")
+    from clai_reopen import instance  # the new agent runs B's code, not a copy of the finishing step's
+    info = wait_for(lambda: (p := instance.info_file()).exists() and json.loads(p.read_text("utf-8")), 30) or {}
+    check(info.get("version") == args.version_b, "... and runs B's code", str(info.get("version")))
     # the installer's last step runs on its own (it may start the watcher, which keeps running)
     check(wait_for(lambda: in_folder(run_exe()), 30), "startup still starts the installed program", run_value() or "")
 
