@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -187,6 +189,85 @@ def test_package_commands(monkeypatch, tmp_path):
     del tools["dnf"]
     tools["zypper"] = "/usr/bin/zypper"
     assert "--allow-unsigned-rpm" in update.package_command(f, "rpm")
+
+
+@pytest.fixture
+def no_password_prompt(monkeypatch, tmp_path):
+    """A desktop without pkexec (openSUSE doesn't install it) where sudo needs the user's password."""
+    monkeypatch.setenv("CLAI_REOPEN_STATE_DIR", str(tmp_path / "state"))
+    tools = {"zypper": "/usr/bin/zypper", "sudo": "/usr/bin/sudo"}
+    monkeypatch.setattr(update.shutil, "which", lambda n: tools.get(n))
+    monkeypatch.setattr(update.os, "geteuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(sys, "stdin", None)
+    runs = []
+
+    def run(cmd, **kw):
+        runs.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, 1, "", "sudo: a password is required\n")
+
+    monkeypatch.setattr(update.subprocess, "run", run)
+    from clai_reopen.launch import envclean
+    from clai_reopen.launch import linux as terminals
+
+    monkeypatch.setattr(terminals, "detect_terminal", lambda preferred="auto": "konsole")
+    monkeypatch.setattr(terminals, "has_display", lambda: True)
+    opened = []
+    result = {"code": "0"}
+
+    def spawn(argv, **kw):  # the terminal's shell: sudo ran and wrote its exit code
+        opened.append(argv)
+        if result["code"] is not None:
+            (update.updates_dir() / "install-status").write_text(result["code"] + "\n")
+
+    monkeypatch.setattr(envclean, "spawn", spawn)
+    return {"file": tmp_path / "clai-reopen-0.3.0-linux-x64.rpm", "runs": runs, "opened": opened,
+            "result": result, "tools": tools}
+
+
+def test_without_a_password_prompt_sudo_asks_in_a_terminal(no_password_prompt):
+    t = no_password_prompt
+    update.install_package(t["file"], "rpm", gui=True)
+    (cmd, kw), = t["runs"]
+    assert cmd[:3] == ["sudo", "-n", "/usr/bin/zypper"] and kw["env"]["LC_ALL"] == "C"  # its message, readable
+    (argv,) = t["opened"]
+    assert argv[:2] == ["konsole", "--new-tab"] and argv[-3:-1] == ["sh", "-c"]
+    tool = ["/usr/bin/zypper", "--non-interactive", "install", "--allow-unsigned-rpm", str(t["file"])]
+    assert f"sudo {shlex.join(tool)};" in argv[-1]
+    assert not (update.updates_dir() / "install-status").exists()
+
+
+def test_a_failed_or_abandoned_install_in_the_terminal_says_what_to_run(no_password_prompt):
+    t = no_password_prompt
+    t["result"]["code"] = "1"
+    with pytest.raises(update.UpdateError, match="sudo exit code 1.*sudo /usr/bin/zypper"):
+        update.install_package(t["file"], "rpm", gui=True)
+    t["result"]["code"] = None  # the window was closed without an answer
+    with pytest.raises(update.UpdateError, match="nothing happened"):
+        update.install_in_terminal(["/usr/bin/zypper", "install", str(t["file"])], wait=0.2)
+
+
+def test_without_a_terminal_or_from_the_command_line_it_says_what_to_run(no_password_prompt, monkeypatch):
+    t = no_password_prompt
+    with pytest.raises(update.UpdateError, match="needs your password.*sudo /usr/bin/zypper"):
+        update.install_package(t["file"], "rpm", gui=False)  # `clai-reopen update` without a terminal
+    from clai_reopen.launch import linux as terminals
+
+    monkeypatch.setattr(terminals, "detect_terminal", lambda preferred="auto": None)
+    with pytest.raises(update.UpdateError, match="needs your password"):
+        update.install_package(t["file"], "rpm", gui=True)
+    assert t["opened"] == []
+
+
+def test_pkexec_without_a_password_agent_falls_back_to_the_terminal(no_password_prompt, monkeypatch):
+    t = no_password_prompt
+    t["tools"]["pkexec"] = "/usr/bin/pkexec"
+    monkeypatch.setattr(update.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 127))
+    update.install_package(t["file"], "rpm", gui=True)
+    assert len(t["opened"]) == 1
+    monkeypatch.setattr(update.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 126))
+    with pytest.raises(update.UpdateError, match="cancelled"):  # 126: the dialog was there and was cancelled
+        update.install_package(t["file"], "rpm", gui=True)
+    assert len(t["opened"]) == 1
 
 
 # -- portable copies -----------------------------------------------------------------------------------

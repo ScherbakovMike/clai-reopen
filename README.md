@@ -307,6 +307,8 @@ way this copy was installed:
   background watcher again.
 - **Zip, `.tar.gz`, macOS:** replaces the programs in the folder and restarts clai-reopen.
 - **`.deb`, `.rpm`:** installs the new package with apt, dnf or zypper, after asking for your password.
+  Where the desktop has no password dialog (openSUSE doesn't install `pkexec`), a terminal opens and
+  `sudo` asks there.
 - **pipx or source:** tells you the command: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
 
 From a terminal: `clai-reopen update`, then `clai-reopen update --install`. **Skip this version** stops

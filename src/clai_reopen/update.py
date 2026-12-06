@@ -558,18 +558,85 @@ def package_command(file: Path, kind: str, gui: bool = False) -> list[str]:
     raise UpdateError(f"Installing the package needs administrator rights: run  sudo {' '.join(tool)}")
 
 
+SUDO_NEEDS_PASSWORD = "password is required"  # sudo -n's message, in the C locale
+TERMINAL_INSTALL_WAIT = 1800.0
+
+
 def install_package(file: Path, kind: str, gui: bool = False) -> None:
     cmd = package_command(file, kind, gui=gui)
     log.info("installing the package: %s", " ".join(cmd))
+    no_prompt = cmd[:2] == ["sudo", "-n"]
+    output = ""
     try:
-        r = subprocess.run(cmd, timeout=1800)
+        if no_prompt:  # its message must be readable: C locale, and kept
+            r = subprocess.run(cmd, timeout=1800, capture_output=True, text=True, env=dict(os.environ, LC_ALL="C"))
+            output = f"{r.stdout or ''}{r.stderr or ''}"
+        else:
+            r = subprocess.run(cmd, timeout=1800)
     except (OSError, subprocess.SubprocessError) as exc:
         raise UpdateError(f"Couldn't run {cmd[0]}: {exc}") from exc
+    if no_prompt and r.returncode != 0 and SUDO_NEEDS_PASSWORD in output:
+        # no graphical password prompt here (openSUSE doesn't install pkexec): sudo asks in a terminal
+        if gui and install_in_terminal(cmd[2:]):
+            return
+        raise UpdateError("The package wasn't installed: that needs your password. Install it yourself: "
+                          f"sudo {' '.join(cmd[2:])}")
     if r.returncode != 0:
+        if output:
+            log.warning("%s", output.strip()[-2000:])
+        if cmd[0].endswith("pkexec") and r.returncode == 127 and gui and install_in_terminal(cmd[1:]):
+            return  # 127: no password agent to ask with (126 would be the dialog cancelled)
         if cmd[0].endswith("pkexec") and r.returncode in (126, 127):
             raise UpdateError("The package wasn't installed: the password prompt was cancelled or isn't "
                               f"available. Install it yourself: sudo {' '.join(cmd[1:])}")
         raise UpdateError(f"Installing the package failed ({Path(cmd[0]).name} exit code {r.returncode}).")
+
+
+def install_in_terminal(tool: list[str], wait: float | None = None) -> bool:
+    """Run `sudo <tool>` in the desktop's terminal, where sudo asks for the password itself, and wait for it.
+    True once it has installed; UpdateError if it didn't; False if there is no terminal to open."""
+    import shlex
+
+    from clai_reopen.launch import linux as terminals
+    from clai_reopen.launch.envclean import spawn
+
+    term = terminals.detect_terminal()
+    if term is None or os.path.basename(term) == "tmux" or not terminals.has_display():
+        return False
+    folder = updates_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    status = folder / "install-status"
+    status.unlink(missing_ok=True)
+    tmp = shlex.quote(str(status) + ".tmp")
+    script = (
+        "echo 'Installing the new version of clai-reopen: sudo asks for a password.'; echo; "
+        f"sudo {shlex.join(tool)}; s=$?; echo \"$s\" > {tmp} && mv {tmp} {shlex.quote(str(status))}; echo; "
+        "if [ \"$s\" -eq 0 ]; then echo 'Done: clai-reopen starts again. You can close this window.'; "
+        "else echo \"Not installed (exit code $s).\"; fi; printf 'Press Enter to close this window. '; read _"
+    )
+    argv = [term, *terminals.terminal_args(os.path.basename(term), "clai-reopen update", str(Path.home()),
+                                           ["sh", "-c", script])[1:]]
+    log.info("no graphical password prompt: installing in a terminal: %s", subprocess.list2cmdline(argv))
+    try:
+        spawn(argv, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+              stderr=subprocess.DEVNULL)
+    except OSError as exc:
+        log.warning("could not open %s: %s", term, exc)
+        return False
+    end = time.monotonic() + (TERMINAL_INSTALL_WAIT if wait is None else wait)
+    while time.monotonic() < end:
+        try:
+            code = status.read_text().strip()
+        except OSError:
+            time.sleep(1)
+            continue
+        status.unlink(missing_ok=True)
+        if code == "0":
+            return True
+        raise UpdateError(f"The package wasn't installed (sudo exit code {code}). Install it yourself: "
+                          f"sudo {' '.join(tool)}")
+    raise UpdateError("The package wasn't installed: nothing happened in the terminal window. Install it "
+                      f"yourself: sudo {' '.join(tool)}")
 
 
 def _check_installed(program: Path, version: str) -> None:

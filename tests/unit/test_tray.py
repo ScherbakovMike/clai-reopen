@@ -254,6 +254,90 @@ def test_without_a_visible_icon_minimize_is_a_plain_minimize(root, dirs):
     assert app.closed and tray.calls == ["stop"]
 
 
+class FakeWindowManager:
+    """GNOME minimizes a window without unmapping it: Tk sees no <Unmap>, only _NET_WM_STATE_HIDDEN says so."""
+
+    def __init__(self):
+        self.minimized = False
+
+    def hidden(self, window):
+        return self.minimized
+
+    def close(self):
+        pass
+
+
+def test_a_window_minimized_without_unmapping_goes_into_the_tray_and_comes_back(root, dirs):
+    app, (tray,) = _app(root)
+    wm = app._x11 = FakeWindowManager()
+    root.deiconify()
+    _shown(root)
+    wm.minimized = True  # and `wm state` still says "normal"
+    app._check_minimized()
+    assert app.hidden_to_tray and root.state() == "withdrawn" and tray.calls == ["after_hide"]
+    wm.minimized = False  # a withdrawn window has no window manager state
+    tray.on_event(tray_mod.OPEN)
+    _wait(root, lambda: not app.hidden_to_tray)
+    _shown(root)
+
+
+def test_showing_a_window_that_the_window_manager_minimized_maps_it_again(root, dirs):
+    """Without a tray it stays an ordinary minimized window; a second launch must still bring it back, and
+    `deiconify` of a window that is still mapped does nothing."""
+    app, (tray,) = _app(root, visible=False)
+    wm = app._x11 = FakeWindowManager()
+    root.deiconify()
+    _shown(root)
+    wm.minimized = True
+    app._check_minimized()
+    assert not app.hidden_to_tray  # no icon to bring it back from
+    calls = []
+    withdraw = root.withdraw
+    root.withdraw = lambda: (calls.append("withdraw"), withdraw())[1]
+    try:
+        app.show()
+    finally:
+        del root.withdraw
+    assert calls == ["withdraw"]
+    _shown(root)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="X11")
+def test_the_minimized_state_is_read_from_the_x_server(root):
+    """The real reader against the X server: the state is on the window the window manager manages (Tk's
+    wrapper), and a window that doesn't exist is no crash."""
+    import ctypes
+
+    from clai_reopen.gui import x11
+
+    st = x11.open_state()
+    if st is None:
+        pytest.skip("no libX11")
+    try:
+        root.deiconify()
+        _shown(root)
+        lib = st.lib
+        lib.XChangeProperty.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_ulong,
+                                        ctypes.c_int, ctypes.c_int, ctypes.c_void_p, ctypes.c_int]
+        wrapper = int(root.wm_frame(), 16)  # no window manager here: no decoration frame around it
+        assert wrapper
+
+        def set_state(*atoms):
+            data = (ctypes.c_ulong * max(1, len(atoms)))(*atoms)
+            lib.XChangeProperty(st.dpy, wrapper, st.net_wm_state, x11.XA_ATOM, 32, 0, data, len(atoms))
+            lib.XSync(st.dpy, 0)
+
+        assert not st.hidden(root.winfo_id())
+        set_state(st.hidden_atom)
+        assert st.hidden(root.winfo_id())
+        set_state(lib.XInternAtom(st.dpy, b"_NET_WM_STATE_FOCUSED", 0))
+        assert not st.hidden(root.winfo_id())
+        assert not st.hidden(0x7FFFFFFF)  # no such window: an X error, handled
+        assert not st.hidden(root.winfo_id())  # and the connection still works
+    finally:
+        st.close()
+
+
 def test_close_hides_the_agent_window_but_quits_a_plain_one(root, dirs):
     app, (tray,) = _app(root, resident=True)
     root.deiconify()

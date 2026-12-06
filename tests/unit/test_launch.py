@@ -1,3 +1,4 @@
+import shlex
 import subprocess
 from pathlib import Path
 
@@ -150,6 +151,21 @@ def test_linux_terminal_from_an_absolute_path_and_dash_titles():
     argv = linux.build_argv("/opt/kitty/bin/kitty", it, keep_open=False)
     assert argv[0] == "/opt/kitty/bin/kitty" and "--directory" in argv  # kitty syntax, full path kept
     assert "--title=--fix the tests" in linux.build_argv("alacritty", it, keep_open=False)
+
+
+def test_xfce_opens_all_sessions_as_tabs_of_one_window_in_one_call(monkeypatch):
+    sid2 = SID.replace("0f5b", "1f5b")
+    items = [LaunchItem(LNX, SID, "/home/bob/my proj", "one"), LaunchItem(LNX, sid2, "/w", "--two")]
+    monkeypatch.setattr(linux, "has_display", lambda: True)
+    calls = []
+    monkeypatch.setattr(linux, "spawn", lambda argv, **kw: calls.append(argv))
+    out = linux.launch(items, keep_open=False, preferred="xfce4-terminal")
+    (argv,) = calls
+    assert argv[:4] == ["xfce4-terminal", "--disable-server", "--title=one", "--working-directory=/home/bob/my proj"]
+    assert argv[4] == f"--command={shlex.join(items[0].posix_argv(False))}"
+    assert argv[5:8] == ["--tab", "--title=--two", "--working-directory=/w"] and sid2 in argv[8]
+    assert len(argv) == 9
+    assert len(out) == 2 and all(o.startswith("opened in xfce4-terminal") for o in out)
 
 
 def test_detect_terminal_keeps_an_absolute_terminal_path(monkeypatch, tmp_path):

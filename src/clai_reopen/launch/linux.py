@@ -32,8 +32,8 @@ def _args(term: str, t: str, cwd: str, cmd: list[str]) -> list[str]:
         return [term, "--tab", "-d", cwd, "--", *cmd]
     if term == "konsole":
         return [term, "--new-tab", "--workdir", cwd, "-p", f"tabtitle={t}", "-e", *cmd]
-    if term in ("xfce4-terminal",):
-        return [term, "--tab", f"--title={t}", f"--working-directory={cwd}", "-x", *cmd]
+    if term == "xfce4-terminal":  # see _xfce_argv
+        return [term, "--disable-server", f"--title={t}", f"--working-directory={cwd}", "-x", *cmd]
     if term == "mate-terminal":
         return [term, "--tab", f"--title={t}", f"--working-directory={cwd}", "-x", *cmd]
     if term == "kitty":
@@ -54,6 +54,11 @@ def _args(term: str, t: str, cwd: str, cmd: list[str]) -> list[str]:
         return [term, f"--working-directory={cwd}", f"--title={t}", "-x", *cmd]
     # xterm, x-terminal-emulator and unknown $TERMINAL values: -e + Popen(cwd)
     return [term, "-T", t, "-e", *cmd] if term == "xterm" else [term, "-e", *cmd]
+
+
+def terminal_args(term: str, title: str, cwd: str, cmd: list[str]) -> list[str]:
+    """The argv that opens `cmd` in terminal `term` (a name), in folder cwd."""
+    return _args(term, title, cwd, cmd)
 
 
 def has_display() -> bool:
@@ -88,12 +93,35 @@ def build_argv(term: str, item: LaunchItem, keep_open: bool) -> list[str]:
     return _argv(term, item, keep_open)
 
 
+def _xfce_argv(exe: str, items: list[LaunchItem], keep_open: bool) -> list[str]:
+    """xfce4-terminal: all sessions as the tabs of one new window, in one call of its own process.
+    Opened one by one with --tab, a new window gets an extra empty shell tab and calls made together each
+    open a window; --window adds an empty window too; and a call handed to a terminal that is already
+    running spreads its tabs over that terminal's windows. The first tab's options come before any --tab."""
+    argv = [exe, "--disable-server"]
+    for n, item in enumerate(items):
+        argv += [*(["--tab"] if n else []), f"--title={item.title}",
+                 f"--working-directory={item.cwd or os.path.expanduser('~')}",
+                 f"--command={shlex.join(item.posix_argv(keep_open))}"]  # -x would take the rest of the line
+    return argv
+
+
 def launch(items: list[LaunchItem], keep_open: bool, preferred: str = "auto", dry_run: bool = False) -> list[str]:
     from clai_reopen.launch import tmux
 
     term = detect_terminal(preferred)
     if term is None or os.path.basename(term) == "tmux" or not has_display():
         return tmux.launch(items, keep_open, dry_run=dry_run)
+    if os.path.basename(term) == "xfce4-terminal":
+        argv = _xfce_argv(term, items, keep_open)
+        if dry_run:
+            return [subprocess.list2cmdline(argv)]
+        try:
+            spawn(argv, start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL)
+            return [f"opened in {term}: {it.env.label} {it.session_id[:8]} {it.title}" for it in items]
+        except OSError as exc:
+            return [f"ERROR {it.session_id[:8]}: {term}: {exc}" for it in items]
     out = []
     for item in items:
         argv = build_argv(term, item, keep_open)

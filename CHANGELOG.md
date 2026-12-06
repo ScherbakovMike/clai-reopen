@@ -47,6 +47,18 @@ All notable changes to clai-reopen are listed here. The format follows
   libraries first: the terminals it opens, and the package manager of an update (Fedora's `dnf` failed on
   the older OpenSSL). On every system, a Python program using Tk in a reopened terminal looked for Tk in a
   folder that was deleted when clai-reopen exited.
+- GNOME: minimizing the window didn't hide it in the tray, and starting clai-reopen again didn't bring
+  back a minimized window. GNOME keeps a minimized window on screen as far as the app can tell; it now
+  asks the window manager.
+- Linux updates on a desktop without a graphical password prompt (openSUSE doesn't install `pkexec`)
+  failed with "sudo exit code 1". A terminal now opens where `sudo` asks for the password, and
+  clai-reopen restarts once the package is installed. If there is no terminal, it says what to run.
+- XFCE: reopening sessions opened a window for each, every one with an extra empty shell tab. They now
+  open as the tabs of one new window, next to any terminal that is already open.
+- Linux: after the package is removed, the desktop no longer tries to start clai-reopen at every
+  sign-in: the startup entry names the program in `TryExec`. Entries written by older versions are
+  updated when startup at sign-in is next turned on.
+- Why an update failed is now written to the log.
 
 ## [0.2.0] - 2026-12-05
 

@@ -21,6 +21,7 @@ from clai_reopen import __version__, config
 from clai_reopen import tools as tools_mod
 from clai_reopen import tray as tray_mod
 from clai_reopen.detect.recheck import recheck_before_launch
+from clai_reopen.gui import x11
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
 from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons
 from clai_reopen.gui.widgets import LinkLabel, RoundButton, SearchBox, Segmented, has_focus, icon
@@ -50,6 +51,7 @@ ALL_VIEW_LIMIT = 400
 CONFIRM_ABOVE = 10  # ask before opening more sessions than this at once
 # new versions: the first check a little after start, then hourly (GitHub itself is asked at most daily)
 UPDATE_FIRST_MS, UPDATE_EVERY_MS = 20_000, 3_600_000
+MINIMIZED_CHECK_MS = 500  # GNOME minimizes without unmapping the window: ask the window manager (x11.py)
 TRAY_WAIT_MS, TRAY_POLL_MS = 60_000, 2_000  # at sign-in the taskbar or panel may come up after the first scan
 SELECTABLE = (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)  # states that can be reopened
 
@@ -242,6 +244,8 @@ class App:
         self._update_later: str | None = None  # "Later": not in this window again
         self._update_checking = self._updating = False
         self._update_job = None
+        self._minimized_job = None
+        self._x11: x11.WindowState | None = None if demo else x11.open_state()
         self._update_checker = update_checker or (lambda force: update_mod.check(force=force))
         self._update_download = update_mod.download
         self._update_install = lambda plan, file, version: update_mod.install(plan, file, version, gui=True)
@@ -284,6 +288,8 @@ class App:
         root.bind("<Control-Key-1>", lambda e: self.set_view(0))
         root.bind("<Control-Key-2>", lambda e: self.set_view(1))
         self.root.after(100, self.poll)
+        if self._x11 is not None:
+            self._minimized_job = self.root.after(MINIMIZED_CHECK_MS, self._check_minimized)
         if self.cfg.get("tray", True):
             self.start_tray()
         self.refresh()
@@ -593,6 +599,7 @@ class App:
             self.q.put(("update_progress", plan.kind))
             self.q.put(("update_done", self._update_install(plan, file, rel.version)))
         except update.UpdateError as exc:
+            log.warning("the update to %s was not installed: %s", rel.version, exc)
             self.q.put(("update_failed", str(exc)))
         except Exception:
             log.exception("installing the update failed")
@@ -1136,6 +1143,8 @@ class App:
 
     def reveal(self):
         self.revealed = True
+        if self._wm_minimized():  # still mapped, so `deiconify` alone would leave it minimized (see x11.py)
+            self.root.withdraw()
         self.root.deiconify()
         self.root.lift()
         self.root.attributes("-topmost", True)
@@ -1179,6 +1188,23 @@ class App:
         # window that is already there; it stays "iconic"). The menu bar icon still opens the window.
         if e.widget is self.root and not self.closed and sys.platform != "darwin":
             self.root.after_idle(self._minimized)  # the state reads "iconic" once the unmap is done
+
+    def _wm_minimized(self) -> bool:
+        """Minimized by a window manager that keeps the window mapped (GNOME): Tk itself can't tell."""
+        if self._x11 is None or self.closed:
+            return False
+        try:
+            return self._x11.hidden(self.root.winfo_id())
+        except (tk.TclError, OSError):
+            return False
+
+    def _check_minimized(self):
+        self._minimized_job = None
+        if self.closed:
+            return
+        if not self.hidden_to_tray and self._in_tray() and self._wm_minimized():
+            self.hide()
+        self._minimized_job = self.root.after(MINIMIZED_CHECK_MS, self._check_minimized)
 
     def _minimized(self):
         if self.closed or not self._in_tray():
@@ -1244,12 +1270,14 @@ class App:
         if t is not None:
             t.stop()
         try:
-            for job in (getattr(self, "_poll_job", None), self._update_job):
+            for job in (getattr(self, "_poll_job", None), self._update_job, self._minimized_job):
                 if job:
                     self.root.after_cancel(job)  # else Tcl reports the dead callback if it fires
             self.root.destroy()
         except tk.TclError:
             pass
+        if self._x11 is not None:
+            self._x11.close()
 
     def _report_exception(self, exc, val, tb):
         log.exception("error in a window callback", exc_info=(exc, val, tb))

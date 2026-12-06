@@ -72,7 +72,13 @@ throwaway WSL distros**, never next to sessions you care about:
   tracking hook.
 - `agents/e2e_agents.py`: Codex and Antigravity on the Windows host. Needs `pywinpty`.
 - `hyperv/`: `New-TestVM.ps1` creates an Ubuntu desktop VM in Hyper-V; `e2e_vm.py` restarts it (hard
-  or graceful) and checks the startup window and the reopen.
+  or graceful) and checks the startup window and the reopen. `distro_vm.py` creates Fedora (GNOME on
+  Wayland), Debian (Xfce) and openSUSE Leap (KDE Plasma) VMs from their cloud images, and
+  `e2e_desktops.py VM STEP` tests the `.deb` and `.rpm` packages in any of them, through the VM's own
+  screen, keyboard and mouse (`console.py`): install, start from the app launcher, the tray, a power
+  cut with startup at sign-in, the reopen, the update from inside the app, and removal. Put two package
+  versions in `hyperv/out/pkgs/A` and `B` first (CI's `linux-update-packages` artifact, or
+  `update/two_versions.py`). Run `e2e_desktops.py` without arguments for the steps.
 - `macos/e2e_macos.py`: runs on GitHub's macOS runners with stand-in CLIs on every push. With `--real`
   it uses the real, signed-in CLIs; that run is started by hand (`gh workflow run ci.yml`) with
   sign-ins from repository secrets. It refuses to run outside CI unless given

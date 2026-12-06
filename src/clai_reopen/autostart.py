@@ -80,6 +80,9 @@ def _linux_enable(cmd: list[str]) -> str:
         f"Name={APP_NAME}\n"
         "Comment=Offer to reopen the Claude Code, Codex and Antigravity sessions that were open before the restart\n"
         f"Exec={' '.join(shlex.quote(c) for c in cmd)}\n"
+        # removing the package can't remove this file from every home folder: without the program the
+        # desktop then skips the entry instead of failing to start it at every sign-in
+        f"TryExec={cmd[0]}\n"
         "Terminal=false\n"
         "X-GNOME-Autostart-enabled=true\n"
         "X-GNOME-Autostart-Delay=5\n",
