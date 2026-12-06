@@ -252,6 +252,12 @@ jobs:
             rpm -i "e2e/A/clai-reopen-$VERSION_A-linux-x64.rpm"
             python3 tests/e2e/update/e2e_update.py --kind rpm --program /usr/bin/clai-reopen \
               --version-a "$VERSION_A" --version-b "$VERSION_B" --assets e2e/B'
+      - uses: actions/upload-artifact@v7
+        # A and B for the desktop tests in Hyper-V VMs (tests/e2e/hyperv/e2e_desktops.py)
+        with:
+          name: linux-update-packages
+          path: e2e/*/clai-reopen-*-linux-x64.*
+          retention-days: 7
 
   macos-update-e2e:
     # a portable copy (clai-reopen.app and the command) updates itself and restarts its menu-bar watcher
