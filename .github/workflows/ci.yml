@@ -154,13 +154,21 @@ jobs:
           sed -i.bak -E "s/^__version__ = \"([^\"+]+)\"/__version__ = \"\1+dev.${GITHUB_SHA::7}\"/" src/clai_reopen/__init__.py
           rm src/clai_reopen/__init__.py.bak
           grep '^__version__' src/clai_reopen/__init__.py
-      - run: python packaging/build.py
+      - name: WiX Toolset 5.0.2 for the MSI (MS-RL; versions 6 and later need a maintenance-fee EULA)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
+          "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/5.0.2
+      - run: python packaging/build.py ${{ runner.os == 'Windows' && '--msi' || '' }}
       - name: smoke test
         shell: bash
         run: |
           ./dist/clai-reopen --version
           ./dist/clai-reopen list --no-wsl
           if [ "$RUNNER_OS" = macOS ]; then ./dist/clai-reopen.app/Contents/MacOS/clai-reopen --version; fi
+          if [ "$RUNNER_OS" = Windows ]; then ls -la dist/clai-reopen.msi; fi
       - name: package
         shell: bash
         run: |
@@ -176,7 +184,8 @@ jobs:
           case "$RUNNER_OS" in
             Windows)
               cp dist/clai-reopen.exe dist/clai-reopen-gui.exe "stage/$dir/"
-              (cd stage && 7z a -tzip "../pkg/$name.zip" "$dir" > /dev/null) ;;
+              (cd stage && 7z a -tzip "../pkg/$name.zip" "$dir" > /dev/null)
+              cp dist/clai-reopen.msi "pkg/$name.msi" ;;
             macOS)
               cp dist/clai-reopen "stage/$dir/"
               ditto dist/clai-reopen.app "stage/$dir/clai-reopen.app"
@@ -191,9 +200,46 @@ jobs:
           name: clai-reopen-${{ matrix.platform }}
           path: pkg/*
 
+  windows-msi-e2e:
+    # the installer on a clean Windows: install, update over a running agent, repair, no downgrade,
+    # uninstall (tests/e2e/windows/e2e_msi.py)
+    if: github.event_name != 'workflow_dispatch'
+    needs: test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install pyinstaller -e .
+      - name: WiX Toolset 5.0.2
+        shell: bash
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          echo "$USERPROFILE/.dotnet/tools" >> "$GITHUB_PATH"
+          "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/5.0.2
+      - name: two installers (B is the next patch version, with its own executables)
+        shell: bash
+        run: |
+          a=$(python -c "import clai_reopen; print(clai_reopen.__version__)")
+          b=$(python -c "import sys; x, y, z = sys.argv[1].split('.'); print(f'{x}.{y}.{int(z) + 1}')" "$a")
+          python packaging/build.py --msi --msi-out e2e/A.msi
+          sed -i -E "s/^__version__ = \"[^\"]+\"/__version__ = \"$b\"/" src/clai_reopen/__init__.py
+          python packaging/build.py --msi --msi-out e2e/B.msi
+          git checkout -- src/clai_reopen/__init__.py
+          echo "VERSION_A=$a" >> "$GITHUB_ENV"
+          echo "VERSION_B=$b" >> "$GITHUB_ENV"
+      - run: python tests/e2e/windows/e2e_msi.py e2e/A.msi ${{ env.VERSION_A }} e2e/B.msi ${{ env.VERSION_B }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-msi-e2e-logs
+          path: tests/e2e/out/
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, macos-e2e]
+    needs: [build, macos-e2e, windows-msi-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -211,10 +257,12 @@ jobs:
           pattern: clai-reopen-*
           path: pkg
           merge-multiple: true
-      - name: four archives, named for this version
+      - name: four archives and the Windows installer, named for this version
         run: |
           ls -la pkg
-          [ "$(ls pkg | grep -c "^clai-reopen-${GITHUB_REF_NAME#v}-")" = 4 ] || { echo "expected 4 archives named clai-reopen-${GITHUB_REF_NAME#v}-*"; exit 1; }
+          v="${GITHUB_REF_NAME#v}"
+          [ "$(ls pkg | grep -c "^clai-reopen-$v-")" = 5 ] || { echo "expected 5 files named clai-reopen-$v-*"; exit 1; }
+          [ -f "pkg/clai-reopen-$v-windows-x64.msi" ] || { echo "no clai-reopen-$v-windows-x64.msi"; exit 1; }
       - name: build provenance (gh attestation verify <file> -R <this repo>)
         # GitHub offers attestations to public repositories (private ones need Enterprise Cloud)
         if: ${{ !github.event.repository.private }}

@@ -70,6 +70,22 @@ A second launch doesn't open a second window. The process that owns the window l
 port, and writes the port and a random token to `window.json` in the state folder, which only you can
 read. A new launch sends the token and asks the window to show itself, then exits.
 
+## The Windows installer
+
+The `.msi` installs per user, into `%LOCALAPPDATA%\Programs\clai-reopen`, so it needs no admin rights.
+Every version shares one upgrade code: a newer `.msi` removes the installed version and installs
+itself, and an older one is refused. The program does the rest, run by the installer as
+`clai-reopen-gui.exe installer close|finish|remove`:
+
+- **Before an update or a repair**, `close` asks the running window to quit, the same way **Quit** in
+  the tray menu does, through the token in `window.json`. Whatever still runs from the installed
+  folder after that (an agent without a window) is ended. Copies run from anywhere else are left alone.
+- **After the files are in place**, `finish` starts the agent again if `close` stopped it, as
+  `agent --background`: in the tray, without opening the window. If startup at sign-in points at
+  another copy, such as an unzipped download, it then points at the installed one.
+- **Before an uninstall**, `remove` closes clai-reopen the same way and turns startup at sign-in off if
+  it points at the installed copy. Settings and history stay, as with the zip.
+
 ## The restart point (epoch)
 
 "Before the restart" means before the start of the current epoch:

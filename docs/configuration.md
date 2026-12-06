@@ -76,7 +76,10 @@ What the files hold:
 - `state.json`: session ids, folders, session names and titles, and timestamps (snapshots, reopened
   and dismissed sessions);
 - `window.json` (next to `state.json`, while a window is open): the local port and a random token
-  that let a second launch bring that window forward;
+  that let a second launch bring that window forward (and the Windows installer close it), and
+  whether the window belongs to the startup agent;
+- `installer-restart.json` (Windows installer, for a moment during an update): a note that the
+  update stopped the startup agent, so the new version starts it again;
 - `clai-reopen.log`: what was scanned and launched (never prompt text);
 - the hook's event files (Claude Code only): the hook input of each session start and end (session
   id, folder, transcript path). Old ones are deleted.

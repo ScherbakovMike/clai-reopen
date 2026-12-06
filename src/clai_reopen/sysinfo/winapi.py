@@ -9,6 +9,7 @@ from dataclasses import dataclass
 FILETIME_UNIX_OFFSET = 116444736000000000  # 100ns intervals between 1601-01-01 and 1970-01-01
 
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+PROCESS_TERMINATE = 0x0001
 STILL_ACTIVE = 259
 TH32CS_SNAPPROCESS = 0x00000002
 INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
@@ -64,6 +65,11 @@ if sys.platform == "win32":
     _k32.GetTickCount64.restype = ctypes.c_ulonglong
     _k32.GetShortPathNameW.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
     _k32.GetShortPathNameW.restype = wintypes.DWORD
+    _k32.QueryFullProcessImageNameW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR,
+                                                ctypes.POINTER(wintypes.DWORD)]
+    _k32.QueryFullProcessImageNameW.restype = wintypes.BOOL
+    _k32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    _k32.TerminateProcess.restype = wintypes.BOOL
 
     def process_creation_filetime(pid: int) -> int | None:
         """Creation FILETIME of a *running* process, -1 if it runs but can't be queried, None if gone."""
@@ -97,6 +103,29 @@ if sys.platform == "win32":
         finally:
             _k32.CloseHandle(snap)
         return out
+
+    def process_image_path(pid: int) -> str | None:
+        """Full path of a running process's executable; None if it is gone or can't be queried."""
+        h = _k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not h:
+            return None
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            size = wintypes.DWORD(len(buf))
+            if not _k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                return None
+            return buf.value
+        finally:
+            _k32.CloseHandle(h)
+
+    def terminate_process(pid: int) -> bool:
+        h = _k32.OpenProcess(PROCESS_TERMINATE, False, pid)
+        if not h:
+            return False
+        try:
+            return bool(_k32.TerminateProcess(h, 1))
+        finally:
+            _k32.CloseHandle(h)
 
     def process_session_id(pid: int) -> int | None:
         sid = wintypes.DWORD()
@@ -174,6 +203,12 @@ else:  # pragma: no cover - non-Windows stubs
 
     def process_session_id(pid: int) -> int | None:
         return None
+
+    def process_image_path(pid: int) -> str | None:
+        return None
+
+    def terminate_process(pid: int) -> bool:
+        return False
 
     def tick_count_ms() -> int:
         raise OSError("Windows only")

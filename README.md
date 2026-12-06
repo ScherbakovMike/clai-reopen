@@ -57,13 +57,15 @@ the machine went down and reopens them for you.
   - It never opens a second copy of a session that is still running.
   - It makes no network connections and sends no telemetry.
 - **Lightweight.** It uses only the Python standard library, and the downloads are standalone
-  executables with no installer.
+  executables. On Windows there is also an installer, which needs no admin rights and updates itself
+  when you run a newer one.
 
 ## Download
 
 | Platform | Download | What's inside |
 |---|---|---|
-| **Windows** 10 / 11, x64 | [clai-reopen-*version*-windows-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
+| **Windows** 10 / 11, x64: installer | [clai-reopen-*version*-windows-x64.msi](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | installs for your user (no admin rights) with a Start menu shortcut, and puts `clai-reopen` on your PATH; a newer `.msi` updates it |
+| **Windows** 10 / 11, x64: zip | [clai-reopen-*version*-windows-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen-gui.exe` (the app), `clai-reopen.exe` (command line) |
 | **macOS**, Apple silicon | [clai-reopen-*version*-macos-arm64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen.app`, `clai-reopen` (command line) |
 | **macOS**, Intel | [clai-reopen-*version*-macos-x64.zip](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen.app`, `clai-reopen` (command line) |
 | **Linux**, x64 (glibc 2.35+: Ubuntu 22.04, Debian 12, Fedora 36 or newer) | [clai-reopen-*version*-linux-x64.tar.gz](https://github.com/ScherbakovMike/clai-reopen/releases/latest) | `clai-reopen` (app and command line in one file) |
@@ -74,7 +76,7 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 
 
 > [!NOTE]
-> The executables are not code-signed yet.
+> The executables and the Windows installer are not code-signed yet.
 > - **Windows:** if SmartScreen says *Windows protected your PC*, click **More info → Run anyway**.
 > - **macOS:** the first time, Control-click `clai-reopen.app` and choose **Open**. On macOS 15 or
 >   later, try to open it once, then go to System Settings → Privacy & Security and click **Open Anyway**.
@@ -119,10 +121,10 @@ Tkinter must be available:
 
 ## Quick start
 
-1. **Unzip** to a folder where it will stay (for example `%LOCALAPPDATA%\Programs\clai-reopen` or
-   `~/Applications`). Startup at sign-in remembers this location.
-2. **Start it:** `clai-reopen-gui.exe` on Windows, `clai-reopen.app` on macOS, `./clai-reopen` on
-   Linux.
+1. **Install:** on Windows, run the `.msi`. Elsewhere (or with the Windows zip), unzip to a folder where
+   it will stay, for example `~/Applications`; startup at sign-in remembers this location.
+2. **Start it:** from the installer's last page or the Start menu (Windows), `clai-reopen.app` on macOS,
+   `./clai-reopen` on Linux.
 3. **Click Turn on** when it offers to start when you sign in (it is also under Settings → Startup).
 
 That's it. After the next restart the window appears by itself if any session was interrupted:
@@ -183,7 +185,7 @@ clai-reopen doctor              # what was found where, and which terminal will 
 | `open [ID ...]` | reopen sessions | `--tier A,B,C` (when no ids are given; default `A,B`), `--force` (also sessions that are running: a second copy), `--dry-run`, `--env TEXT`, `--no-wsl` |
 | `dismiss ID ...` | stop offering sessions | `--env TEXT`, `--no-wsl` |
 | `snapshot` | record which sessions are live right now (the agent does this every 60 s) | |
-| `agent` | the sign-in agent: offer to reopen, then keep snapshotting in the background | `--autostart`, `--no-window` |
+| `agent` | the sign-in agent: offer to reopen, then keep snapshotting in the background | `--autostart`, `--no-window`, `--background` (start in the tray, offer nothing) |
 | `hook install\|uninstall\|status` | the optional Claude Code tracking hook | `--env TEXT` |
 | `autostart enable\|disable\|status` | start the agent at sign-in (per user, no admin rights) | |
 | `doctor` | diagnose discovery, terminals and hooks | `--no-wsl`, `--env` |
@@ -277,10 +279,16 @@ on macOS. Inside WSL there is no sign-in, so turn startup on in the Windows app:
 <details>
 <summary><b>How do I update?</b></summary>
 
-Quit clai-reopen, download the new archive, and unzip it over the old folder (on macOS, replace
+**Windows installer:** run the newer `.msi`. It closes clai-reopen, replaces it, and starts the
+background watcher again if it was running. An older `.msi` than the installed version is refused.
+
+**Zip:** quit clai-reopen, download the new archive, and unzip it over the old folder (on macOS, replace
 `clai-reopen.app`). The folder inside the archive is always called `clai-reopen`, so startup at sign-in
-keeps pointing at the right place. Your settings and history are kept. Installed with pipx:
-`pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
+keeps pointing at the right place. Moving from the zip to the installer: run the `.msi`; startup at
+sign-in then starts the installed copy, and the unzipped folder can be deleted.
+
+Installed with pipx: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`). Your settings and
+history are kept in every case.
 
 </details>
 
@@ -294,6 +302,11 @@ in** off and on again in Settings (or run `clai-reopen autostart enable`).
 
 <details>
 <summary><b>How do I uninstall it?</b></summary>
+
+**Windows installer:** Settings → Apps → Installed apps → clai-reopen → Uninstall. That also turns
+startup at sign-in off and takes clai-reopen off your PATH.
+
+**Otherwise:**
 
 ```sh
 clai-reopen autostart disable

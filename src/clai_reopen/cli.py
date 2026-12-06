@@ -192,7 +192,15 @@ def cmd_gui(args) -> int:
 def cmd_agent(args) -> int:
     from clai_reopen.agent import run_agent
 
+    if args.background:  # started again by the Windows installer after an update: back into the tray
+        return run_agent(autostart=True, show_window=not args.no_window, offer=False)
     return run_agent(autostart=args.autostart, show_window=not args.no_window)
+
+
+def cmd_installer(args) -> int:
+    from clai_reopen import installer
+
+    return installer.run(args.action)
 
 
 def cmd_hook(args) -> int:
@@ -273,7 +281,14 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--autostart", action="store_true",
                     help="started at sign-in: only show the window if there is something to reopen")
     sp.add_argument("--no-window", action="store_true", help="never show the window")
+    sp.add_argument("--background", action="store_true",
+                    help="start in the tray without offering anything (the window opens from the icon)")
     sp.set_defaults(func=cmd_agent)
+
+    # run by the Windows installer (MSI), not listed in the help
+    sp = sub.add_parser("installer", parents=[common])
+    sp.add_argument("action", choices=["close", "finish", "remove"])
+    sp.set_defaults(func=cmd_installer)
 
     sp = add("hook", help="optional Claude Code tracking hook (SessionStart/SessionEnd)")
     sp.add_argument("action", choices=["install", "uninstall", "status"], help="what to do with the hook")
@@ -289,6 +304,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("doctor", help="diagnose discovery, terminals and hooks")
     scan_opts(sp)
     sp.set_defaults(func=cmd_doctor)
+    sub.metavar = "{" + ",".join(c for c in sub.choices if c != "installer") + "}"
     return p
 
 

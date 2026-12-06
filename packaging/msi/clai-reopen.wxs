@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Windows installer: packaging/build.py builds it (option msi) with WiX Toolset 5.0.2 (MS-RL).
+
+  Per user, no admin rights: installs into %LOCALAPPDATA%\Programs\clai-reopen, adds a Start menu shortcut
+  and the folder to the user's PATH (so `clai-reopen` works in a new terminal).
+
+  Updates: a newer MSI replaces the installed version (MajorUpgrade); an older one is refused. Before the
+  files are replaced, `installer close` stops clai-reopen running from the folder, and `installer finish`
+  starts the sign-in agent again afterwards (see src/clai_reopen/installer.py).
+
+  The UpgradeCode ties every version together: never change it, or new versions install side by side
+  instead of replacing the old one (tests/unit/test_installer.py checks it).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="clai-reopen" Manufacturer="$(var.Manufacturer)" Version="$(var.Version)"
+           UpgradeCode="BBFA2661-7B2E-4E78-B0BA-55A3E0A5C3D0" Scope="perUser" Compressed="yes" Language="1033">
+    <SummaryInformation Description="clai-reopen $(var.Version) installer" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of clai-reopen is already installed. Uninstall it first to install this one." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.IconsDir)\clai-reopen.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="$(var.RepoUrl)/issues" />
+    <Property Id="ARPURLINFOABOUT" Value="$(var.RepoUrl)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(var.RepoUrl)/releases/latest" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsDir" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="clai-reopen" />
+      </Directory>
+    </StandardDirectory>
+
+    <!-- per-user components: each keyed by an HKCU value, as Windows Installer requires in a profile.
+         A component with a file has a fixed GUID (WiX can't derive one): keep these as they are. -->
+    <ComponentGroup Id="ProgramFiles" Directory="INSTALLFOLDER">
+      <Component Id="GuiExe" Guid="E63FE251-CFD9-4458-9B4E-CF98CF9F58B9">
+        <File Id="GuiExe" Source="$(var.DistDir)\clai-reopen-gui.exe" />
+        <RegistryValue Root="HKCU" Key="Software\clai-reopen\Installer" Name="gui" Type="integer" Value="1"
+                       KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsDir" Directory="ProgramsDir" On="uninstall" />
+      </Component>
+      <Component Id="CliExe" Guid="97FF2731-EFA2-456B-B71B-65028A110815">
+        <File Id="CliExe" Source="$(var.DistDir)\clai-reopen.exe" />
+        <RegistryValue Root="HKCU" Key="Software\clai-reopen\Installer" Name="cli" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+      <Component Id="LicenseFile" Guid="8683894E-1463-431E-A059-FEFA9D60922B">
+        <File Id="LicenseFile" Source="$(var.RootDir)\LICENSE" Name="LICENSE.txt" />
+        <RegistryValue Root="HKCU" Key="Software\clai-reopen\Installer" Name="license" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+      <Component Id="UserPath">
+        <Environment Id="UserPath" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set" System="no"
+                     Permanent="no" />
+        <RegistryValue Root="HKCU" Key="Software\clai-reopen\Installer" Name="path" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcut">
+        <Shortcut Id="StartMenuShortcut" Name="clai-reopen"
+                  Description="Reopen the AI CLI sessions that were open before a restart"
+                  Target="[INSTALLFOLDER]clai-reopen-gui.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKCU" Key="Software\clai-reopen\Installer" Name="shortcut" Type="integer" Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="clai-reopen" Level="1">
+      <ComponentGroupRef Id="ProgramFiles" />
+      <ComponentRef Id="StartMenuShortcut" />
+    </Feature>
+
+    <!-- the program does the work; the windowed exe, so no console window flashes -->
+    <CustomAction Id="CloseRunningApp" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot; installer close" />
+    <CustomAction Id="CleanUpBeforeRemove" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot; installer remove" />
+    <CustomAction Id="FinishInstall" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot; installer finish" />
+    <CustomAction Id="LaunchApp" Directory="INSTALLFOLDER" Return="asyncNoWait"
+                  ExeCommand="&quot;[INSTALLFOLDER]clai-reopen-gui.exe&quot;" />
+
+    <InstallExecuteSequence>
+      <!-- an update (the old version's program closes itself) or a repair; before the files-in-use check -->
+      <Custom Action="CloseRunningApp" After="CostFinalize"
+              Condition="(WIX_UPGRADE_DETECTED OR Installed) AND NOT REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <!-- a real uninstall, not the removal of the old version during an update -->
+      <Custom Action="CleanUpBeforeRemove" After="CloseRunningApp"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="FinishInstall" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+
+    <!-- a welcome page, "Install", and a finish page that can open the app; no license page (MIT) -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.MsiDir)\banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.MsiDir)\dialog.bmp" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Open clai-reopen" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <UI Id="ClaiReopenUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="WelcomeDlg" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApp" Order="1"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" />
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="1"
+               Condition="NOT Installed OR PATCH" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Order="2"
+               Condition="Installed AND NOT PATCH" />
+
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+    </UI>
+    <UIRef Id="WixUI_Common" />
+  </Package>
+</Wix>

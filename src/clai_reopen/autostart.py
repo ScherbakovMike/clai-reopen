@@ -140,3 +140,13 @@ def status() -> str:
         return f"enabled: {v}" if v else "disabled"
     f = _plist() if sys.platform == "darwin" else _desktop_file()
     return f"enabled ({f})" if f.exists() else "disabled"
+
+
+def command_line(cmd: list[str]) -> str:
+    """How `enable` writes a command (Windows quoting)."""
+    return subprocess.list2cmdline(cmd)
+
+
+def status_command() -> str | None:
+    """The command startup at sign-in runs on Windows; None if it is off (or not on Windows)."""
+    return _win_status() if sys.platform == "win32" else None

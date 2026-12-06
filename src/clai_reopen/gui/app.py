@@ -192,9 +192,13 @@ def _dpi_aware() -> None:
 class App:
     def __init__(self, root: tk.Tk, autostart: bool = False, demo: bool = False, theme: str | None = None,
                  scanner: Callable[[Callable[[str], None]], list[EnvScan]] | None = None, view: int = 0,
-                 resident: bool = False, tray_factory: Callable[..., Tray | None] | None = None):
+                 resident: bool = False, tray_factory: Callable[..., Tray | None] | None = None,
+                 offer: bool = True):
         self.root = root
         self.autostart = autostart
+        # offer=False (an agent started again after an update): a hidden autostart window never shows
+        # itself; it waits in the tray until it is opened from there
+        self.offer = offer
         self.demo = demo
         # resident: this process keeps running after the window closes (the sign-in agent), so closing the
         # window only hides it into the tray
@@ -740,9 +744,9 @@ class App:
         self._apply_compact(force=True)
         self.render()
         if self.autostart and not self.revealed:
-            if n_pre:
+            if n_pre and self.offer:
                 self.reveal()
-            elif errors:
+            elif errors and self.offer:
                 self._autostart_retry_or_close()
             else:
                 self._nothing_to_show()
@@ -1275,7 +1279,7 @@ class App:
 
 
 def run_window(autostart: bool = False, demo: bool = False, theme: str | None = None, view: str = "before",
-               resident: bool = False) -> App | None:
+               resident: bool = False, offer: bool = True) -> App | None:
     """Show the window (with its tray icon) until it quits. None if no window can be opened here."""
     if sys.platform == "darwin" and tk.TkVersion < 8.6:
         msg = (f"clai-reopen: this Python uses Tk {tk.TkVersion} (Apple's system Python), which does not work "
@@ -1295,13 +1299,14 @@ def run_window(autostart: bool = False, demo: bool = False, theme: str | None = 
     if autostart:
         root.withdraw()
     app = App(root, autostart=autostart, demo=demo, theme=theme, view=1 if view == "all" else 0,
-              resident=resident, tray_factory=None if demo else tray_mod.create)
+              resident=resident, tray_factory=None if demo else tray_mod.create, offer=offer)
     server = None
     if not demo:  # a second launch shows this window instead of opening another one
         from clai_reopen import instance
 
-        try:
-            server = instance.Server(lambda: app.q.put(("tray", tray_mod.OPEN)))
+        try:  # "quit" comes from the Windows installer: like Quit in the tray menu
+            server = instance.Server(lambda: app.q.put(("tray", tray_mod.OPEN)),
+                                     on_quit=lambda: app.q.put(("tray", tray_mod.QUIT)), agent=resident)
         except OSError as exc:
             log.warning("a second launch will open a second window: %s", exc)
     try:

@@ -96,5 +96,12 @@ The `ci` workflow tests, builds Windows x64, Linux x64, macOS arm64 and macOS In
 GitHub Release with the archives (`clai-reopen-X.Y.Z-<platform>.zip`, `.tar.gz` for Linux) and
 `clai-reopen-X.Y.Z-SHA256SUMS.txt`. The README links to the latest release page, so it needs no change.
 
+The Windows installer is built with `python packaging/build.py --msi` and needs WiX Toolset **5.0.2**
+(`dotnet tool install --global wix --version 5.0.2`, then
+`wix extension add --global WixToolset.UI.wixext/5.0.2`). WiX 6 and later come with a maintenance-fee
+EULA, so the project stays on 5.0.2 (MS-RL). The `windows-msi-e2e` job installs, updates, repairs and
+uninstalls two builds on a clean runner; a release waits for it. Never change the MSI's `UpgradeCode`:
+a new version would then install next to the old one instead of replacing it.
+
 Builds from a branch (run artifacts, not releases) report `X.Y.Z+dev.<commit>` in `--version` and in
 Settings, so they can't be mistaken for the release they follow.

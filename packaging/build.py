@@ -9,10 +9,20 @@ macOS:    dist/clai-reopen (the CLI) + dist/clai-reopen.app (the window, with th
           Contents/MacOS/clai-reopen also takes the CLI's arguments)
 
 The icons come from packaging/icons (made by packaging/make_icons.py).
+
+Windows installer: `--msi` also builds dist/clai-reopen.msi from packaging/msi/clai-reopen.wxs. It needs
+WiX Toolset 5.0.2 (MS-RL; versions 6 and later come with a maintenance-fee EULA) and its UI extension:
+
+    dotnet tool install --global wix --version 5.0.2
+    wix extension add --global WixToolset.UI.wixext/5.0.2
+
+`--msi-only` builds just the MSI from the executables already in dist/; `--msi-version` and `--msi-out`
+make a second MSI for the update test (tests/e2e/windows/e2e_msi.py).
 """
 
 from __future__ import annotations
 
+import argparse
 import os
 import plistlib
 import shutil
@@ -23,6 +33,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PKG = Path(__file__).resolve().parent
 ICONS = PKG / "icons"
+MSI_DIR = PKG / "msi"
 DIST, WORK = ROOT / "dist", ROOT / "build"
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -106,7 +117,40 @@ def finish_mac_app(app: Path) -> None:
     subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
 
 
+def build_msi(version: str = RELEASE, out: Path | None = None) -> Path:
+    """dist/clai-reopen.msi from the executables in dist/ (Windows, WiX 5)."""
+    wix = os.environ.get("WIX") or shutil.which("wix")
+    if not wix:
+        raise SystemExit("WiX Toolset 5.0.2 is needed for --msi: dotnet tool install --global wix --version 5.0.2, "
+                         "then wix extension add --global WixToolset.UI.wixext/5.0.2")
+    out = out or DIST / "clai-reopen.msi"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    defines = {"Version": version, "Manufacturer": AUTHOR, "RepoUrl": REPO_URL, "DistDir": DIST, "IconsDir": ICONS,
+               "RootDir": ROOT, "MsiDir": MSI_DIR}
+    cmd = [wix, "build", str(MSI_DIR / "clai-reopen.wxs"), "-arch", "x64", "-o", str(out),
+           # a path to the extension's dll also works (a WiX kept outside the user profile)
+           "-ext", os.environ.get("WIX_UI_EXT", "WixToolset.UI.wixext"),
+           "-intermediatefolder", str(WORK / "msi"), "-pdbtype", "none"]
+    for k, v in defines.items():
+        cmd += ["-d", f"{k}={v}"]
+    print(" ".join(cmd), flush=True)
+    subprocess.run(cmd, check=True)
+    print("built", out)
+    return out
+
+
 def main() -> int:
+    ap = argparse.ArgumentParser(description="Build the standalone executables (and the Windows installer).")
+    ap.add_argument("--msi", action="store_true", help="Windows: also build dist/clai-reopen.msi")
+    ap.add_argument("--msi-only", action="store_true", help="Windows: only the MSI, from the executables in dist/")
+    ap.add_argument("--msi-version", default=RELEASE, help=f"the MSI's version (default {RELEASE})")
+    ap.add_argument("--msi-out", type=Path, help="where to write the MSI (default dist/clai-reopen.msi)")
+    args = ap.parse_args()
+    if (args.msi or args.msi_only) and sys.platform != "win32":
+        ap.error("the MSI is built on Windows")
+    if args.msi_only:
+        build_msi(args.msi_version, args.msi_out)
+        return 0
     if sys.platform == "win32":
         ico = ICONS / "clai-reopen.ico"
         pyinstaller("entry_cli.py", "clai-reopen", windowed=False, icon=ico,
@@ -126,6 +170,8 @@ def main() -> int:
     else:
         pyinstaller("entry_cli.py", "clai-reopen", windowed=False)
     print("built into", DIST)
+    if args.msi:
+        build_msi(args.msi_version, args.msi_out)
     return 0
 
 

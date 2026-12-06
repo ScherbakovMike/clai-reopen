@@ -110,6 +110,31 @@ def test_show_request_needs_the_token(dirs):
         srv.close()
 
 
+def test_installer_can_ask_the_window_to_quit(dirs):
+    shown, quit_ = queue.Queue(), queue.Queue()
+    srv = instance.Server(lambda: shown.put(True), on_quit=lambda: quit_.put(True), agent=True)
+    try:
+        info = instance.running_window()
+        assert info is not None and info["agent"] and info["port"] == srv.port
+        info["pid"] = 1  # from another process
+        assert instance.ask_running_window_to_quit(info)
+        assert quit_.get(timeout=2) and shown.empty()
+        assert not instance.ask_running_window_to_quit(dict(info, token="0" * 32))  # the token is needed
+    finally:
+        srv.close()
+
+
+def test_a_window_without_a_quit_handler_refuses_quit(dirs):
+    srv = instance.Server(lambda: None)
+    try:
+        info = instance.running_window()
+        assert info is not None and not info["agent"]
+        info["pid"] = 1
+        assert not instance.ask_running_window_to_quit(info)
+    finally:
+        srv.close()
+
+
 def test_stale_or_broken_info_file_means_no_running_window(dirs):
     p = instance.info_file()
     p.parent.mkdir(parents=True)
@@ -139,7 +164,7 @@ class FakeTray:
         self.calls.append("stop")
 
 
-def _app(root, *, resident=False, visible=True, autostart=False, scans=None):
+def _app(root, *, resident=False, visible=True, autostart=False, scans=None, offer=True):
     from clai_reopen.gui import app as app_mod
 
     trays: list[FakeTray] = []
@@ -156,7 +181,7 @@ def _app(root, *, resident=False, visible=True, autostart=False, scans=None):
         return demo_scans() if scans is None else scans
 
     a = app_mod.App(root, theme="light", resident=resident, tray_factory=factory, autostart=autostart,
-                    scanner=scanner)
+                    scanner=scanner, offer=offer)
     _wait(root, lambda: not a.scanning and (a.scans or scans == [] or a.closed))
     return a, trays
 
@@ -249,6 +274,21 @@ def test_agent_with_nothing_to_offer_waits_in_the_tray(root, dirs):
     tray.on_event(tray_mod.OPEN)
     _wait(root, lambda: not app.hidden_to_tray)
     _shown(root)
+
+
+@pytest.mark.parametrize("offer", [True, False])
+def test_agent_started_again_after_an_update_stays_in_the_tray(root, dirs, offer):
+    """`agent --background` (the installer, after an update) never opens the window by itself, even with
+    sessions to offer; a sign-in start (offer=True) does."""
+    app, (tray,) = _app(root, resident=True, autostart=True, offer=offer)  # the demo has sessions to offer
+    assert not app.closed
+    if offer:
+        assert app.revealed and not app.hidden_to_tray
+    else:
+        assert not app.revealed and app.hidden_to_tray and root.state() == "withdrawn"
+        tray.on_event(tray_mod.OPEN)
+        _wait(root, lambda: not app.hidden_to_tray)
+        _shown(root)
 
 
 def test_agent_waits_for_a_taskbar_that_comes_up_late(root, dirs, monkeypatch):

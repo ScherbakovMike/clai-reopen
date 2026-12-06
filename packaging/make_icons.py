@@ -12,17 +12,21 @@ Writes (all committed, so builds need no Pillow):
   packaging/icons/clai-reopen.svg     the same drawing as a vector
   src/clai_reopen/gui/icons/icon-<n>.png   window/taskbar icon loaded by the GUI at runtime
   src/clai_reopen/gui/icons/clai-reopen.ico   the same .ico, for the tray icon (clai_reopen.tray)
+  packaging/msi/banner.bmp, dialog.bmp       the Windows installer's banner and welcome/finish pictures
+                                             (only these with --msi)
 """
 
 from __future__ import annotations
 
 import math
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "packaging" / "icons"
+MSI = ROOT / "packaging" / "msi"
 GUI = ROOT / "src" / "clai_reopen" / "gui" / "icons"
 
 TOP, BOTTOM = (0x5B, 0x8C, 0xFF), (0x1D, 0x45, 0xC4)  # gradient, top-left -> bottom-right
@@ -143,7 +147,32 @@ def svg() -> str:
 """
 
 
+def msi_bitmaps() -> None:
+    """WiX UI pictures. dialog.bmp (493x312) fills the welcome and finish pages, whose text starts 180 px
+    from the left on white: a band of the icon's gradient with the icon on the left, white elsewhere.
+    banner.bmp (493x58) heads the other pages, with black text on the left: white, the icon on the right."""
+    MSI.mkdir(parents=True, exist_ok=True)
+    dialog = Image.new("RGB", (493, 312), (255, 255, 255))
+    band = gradient(312).resize((164, 312), Image.BICUBIC)
+    dialog.paste(band, (0, 0))
+    big = draw(112, simple=False)
+    shadow = Image.new("RGBA", big.size, (0, 0, 0, 0))
+    shadow.putalpha(big.getchannel("A").point(lambda a: a * 0.35))
+    shadow = shadow.filter(ImageFilter.GaussianBlur(6))
+    canvas = dialog.convert("RGBA")
+    canvas.alpha_composite(shadow, (26, 104))
+    canvas.alpha_composite(big, (26, 100))
+    canvas.convert("RGB").save(MSI / "dialog.bmp")
+    banner = Image.new("RGBA", (493, 58), (255, 255, 255, 255))
+    banner.alpha_composite(draw(40, simple=False), (493 - 40 - 12, 9))
+    banner.convert("RGB").save(MSI / "banner.bmp")
+
+
 def main() -> None:
+    if "--msi" in sys.argv[1:]:
+        msi_bitmaps()
+        print("installer pictures written to", MSI)
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     GUI.mkdir(parents=True, exist_ok=True)
 
@@ -167,6 +196,7 @@ def main() -> None:
         x += n + 16
     (ROOT / "build").mkdir(exist_ok=True)
     preview.save(ROOT / "build" / "icon-preview.png")  # every size side by side, to eyeball (git-ignored)
+    msi_bitmaps()
     print("icons written to", OUT, "and", GUI)
 
 

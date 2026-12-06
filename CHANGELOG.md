@@ -6,6 +6,16 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A Windows installer, `clai-reopen-<version>-windows-x64.msi`. It installs for the current user without
+  admin rights (into `%LOCALAPPDATA%\Programs\clai-reopen`), adds a Start menu shortcut and puts
+  `clai-reopen` on the user's PATH. Running a newer `.msi` updates the installed version: it closes
+  clai-reopen first and starts the background watcher again afterwards. An older `.msi` is refused.
+  Uninstalling (Settings → Apps) also turns startup at sign-in off. If startup pointed at an unzipped
+  copy, installing points it at the installed one.
+- `clai-reopen agent --background`: start the background watcher in the tray without offering anything.
+
 ## [0.2.0] - 2026-12-05
 
 ### Added

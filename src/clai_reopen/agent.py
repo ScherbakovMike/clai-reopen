@@ -76,10 +76,12 @@ class SnapshotLoop(threading.Thread):
             self.stop.wait(self.interval)
 
 
-def run_agent(autostart: bool = True, show_window: bool = True) -> int:
+def run_agent(autostart: bool = True, show_window: bool = True, offer: bool = True) -> int:
+    """offer=False (`agent --background`, how the Windows installer starts the agent again after an update):
+    like a sign-in start, but the window never opens by itself; it waits in the tray."""
     if not acquire_single_instance():
         log.info("agent already running")
-        if not autostart and show_window:
+        if not autostart and show_window and offer:
             from clai_reopen.gui.app import run_gui
 
             return run_gui(autostart=False)  # shows the running agent's window if it has one
@@ -99,7 +101,7 @@ def run_agent(autostart: bool = True, show_window: bool = True) -> int:
             from clai_reopen.gui.app import run_window
 
             # resident: closing the window hides it in the tray; Quit there ends the agent too
-            app = run_window(autostart=autostart, resident=resident)
+            app = run_window(autostart=autostart, resident=resident, offer=offer)
             if app is not None and app.stop_agent:
                 log.info("quit from the tray")
                 return 0
