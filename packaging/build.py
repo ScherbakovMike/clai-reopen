@@ -119,7 +119,7 @@ def finish_mac_app(app: Path) -> None:
 
 def build_msi(version: str = RELEASE, out: Path | None = None) -> Path:
     """dist/clai-reopen.msi from the executables in dist/ (Windows, WiX 5)."""
-    wix = os.environ.get("WIX") or shutil.which("wix")
+    wix = os.environ.get("CLAI_REOPEN_WIX") or shutil.which("wix")  # not WIX: WiX 3 sets that to its folder
     if not wix:
         raise SystemExit("WiX Toolset 5.0.2 is needed for --msi: dotnet tool install --global wix --version 5.0.2, "
                          "then wix extension add --global WixToolset.UI.wixext/5.0.2")
@@ -129,7 +129,7 @@ def build_msi(version: str = RELEASE, out: Path | None = None) -> Path:
                "RootDir": ROOT, "MsiDir": MSI_DIR}
     cmd = [wix, "build", str(MSI_DIR / "clai-reopen.wxs"), "-arch", "x64", "-o", str(out),
            # a path to the extension's dll also works (a WiX kept outside the user profile)
-           "-ext", os.environ.get("WIX_UI_EXT", "WixToolset.UI.wixext"),
+           "-ext", os.environ.get("CLAI_REOPEN_WIX_UI_EXT", "WixToolset.UI.wixext"),
            "-intermediatefolder", str(WORK / "msi"), "-pdbtype", "none"]
     for k, v in defines.items():
         cmd += ["-d", f"{k}={v}"]
