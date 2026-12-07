@@ -168,10 +168,12 @@ def _open(req: urllib.request.Request, timeout: float):
     return urllib.request.urlopen(req, timeout=timeout, context=ssl_context())  # noqa: S310 (https, or a test server)
 
 
+RATE_LIMITED = "GitHub's limit on checks from this network is used up for now"  # tests/e2e/update looks for it
+
+
 def _http_error(exc: urllib.error.HTTPError) -> UpdateError:
     if exc.code in (403, 429) and (exc.headers.get("X-RateLimit-Remaining") == "0" or exc.code == 429):
-        return UpdateError("GitHub's limit on checks from this network is used up for now; it will be checked "
-                           "again later.")
+        return UpdateError(f"{RATE_LIMITED}; it will be checked again later.")
     if exc.code == 404:
         return UpdateError("GitHub has no published release of clai-reopen yet.")
     return UpdateError(f"GitHub answered with an error ({exc.code} {exc.reason}).")

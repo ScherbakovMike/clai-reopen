@@ -138,7 +138,13 @@ def main() -> int:
         r = prog.run("update")
         out = r.stdout + r.stderr
         check("certificate" not in out.lower() and "ssl" not in out.lower(), "HTTPS to GitHub works (certificates)")
-        check(r.returncode == 0 or "rate limit" in out.lower(), "the real GitHub answers", out.strip()[:120])
+        # GitHub allows 60 unauthenticated checks an hour per address, and a CI runner shares its address:
+        # update.RATE_LIMITED (not imported: the built program is tested, and this may run without the source)
+        limited = "limit on checks from this network is used up" in out
+        if limited:
+            print("NOTE the real GitHub refused: this network used up its unauthenticated checks; not counted",
+                  flush=True)
+        check(r.returncode == 0 or limited, "the real GitHub answers", out.strip()[:120])
 
     files = {p.name: p for p in args.assets.iterdir() if p.is_file() and p.name.startswith(f"clai-reopen-{b}-")}
     print("offering", sorted(files), flush=True)

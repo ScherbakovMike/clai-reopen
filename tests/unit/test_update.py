@@ -493,3 +493,19 @@ def test_from_source_the_library_path_is_left_alone(monkeypatch):
     monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/other")
     cli.forget_launcher_env()
     assert os.environ["LD_LIBRARY_PATH"] == "/mine"
+
+
+@pytest.mark.parametrize(("code", "headers", "says"), [
+    (403, {"X-RateLimit-Remaining": "0"}, update.RATE_LIMITED), (429, {}, update.RATE_LIMITED),
+    (403, {"X-RateLimit-Remaining": "12"}, "GitHub answered with an error (403"),
+    (404, {}, "no published release")])
+def test_github_errors_say_what_happened(code, headers, says):
+    """The update e2e test recognises RATE_LIMITED: CI runners share an address, and with it GitHub's hourly limit."""
+    import email.message
+    import urllib.error
+
+    msg = email.message.Message()
+    for k, v in headers.items():
+        msg[k] = v
+    err = update._http_error(urllib.error.HTTPError("https://api.github.com", code, "Forbidden", msg, None))
+    assert says in str(err)
