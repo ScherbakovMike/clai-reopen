@@ -30,7 +30,8 @@ AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "autos
 PROGRAM = "/usr/bin/clai-reopen"
 UID = os.getuid()
 BUS = f"unix:path=/run/user/{UID}/bus"
-APP = r"^[^ ]*/clai-reopen( |$)"  # the program itself (its launcher and the app), not a command naming it
+APP = r"^([^ ]*/)?clai-reopen( |$)"  # the program itself (its launcher and the app), not a command naming it;
+# started from the app menu its command line is just "clai-reopen"
 
 
 def sh(cmd: list[str], timeout: float = 60, **kw) -> subprocess.CompletedProcess:
@@ -211,14 +212,14 @@ def tray_quit(pid: str) -> None:
     import re
 
     dest = ["--dest", f"org.kde.StatusNotifierItem-{pid}-1", "--object-path", "/MenuBar"]
-    r = sh(["gdbus", "call", "--session", *dest, "--method", "com.canonical.dbusmenu.GetLayout", "0", "-1", "[]"],
-           env=session_env())
-    m = re.search(r"\((\d+), \{'label': <'Quit'>", r.stdout)
+    r = sh(["gdbus", "call", "--session", *dest, "--method", "com.canonical.dbusmenu.GetLayout", "--", "0", "-1",
+            "[]"], env=session_env())  # "--": else gdbus takes -1 for an option
+    m = re.search(r"\((\d+), \{'label': <'Quit\b", r.stdout)
     if not m:
         print("no Quit item:", (r.stdout + r.stderr).strip()[:300])
         return
-    r = sh(["gdbus", "call", "--session", *dest, "--method", "com.canonical.dbusmenu.Event", m.group(1), "clicked",
-            "<int32 0>", "0"], env=session_env())
+    r = sh(["gdbus", "call", "--session", *dest, "--method", "com.canonical.dbusmenu.Event", "--", m.group(1),
+            "clicked", "<int32 0>", "0"], env=session_env())
     print(r.returncode, (r.stdout + r.stderr).strip())
 
 

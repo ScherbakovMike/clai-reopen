@@ -119,7 +119,7 @@ def wait_for(pred, timeout: float, step: float = 2):
 
 # -- steps ---------------------------------------------------------------------------------------------
 def prepare(g: Guest) -> None:
-    g.sh(f"mkdir -p {TOOLS} ~/pkgs/A ~/pkgs/B")
+    g.sh(f"rm -rf ~/pkgs/A ~/pkgs/B; mkdir -p {TOOLS} ~/pkgs/A ~/pkgs/B")  # no packages left from an earlier run
     for f in (HERE / "guest.py", HERE / "serve_release.py", REPO / "tests/e2e/update/fake_github.py",
               REPO / "tests/e2e/macos/fake_cli.py"):
         g.put(f, f"{TOOLS}/{f.name}")
