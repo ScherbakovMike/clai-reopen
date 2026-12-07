@@ -168,7 +168,9 @@ def menu(g: Guest) -> None:
     time.sleep(2.5)
     g.shot("launcher-search")
     console.key(g.name, "ENTER")
-    s = wait_for(lambda: (st := g.status())["window"] and st["window"].get("alive") and st, 40)
+    installed = g.status()["program"]  # "clai-reopen X.Y.Z"; a window.json left by an earlier run doesn't count
+    s = wait_for(lambda: ((st := g.status())["window"] and st["window"].get("alive")
+                          and f"clai-reopen {st['window'].get('version')}" == installed and st), 40)
     check(bool(s), "started from the app launcher, the window opens", json.dumps((s or {}).get("window")))
     time.sleep(4)
     g.shot("window")
