@@ -59,18 +59,27 @@ def test_a_release_from_the_api_and_back():
 
 
 # -- checking ----------------------------------------------------------------------------------------
-def test_check_asks_github_once_a_day(github):
+def test_check_asks_github_every_few_hours(github):
+    assert update.CHECK_INTERVAL_S <= 6 * 3600  # 0.3.0 waited a day: a new release showed up that late
     rel = update.check(now=1000.0, current="0.2.0")
     assert rel is not None and rel.version == "9.0.0"
     assert len(github.requests) == 1
     assert update.check(now=1000.0 + 3600, current="0.2.0").version == "9.0.0"  # from the last check
     assert len(github.requests) == 1
-    update.check(now=1000.0 + update.CHECK_INTERVAL_S + 1, current="0.2.0")  # a day later: asks again,
+    update.check(now=1000.0 + update.CHECK_INTERVAL_S + 1, current="0.2.0")  # later: asks again,
     path, etag = github.requests[-1]
     assert len(github.requests) == 2 and etag  # with the ETag (an unchanged answer is a cheap 304)
     update.check(force=True, now=1000.0 + update.CHECK_INTERVAL_S + 2, current="0.2.0")
     assert len(github.requests) == 3
     assert update.check(now=1000.0 + 5, current="9.0.0") is None  # up to date: nothing to offer
+
+
+def test_at_start_it_asks_unless_it_did_within_the_hour(github):
+    update.check(now=1000.0, current="0.2.0")
+    update.check(max_age=update.START_CHECK_AGE_S, now=1000.0 + 600, current="0.2.0")  # started again soon
+    assert len(github.requests) == 1
+    update.check(max_age=update.START_CHECK_AGE_S, now=1000.0 + update.START_CHECK_AGE_S + 1, current="0.2.0")
+    assert len(github.requests) == 2  # an hour on: a sign-in or a launch asks, well before CHECK_INTERVAL_S
 
 
 def test_a_failed_background_check_is_quiet_and_a_forced_one_says_why(github):

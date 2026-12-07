@@ -6,6 +6,11 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- New versions are noticed sooner. clai-reopen asks GitHub when it starts (unless it did in the last
+  hour) and every 6 hours while it runs, instead of once a day; a release could take a day to be offered.
+
 ## [0.3.1] - 2026-12-07
 
 ### Fixed

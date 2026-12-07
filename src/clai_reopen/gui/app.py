@@ -49,7 +49,8 @@ HEADLINE = "Restore CLI sessions"
 COMPACT_BELOW = 760
 ALL_VIEW_LIMIT = 400
 CONFIRM_ABOVE = 10  # ask before opening more sessions than this at once
-# new versions: the first check a little after start, then hourly (GitHub itself is asked at most daily)
+# new versions: the first check a little after start, then hourly (GitHub itself is asked when the last check
+# is older than update.START_CHECK_AGE_S at the first, update.CHECK_INTERVAL_S after that)
 UPDATE_FIRST_MS, UPDATE_EVERY_MS = 20_000, 3_600_000
 MINIMIZED_CHECK_MS = 500  # GNOME minimizes without unmapping the window: ask the window manager (x11.py)
 TRAY_WAIT_MS, TRAY_POLL_MS = 60_000, 2_000  # at sign-in the taskbar or panel may come up after the first scan
@@ -197,7 +198,7 @@ class App:
     def __init__(self, root: tk.Tk, autostart: bool = False, demo: bool = False, theme: str | None = None,
                  scanner: Callable[[Callable[[str], None]], list[EnvScan]] | None = None, view: int = 0,
                  resident: bool = False, tray_factory: Callable[..., Tray | None] | None = None,
-                 offer: bool = True, update_checker: Callable[[bool], object] | None = None):
+                 offer: bool = True, update_checker: Callable[..., object] | None = None):
         self.root = root
         self.autostart = autostart
         # offer=False (an agent started again after an update): a hidden autostart window never shows
@@ -246,7 +247,10 @@ class App:
         self._update_job = None
         self._minimized_job = None
         self._x11: x11.WindowState | None = None if demo else x11.open_state()
-        self._update_checker = update_checker or (lambda force: update_mod.check(force=force))
+        # (force, max_age=None): max_age None is update.CHECK_INTERVAL_S
+        self._update_checker = update_checker or (
+            lambda force, max_age=None: update_mod.check(force=force, max_age=max_age or update_mod.CHECK_INTERVAL_S))
+        self._update_ticked = False
         self._update_download = update_mod.download
         self._update_install = lambda plan, file, version: update_mod.install(plan, file, version, gui=True)
         self._ask = messagebox.askokcancel
@@ -436,23 +440,28 @@ class App:
         self._update_job = None
         if self.closed:
             return
-        if self.cfg.get("update_check", True):
-            self.check_for_update()
+        if self.cfg.get("update_check", True):  # the first since this start asks GitHub sooner
+            from clai_reopen import update as update_mod
+
+            self.check_for_update(max_age=None if self._update_ticked else update_mod.START_CHECK_AGE_S)
+        self._update_ticked = True
         self._schedule_update_check(UPDATE_EVERY_MS)
 
-    def check_for_update(self, force: bool = False):
-        """In the background. GitHub is asked at most once a day, unless forced."""
+    def check_for_update(self, force: bool = False, max_age: float | None = None):
+        """In the background. GitHub is asked when the last check is older than max_age (default
+        update.CHECK_INTERVAL_S), or forced."""
         if self._update_checking or self.demo:
             return
         self._update_checking = True
-        threading.Thread(target=self._update_check_thread, args=(force,), name="clai-reopen-update-check",
+        threading.Thread(target=self._update_check_thread, args=(force, max_age), name="clai-reopen-update-check",
                          daemon=True).start()
 
-    def _update_check_thread(self, force: bool):
+    def _update_check_thread(self, force: bool, max_age: float | None = None):
         from clai_reopen import update
 
         try:
-            self.q.put(("update", (self._update_checker(force), force)))
+            rel = self._update_checker(force) if max_age is None else self._update_checker(force, max_age)
+            self.q.put(("update", (rel, force)))
         except update.UpdateError as exc:
             self.q.put(("update_error", (str(exc), force)))
         except Exception:

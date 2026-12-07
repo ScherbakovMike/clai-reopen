@@ -45,7 +45,11 @@ DOWNLOAD_PREFIX = f"{REPO_URL}/releases/download/"
 # tests point the updater at a local stand-in for GitHub (tests/e2e/update/fake_github.py)
 API_ENV = "CLAI_REOPEN_UPDATE_API"
 WAIT_PID_ENV = "CLAI_REOPEN_WAIT_PID"  # a restarted copy waits for the old one to exit first
-CHECK_INTERVAL_S = 24 * 3600
+# How old the last check may be before GitHub is asked again: while clai-reopen runs, and when it starts (a
+# sign-in, a launch), so a new version shows up soon after. GitHub allows 60 unauthenticated requests an hour
+# per address, which an office or a VPN shares.
+CHECK_INTERVAL_S = 6 * 3600
+START_CHECK_AGE_S = 3600
 STATE_FILE = "update.json"
 UPDATES_DIR = "updates"
 # the program files a portable update swaps (whichever of them sit in the program's folder)
@@ -224,12 +228,13 @@ def _update_state(**changes) -> None:
         log.warning("could not save %s", _state_path(), exc_info=True)
 
 
-def check(force: bool = False, *, now: float | None = None,
+def check(force: bool = False, *, max_age: float = CHECK_INTERVAL_S, now: float | None = None,
           fetch: Callable[..., tuple[Release | None, str | None]] | None = None,
           current: str = __version__) -> Release | None:
     """The latest release if it is newer than this copy, else None.
 
-    Asks GitHub at most once a day (every time with force); in between it answers from the last check.
+    Asks GitHub when the last check is older than max_age (every time with force); otherwise it answers from
+    the last check.
     Raises UpdateError only with force: a background check that fails just tries again later."""
     now = time.time() if now is None else now
     st = load_state()
@@ -240,7 +245,7 @@ def check(force: bool = False, *, now: float | None = None,
         except (KeyError, TypeError):
             latest = None
     age = now - float(st.get("checked_at") or 0)
-    if force or latest is None or not (0 <= age < CHECK_INTERVAL_S):
+    if force or latest is None or not (0 <= age < max_age):
         try:
             rel, etag = (fetch or fetch_latest)(st.get("etag") if latest else None)
         except UpdateError as exc:

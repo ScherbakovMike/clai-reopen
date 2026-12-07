@@ -202,7 +202,7 @@ class SettingsDialog(tk.Toplevel):
                                tray_hint(tray_missing))
         self.c_tray.pack(anchor="w", fill="x", pady=(px(12), 0))
         self.c_update = CheckRow(page, theme, "Check for new versions", bool(self.cfg.get("update_check", True)),
-                                 "Asks GitHub once a day and offers a new version. Sends nothing about you.")
+                                 "Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing about you.")
         self.c_update.pack(anchor="w", fill="x", pady=(px(12), 0))
         urow = tk.Frame(page, bg=c["window"])
         urow.pack(anchor="w", fill="x", pady=(px(4), 0), padx=(px(32), 0))

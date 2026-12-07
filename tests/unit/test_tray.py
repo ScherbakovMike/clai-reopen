@@ -9,7 +9,7 @@ import tkinter as tk
 
 import pytest
 
-from clai_reopen import __version__, config, instance
+from clai_reopen import __version__, config, instance, update
 from clai_reopen import tray as tray_mod
 from clai_reopen.tray import icon
 
@@ -715,14 +715,18 @@ def test_the_background_check_runs_only_when_switched_on(root, dirs):
 
     asked = []
 
-    def checker(force):
-        asked.append(force)
+    def checker(force, max_age=None):
+        asked.append((force, max_age))
         return _release()
 
     a = app_mod.App(root, theme="light", scanner=lambda p: demo_scans(), update_checker=checker)
     a._update_tick()
     _wait(root, lambda: a.update_bar is not None)
-    assert asked == [False]  # not forced: GitHub itself is asked at most once a day
+    a._update_tick()
+    _wait(root, lambda: len(asked) == 2)
+    # not forced; the first since the start asks GitHub if the last check is over an hour old, later ones
+    # if it is older than update.CHECK_INTERVAL_S
+    assert asked == [(False, update.START_CHECK_AGE_S), (False, None)]
     a.quit()
     config.save({**config.load(), "update_check": False})
     root2 = tk.Tk()
@@ -731,7 +735,7 @@ def test_the_background_check_runs_only_when_switched_on(root, dirs):
         b = app_mod.App(root2, theme="light", scanner=lambda p: demo_scans(), update_checker=checker)
         b._update_tick()
         root2.update()
-        assert asked == [False] and b.update_bar is None
+        assert len(asked) == 2 and b.update_bar is None
         b.quit()
     finally:
         try:

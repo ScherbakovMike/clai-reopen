@@ -54,13 +54,14 @@ the machine went down and reopens them for you.
   Starting the app again brings the open window forward instead of opening a second one.
 - **Keeps your sessions reopenable.** Claude Code deletes sessions after 30 days unless told
   otherwise. clai-reopen offers to keep them for 100 years, once, in the window; Settings has the same.
-- **Updates itself.** It checks GitHub once a day and offers a new version in the window and the tray.
+- **Updates itself.** It checks GitHub at start and every 6 hours, and offers a new version in the window
+  and the tray.
   One click downloads it, checks its SHA-256 and installs it the way you installed clai-reopen.
 - **Careful by default.**
   - It changes the CLIs' settings only when you ask: the tracking hook, and how long Claude Code keeps
     sessions.
   - It never opens a second copy of a session that is still running.
-  - Its only network request is the daily check for a new version, which you can turn off. No telemetry.
+  - Its only network request is the check for a new version, which you can turn off. No telemetry.
 - **Lightweight.** It uses only the Python standard library, and the downloads are standalone
   executables. There is an installer for Windows (no admin rights) and packages for Debian, Ubuntu,
   Fedora and openSUSE.
@@ -231,9 +232,10 @@ hook, is in **[How it works](docs/how-it-works.md)**. Every setting is described
 
 ## Privacy
 
-Everything stays on your machine. The one network request is the daily check for a new version: it
-asks GitHub's API for clai-reopen's latest release and sends nothing about you or your sessions (only
-the app's version, in the User-Agent). Turn it off with **Check for new versions** in Settings → General.
+Everything stays on your machine. The one network request is the check for a new version (at start
+and every 6 hours): it asks GitHub's API for clai-reopen's latest release and sends nothing about you
+or your sessions (only the app's version, in the User-Agent). Turn it off with **Check for new versions**
+in Settings → General.
 Updates are downloaded only from this repository's releases and installed only if they match the SHA-256
 GitHub publishes for them.
 
@@ -298,7 +300,8 @@ on macOS. Inside WSL there is no sign-in, so turn startup on in the Windows app:
 <details>
 <summary><b>How do I update?</b></summary>
 
-clai-reopen checks GitHub once a day. When there is a new version, the window says so, the tray
+clai-reopen checks GitHub when it starts (unless it did in the last hour) and every 6 hours; **Check now**
+in Settings → General checks at once. When there is a new version, the window says so, the tray
 icon's menu gets **Update to …**, and while the window is hidden a notification appears once (on macOS
 only the menu item and the window). **Install** downloads it, checks its SHA-256, and installs it the
 way this copy was installed:
