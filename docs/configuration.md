@@ -51,8 +51,8 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 |---|---|
 | `lookback_hours` | How long before the restart a session counts as *recently active* (tier C) |
 | `all_days`, `all_max_per_env` | How far back, and how many per environment, the **All sessions** tab lists |
-| `agent_interval_sec`, `agent_resident` | How often the startup agent snapshots live sessions, and whether it keeps running after the window closes |
-| `tray` | Show an icon in the system tray (menu bar on macOS) while the window or the agent runs. Minimizing hides the window there (on macOS it goes to the Dock as usual), and so does closing the startup agent's window |
+| `agent_interval_sec`, `agent_resident` | How often the background watcher snapshots live sessions, and whether it runs at all: after the startup agent's window closes, and while a window you started yourself is open or in the tray |
+| `tray` | Show an icon in the system tray (menu bar on macOS) while the window or the agent runs. Closing the window hides it there, and so does minimizing it (on macOS minimizing goes to the Dock as usual); **Quit** in the icon's menu ends the app. Without the icon, closing the window quits |
 | `update_check` | Ask GitHub once a day for a newer release, and offer it in the window, the tray menu and (once) a notification |
 | `retention_ask` | When the window opens, ask to keep Claude Code's sessions for 100 years if it deletes them sooner (its `cleanupPeriodDays`) |
 | `keep_shell_open` | Keep the terminal tab open (in a login shell) after the CLI exits |

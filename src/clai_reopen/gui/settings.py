@@ -44,9 +44,9 @@ AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in c
 def tray_hint(missing: bool) -> str:
     """What the tray switch does, and why no icon may be showing."""
     if sys.platform == "darwin":  # minimizing goes to the Dock, as on every Mac
-        text = "Click it to open the window; closing the background watcher's window puts it there."
+        text = "Closing the window puts it there; click the icon to open it again."
     else:
-        text = "Minimizing (or closing, while it watches in the background) puts the window there."
+        text = "Minimizing or closing the window puts it there."
     if sys.platform.startswith("linux"):
         text += " Needs a desktop with a tray (GNOME: the AppIndicator extension)."
     if missing:

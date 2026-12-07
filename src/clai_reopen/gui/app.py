@@ -1225,7 +1225,7 @@ class App:
         self.tray.after_hide()
         if not self.cfg.get("tray_hint_shown") and not self.demo:
             self.tray.notify(APP_TITLE, f"Still running in the {tray_mod.place()}: click the icon to open "
-                                        "the window again.")
+                                        "the window again. Quit is in its menu.")
             self.cfg["tray_hint_shown"] = True
             try:
                 cfg = config.load()
@@ -1253,11 +1253,11 @@ class App:
             self.refresh()  # sessions may have opened or closed while it was away
 
     def close(self):
-        """The close button and Escape. The sign-in agent keeps running anyway, so its window goes into the
-        tray; any other window quits."""
+        """The close button and Escape: the window goes into the tray, and Quit in the icon's menu ends the app.
+        Without an icon to bring it back from, the window quits."""
         if self.closed:
             return
-        if self.resident and self._in_tray():
+        if self._in_tray():
             self.hide()
         else:
             self.quit()
@@ -1723,12 +1723,13 @@ def run_window(autostart: bool = False, demo: bool = False, theme: str | None = 
 
 
 def run_gui(autostart: bool = False, demo: bool = False, theme: str | None = None, view: str = "before") -> int:
+    """The app started by hand. A window that is already open comes forward instead. Otherwise, with no
+    background watcher running, this window is the watcher too (Settings: Keep watching in the background),
+    as if started at sign-in: it keeps going in the tray when closed, until Quit."""
     if not demo and not autostart:
-        from clai_reopen import instance
+        from clai_reopen.agent import run_agent
 
-        if instance.ask_running_window_to_show():
-            log.info("clai-reopen is already running: showed its window")
-            return 0
+        return run_agent(autostart=False, show_window=True, outlive_window=False, theme=theme, view=view)
     return 0 if run_window(autostart=autostart, demo=demo, theme=theme, view=view) is not None else 2
 
 

@@ -233,6 +233,9 @@ def test_no_usable_tk_is_a_message_not_a_traceback(monkeypatch, capsys, error):
     def broken(*a, **kw):
         raise error
 
+    from clai_reopen import agent
+
+    monkeypatch.setattr(agent.SnapshotLoop, "start", lambda self: None)  # started by hand, it would watch
     monkeypatch.setattr(app_mod.tk, "Tk", broken)
     monkeypatch.setattr(app_mod.tk, "TkVersion", 8.6)
     assert app_mod.run_gui() == 2

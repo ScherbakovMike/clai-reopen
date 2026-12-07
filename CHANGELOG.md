@@ -6,6 +6,19 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-07
+
+### Fixed
+
+- Closing the window quit clai-reopen when you had started it yourself (from the Start menu, the app
+  menu, Finder or a terminal): only the window of the startup at sign-in went into the tray. On every
+  system, closing the window (or pressing Escape) now hides it in the tray or the macOS menu bar, and
+  **Quit** in the icon's menu ends clai-reopen. Where there is no tray icon (GNOME without the
+  AppIndicator extension), closing still quits.
+- clai-reopen started by yourself now also watches which sessions are open while it runs, if **Keep
+  watching in the background** is on (the default), as the startup at sign-in does. Before, nothing
+  watched after **Quit** in the tray until the next sign-in, even with clai-reopen open again.
+
 ## [0.3.0] - 2026-12-06
 
 ### Added
@@ -117,7 +130,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/ScherbakovMike/clai-reopen/releases/tag/v0.1.0

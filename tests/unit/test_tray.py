@@ -338,21 +338,112 @@ def test_the_minimized_state_is_read_from_the_x_server(root):
         st.close()
 
 
-def test_close_hides_the_agent_window_but_quits_a_plain_one(root, dirs):
-    app, (tray,) = _app(root, resident=True)
+@pytest.mark.parametrize("resident", [True, False], ids=["the agent's window", "a window started by hand"])
+def test_close_hides_the_window_in_the_tray_until_quit(root, dirs, resident):
+    """0.3.0 quit a window that wasn't the sign-in agent's instead (every system)."""
+    app, (tray,) = _app(root, resident=resident)
     root.deiconify()
     _shown(root)
     app.close()
     assert not app.closed and app.hidden_to_tray and root.state() == "withdrawn"
+    assert any("Quit is in its menu" in n[1] for n in tray.notes)  # the first time, says where it went
+    tray.on_event(tray_mod.OPEN)
+    _wait(root, lambda: root.state() == "normal")
+    app._escape(None)  # Escape is the close button too
+    assert not app.closed and root.state() == "withdrawn"
     tray.on_event(tray_mod.QUIT)
     _wait(root, lambda: app.closed)
     assert app.stop_agent and tray.calls[-1] == "stop"
 
 
-def test_close_quits_a_window_that_is_not_the_agent(root, dirs):
-    app, (tray,) = _app(root, resident=False)
+def test_close_quits_when_there_is_no_tray_icon(root, dirs):
+    app, (tray,) = _app(root, resident=False, visible=False)  # e.g. GNOME without the AppIndicator extension
     app.close()
-    assert app.closed and not app.stop_agent and tray.calls == ["stop"]
+    assert app.closed and tray.calls == ["stop"]
+
+
+# -- started by hand: the window is the background watcher too -----------------------------------
+class _FakeLoop:
+    started: list = []
+
+    def __init__(self, interval, stop):
+        self.stop = stop
+
+    def start(self):
+        _FakeLoop.started.append(self)
+
+    def is_alive(self):  # only asked by a watcher that outlives its window
+        pytest.fail("a window started by hand never outlives it")
+
+
+@pytest.fixture
+def hand_started(dirs, monkeypatch):
+    """run_gui with the window and the snapshot loop faked: what it was given, and the loops it started."""
+    from clai_reopen import agent
+    from clai_reopen.gui import app as app_mod
+
+    calls: list[dict] = []
+    result = {"app": type("A", (), {"stop_agent": True})()}
+
+    def fake_run_window(**kw):
+        calls.append(kw)
+        assert agent._lock_handle is not None or not kw.get("resident")  # the watcher holds the lock meanwhile
+        return result["app"]
+
+    _FakeLoop.started = []
+    monkeypatch.setattr(agent, "SnapshotLoop", _FakeLoop)
+    monkeypatch.setattr(app_mod, "run_window", fake_run_window)
+    return app_mod, agent, calls, result
+
+
+def test_started_by_hand_the_window_is_the_watcher_until_quit(hand_started):
+    app_mod, agent, calls, _ = hand_started
+    assert app_mod.run_gui(theme="dark", view="all") == 0
+    assert calls == [{"autostart": False, "resident": True, "offer": True, "theme": "dark", "view": "all"}]
+    assert len(_FakeLoop.started) == 1 and _FakeLoop.started[0].stop.is_set()  # watched, and stopped after
+    assert agent._lock_handle is None and agent.acquire_single_instance()  # the lock is free again
+    agent.release_single_instance()
+
+
+def test_started_by_hand_ends_with_its_window_where_there_is_no_tray(hand_started):
+    app_mod, _, calls, result = hand_started
+    result["app"] = type("A", (), {"stop_agent": False})()  # closed for real: no icon to hide into
+    assert app_mod.run_gui() == 0 and len(calls) == 1  # returns instead of watching on invisibly
+
+
+def test_started_by_hand_without_background_watching_takes_no_snapshots(hand_started):
+    app_mod, _, calls, _ = hand_started
+    cfg = config.load()
+    cfg["agent_resident"] = False
+    config.save(cfg)
+    assert app_mod.run_gui() == 0
+    assert calls[0]["resident"] is False and _FakeLoop.started == []
+
+
+def test_started_by_hand_while_the_watcher_runs_shows_its_window(hand_started, monkeypatch):
+    app_mod, agent, calls, _ = hand_started
+    assert agent.acquire_single_instance()  # the sign-in agent
+    try:
+        monkeypatch.setattr(instance, "ask_running_window_to_show", lambda timeout=2.0: True)
+        assert app_mod.run_gui() == 0 and calls == []  # brought forward, nothing new opened
+        monkeypatch.setattr(instance, "ask_running_window_to_show", lambda timeout=2.0: False)
+        assert app_mod.run_gui() == 0  # the watcher has no window: a plain one, not a second watcher
+        assert calls == [{"theme": None, "view": "before"}] and _FakeLoop.started == []
+    finally:
+        agent.release_single_instance()
+
+
+def test_started_by_hand_with_a_window_open_brings_it_forward(hand_started, monkeypatch):
+    app_mod, agent, calls, _ = hand_started
+    monkeypatch.setattr(instance, "ask_running_window_to_show", lambda timeout=2.0: True)
+    assert app_mod.run_gui() == 0 and calls == []
+    assert agent._lock_handle is None  # and doesn't stay behind as an invisible watcher
+
+
+def test_no_window_possible_is_an_error_not_a_watcher(hand_started):
+    app_mod, agent, _, result = hand_started
+    result["app"] = None
+    assert app_mod.run_gui() == 2 and agent._lock_handle is None
 
 
 def test_agent_with_nothing_to_offer_waits_in_the_tray(root, dirs):

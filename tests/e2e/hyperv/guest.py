@@ -206,6 +206,22 @@ def fake_github(version: str, folder: str) -> None:
     print(url_file.read_text())
 
 
+def tray_quit(pid: str) -> None:
+    """Choose Quit in the tray icon's menu (its com.canonical.dbusmenu), as a click there would."""
+    import re
+
+    dest = ["--dest", f"org.kde.StatusNotifierItem-{pid}-1", "--object-path", "/MenuBar"]
+    r = sh(["gdbus", "call", "--session", *dest, "--method", "com.canonical.dbusmenu.GetLayout", "0", "-1", "[]"],
+           env=session_env())
+    m = re.search(r"\((\d+), \{'label': <'Quit'>", r.stdout)
+    if not m:
+        print("no Quit item:", (r.stdout + r.stderr).strip()[:300])
+        return
+    r = sh(["gdbus", "call", "--session", *dest, "--method", "com.canonical.dbusmenu.Event", m.group(1), "clicked",
+            "<int32 0>", "0"], env=session_env())
+    print(r.returncode, (r.stdout + r.stderr).strip())
+
+
 def quit_all() -> None:
     for p in pids(APP):
         try:
@@ -234,6 +250,8 @@ def main() -> int:
         minimize()
     elif cmd == "tray-activate":
         tray_activate(rest[0])
+    elif cmd == "tray-quit":
+        tray_quit(rest[0])
     return 0
 
 

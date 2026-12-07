@@ -80,7 +80,7 @@ the machine went down and reopens them for you.
 On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
 or later.
 
-The file names carry the version, for example `clai-reopen-0.3.0-windows-x64.zip`. The links open the
+The file names carry the version, for example `clai-reopen-0.3.1-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
 release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
@@ -96,19 +96,19 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 <summary><b>Verify a download</b></summary>
 
 Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
-(here for 0.3.0):
+(here for 0.3.1):
 
 ```sh
-sha256sum -c clai-reopen-0.3.0-SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c clai-reopen-0.3.0-SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-0.3.0-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
+sha256sum -c clai-reopen-0.3.1-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.3.1-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.3.1-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-0.3.0-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.3.1-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 
@@ -150,10 +150,10 @@ In the window:
 - **All sessions** browses everything from the last 30 days, in every environment.
 - Keyboard: `Ctrl+Enter` reopens the checked sessions, `Ctrl+F` searches, `Ctrl+1` / `Ctrl+2` switch
   tabs, `F5` scans again.
-- On Windows and Linux, minimize the window to hide it in the system tray (on a Mac, minimizing goes
-  to the Dock as usual). Click the icon, in the tray or the macOS menu bar, to bring the window back;
-  its menu also has **Quit**. With startup on, closing the window puts it there too, because the
-  background watcher keeps running.
+- Closing the window hides it in the system tray (the menu bar on a Mac), and so does minimizing it on
+  Windows and Linux (on a Mac, minimizing goes to the Dock as usual). Click the icon to bring the window
+  back; its menu has **Quit**. While clai-reopen runs, it also watches which sessions are open, however
+  it was started. On a Linux desktop without a tray, closing the window quits.
 
 ## Supported CLIs
 

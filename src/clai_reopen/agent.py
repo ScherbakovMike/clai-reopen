@@ -76,40 +76,58 @@ class SnapshotLoop(threading.Thread):
             self.stop.wait(self.interval)
 
 
-def run_agent(autostart: bool = True, show_window: bool = True, offer: bool = True) -> int:
+def release_single_instance() -> None:
+    global _lock_handle
+    f, _lock_handle = _lock_handle, None
+    if f is not None:
+        f.close()  # closing the file releases its lock
+
+
+def run_agent(autostart: bool = True, show_window: bool = True, offer: bool = True, outlive_window: bool = True,
+              theme: str | None = None, view: str = "before") -> int:
     """offer=False (`agent --background`, how the Windows installer starts the agent again after an update):
-    like a sign-in start, but the window never opens by itself; it waits in the tray."""
+    like a sign-in start, but the window never opens by itself; it waits in the tray.
+
+    outlive_window=False (the app started by hand, `run_gui`): the process ends with its window, when Quit is
+    chosen in the tray or the window closes without a tray icon; the sign-in agent keeps snapshotting then.
+    Returns 2 if no window could be opened here."""
+    from clai_reopen import instance
+
     if not acquire_single_instance():
         log.info("agent already running")
         if not autostart and show_window and offer:
-            from clai_reopen.gui.app import run_gui
+            if instance.ask_running_window_to_show():
+                return 0
+            from clai_reopen.gui.app import run_window
 
-            return run_gui(autostart=False)  # shows the running agent's window if it has one
+            # the agent has no window (`agent --no-window`, or it closed where there is no tray): a plain one
+            return 0 if run_window(theme=theme, view=view) is not None else 2
         return 0
     cfg = config.load()
     resident = bool(cfg.get("agent_resident", True))
-    if show_window and not autostart:
-        from clai_reopen import instance
-
-        if instance.ask_running_window_to_show():
-            show_window = False  # a window is already open: it was brought forward instead
+    if show_window and not autostart and instance.ask_running_window_to_show():
+        show_window = False  # a window is already open: it was brought forward instead
     stop = threading.Event()
     loop = SnapshotLoop(float(cfg.get("agent_interval_sec", 60)), stop)
-    loop.start()
+    if resident or outlive_window:  # started by hand with "Keep watching in the background" off: no snapshots
+        loop.start()
     try:
         if show_window:
             from clai_reopen.gui.app import run_window
 
-            # resident: closing the window hides it in the tray; Quit there ends the agent too
-            app = run_window(autostart=autostart, resident=resident, offer=offer)
+            # resident: Quit in the tray ends the agent too
+            app = run_window(autostart=autostart, resident=resident, offer=offer, theme=theme, view=view)
             if app is not None and app.stop_agent:
                 log.info("quit from the tray")
                 return 0
-        if resident:
+            if app is None and not outlive_window:
+                return 2
+        if resident and outlive_window:
             while loop.is_alive():
                 time.sleep(3600)
     except KeyboardInterrupt:
         pass
     finally:
         stop.set()
+        release_single_instance()
     return 0

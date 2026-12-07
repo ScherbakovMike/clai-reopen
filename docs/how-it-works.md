@@ -61,7 +61,8 @@ before the restart. Without it they are at best *recently active*.
 While the agent runs, its icon is in the system tray (the menu bar on macOS), so the watcher is never
 invisible. When there is nothing to offer after a sign-in, it stays there without opening the window.
 Closing the window hides it there, and **Quit** in the icon's menu stops the agent until the next
-sign-in. The icon is drawn by the operating system's own interface: `Shell_NotifyIcon` on Windows,
+sign-in. When you start clai-reopen yourself and no agent is running, that window is the watcher
+until you choose **Quit**. The icon is drawn by the operating system's own interface: `Shell_NotifyIcon` on Windows,
 `NSStatusItem` on macOS, and on Linux a StatusNotifierItem over D-Bus (the protocol KDE, GNOME's
 AppIndicator extension, XFCE and others use). The app talks to D-Bus itself, so there is still no
 dependency to install.

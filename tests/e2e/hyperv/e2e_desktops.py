@@ -7,7 +7,8 @@ Steps, in order (each prints PASS/FAIL lines and saves screenshots to out/<VM>/)
                stand-in CLI into the VM
   install      install A with the distribution's package manager
   menu         start clai-reopen from the desktop's app launcher (keyboard, as a person would)
-  close        minimize into the tray and back with its icon; then Alt+F4 quits (a window you opened)
+  close        minimize into the tray and back with its icon; Alt+F4 also goes there, and Quit in the
+               icon's menu ends it (without a tray, Alt+F4 quits)
   powercut     turn startup at sign-in on, start 3 stand-in Claude sessions, pull the plug, and check that the
                window comes up after the automatic sign-in with them
   reopen       click into that window, Ctrl+Enter: each session resumes in the desktop's terminal, in its folder
@@ -194,8 +195,8 @@ def click_into(g: Guest) -> None:
 
 
 def close(g: Guest) -> None:
-    """A window you opened yourself: minimizing puts it in the tray (where there is one), its tray icon
-    brings it back, and closing it quits."""
+    """A window you opened yourself: minimizing and closing put it in the tray (where there is one), its tray
+    icon brings it back, and Quit in the icon's menu ends it. Without a tray, closing it quits."""
     s = g.status()
     pid = (s.get("window") or {}).get("pid")
     g.guest("minimize")
@@ -223,8 +224,18 @@ def close(g: Guest) -> None:
     console.key(g.name, "alt+F4")
     time.sleep(3)
     s4 = g.status()
-    check(not s4["processes"], "Alt+F4 quits a window you opened yourself", str(s4["processes"]))
     g.shot("after-alt-f4")
+    if s["tray_watcher"] is not None:
+        alive = bool(s4["window"] and s4["window"].get("alive") and s4["window"].get("pid") == pid)
+        check(alive and s4["geometry"] is None, "Alt+F4 hides the window in the tray; clai-reopen keeps running",
+              f"alive={alive}, visible={s4['geometry'] is not None}, processes={s4['processes']}")
+        check(bool(s4["window"] and s4["window"].get("agent")), "a window you opened is the background watcher too",
+              json.dumps(s4["window"]))
+        g.guest("tray-quit", str(pid))
+        s5 = wait_for(lambda: not (st := g.status())["processes"] and st, 10)
+        check(bool(s5), "Quit in the tray icon's menu ends it", str(g.status()["processes"]))
+    else:
+        check(not s4["processes"], "without a tray, Alt+F4 quits a window you opened yourself", str(s4["processes"]))
 
 
 def powercut(g: Guest) -> None:

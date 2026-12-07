@@ -18,10 +18,11 @@ DEFAULTS: dict[str, Any] = {
     "all_max_per_env": 300,
     # Resident agent snapshot interval.
     "agent_interval_sec": 60,
-    # After autostart shows (or skips) the window, keep watching in the background.
+    # Keep watching in the background: after autostart shows (or skips) the window, and while a window
+    # started by hand runs (in the tray too).
     "agent_resident": True,
     # An icon in the system tray (menu bar on macOS) while the window or the background agent runs:
-    # minimizing hides the window there, and the agent's window goes there when closed.
+    # minimizing (not on macOS) or closing the window hides it there; Quit in its menu ends the app.
     "tray": True,
     # Ask GitHub once a day for a newer release, and offer it (the window, the tray menu, a notification).
     "update_check": True,
