@@ -52,6 +52,9 @@ the machine went down and reopens them for you.
 - **Out of the way in the tray.** While it runs, its icon sits in the system tray (the menu bar on
   macOS). On Windows and Linux, minimize the window to put it there; click the icon to bring it back.
   Starting the app again brings the open window forward instead of opening a second one.
+- **Speaks your language.** The window comes in English, Chinese (simplified), Spanish, Portuguese
+  (Brazil), Russian, Japanese, German, French, Korean and Indonesian. It follows the system's display
+  language; **Settings → General → Language** changes it at once. The command line stays in English.
 - **Keeps your sessions reopenable.** Claude Code deletes sessions after 30 days unless told
   otherwise. clai-reopen offers to keep them for 100 years, once, in the window; Settings has the same.
 - **Updates itself.** It checks GitHub at start and every 6 hours, and offers a new version in the window

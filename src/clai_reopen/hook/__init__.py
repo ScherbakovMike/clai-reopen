@@ -13,6 +13,8 @@ import os
 import shutil
 from pathlib import Path
 
+from clai_reopen.i18n import _
+
 MARKER = "clai-reopen-hook v1"
 MARKER_PREFIX = "clai-reopen-hook"
 
@@ -55,15 +57,15 @@ def read_settings(path: Path) -> dict:
     except FileNotFoundError:
         return {}
     except OSError as exc:
-        raise HookError(f"cannot read {path}: {exc}") from exc
+        raise HookError(_("cannot read {path}: {error}").format(path=path, error=exc)) from exc
     if not text.strip():
         return {}
     try:
         data = json.loads(text)
     except ValueError as exc:
-        raise HookError(f"{path} is not valid JSON; not touching it ({exc})") from exc
+        raise HookError(_("{path} is not valid JSON; not touching it ({error})").format(path=path, error=exc)) from exc
     if not isinstance(data, dict):
-        raise HookError(f"{path} does not contain a JSON object; not touching it")
+        raise HookError(_("{path} does not contain a JSON object; not touching it").format(path=path))
     return data
 
 
@@ -142,26 +144,28 @@ def install(settings_path: Path, windows: bool) -> str:
     _strip_ours(data)
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
-        raise HookError(f"{settings_path}: 'hooks' is not an object; not touching it")
+        raise HookError(_("{path}: 'hooks' is not an object; not touching it").format(path=settings_path))
     for event, entry in hook_entries(windows).items():
         groups = hooks.setdefault(event, [])
         if not isinstance(groups, list):
-            raise HookError(f"{settings_path}: hooks.{event} is not a list; not touching it")
+            raise HookError(_("{path}: hooks.{event} is not a list; not touching it").format(path=settings_path,
+                                                                                               event=event))
         groups.append({"hooks": [entry]})
     backup = write_settings(settings_path, data)
-    notes = []
+    msg = (_("installed in {path} (backup: {file})").format(path=settings_path, file=backup.name) if backup
+           else _("installed in {path}").format(path=settings_path))
     if data.get("disableAllHooks"):
-        notes.append("note: disableAllHooks is true in this file, so hooks will not run")
-    return f"installed in {settings_path}" + (f" (backup: {backup.name})" if backup else "") + \
-        ("; " + "; ".join(notes) if notes else "")
+        msg += "; " + _("note: disableAllHooks is true in this file, so hooks will not run")
+    return msg
 
 
 def uninstall(settings_path: Path) -> str:
     data = read_settings(settings_path)
     if not _strip_ours(data):
-        return f"not installed in {settings_path}"
+        return _("not installed in {path}").format(path=settings_path)
     backup = write_settings(settings_path, data)
-    return f"removed from {settings_path}" + (f" (backup: {backup.name})" if backup else "")
+    return (_("removed from {path} (backup: {file})").format(path=settings_path, file=backup.name) if backup
+            else _("removed from {path}").format(path=settings_path))
 
 
 def settings_path_for(env) -> Path:

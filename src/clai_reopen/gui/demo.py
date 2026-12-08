@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from clai_reopen.i18n import _
 from clai_reopen.model import (
     ST_CLOSED,
     ST_INTERRUPTED,
@@ -16,6 +17,7 @@ from clai_reopen.model import (
     EnvScan,
     now_ms,
 )
+from clai_reopen.util import fmt_delta, fmt_time
 
 MIN = 60_000
 HOUR = 60 * MIN
@@ -37,20 +39,24 @@ def demo_scans() -> list[EnvScan]:
                          last_prompt=prompt, last_active_ms=end - ago_ms if state != ST_RUNNING else now - ago_ms,
                          status_at_end=status, reasons=reasons or [], tool=tool)
 
-    snap = "Seen open just before the restart"
+    # the scan's own explanations, so the demo shows them in the window's language
+    def listed(agent):
+        return _("{agent} still listed it as running at the restart").format(agent=agent)
+
+    snap = _("Seen open at {time}, just before the restart").format(time=fmt_time(end, now))
     w1 = cand(win, "8f0c6a51-58a1-4c0e-9d0b-6f1a2c3d4e01", "claude", "Fix flaky retry logic in payment webhooks",
               "C:\\code\\billing-service", "fix/webhook-retries",
               "Retry should back off exponentially and give up after five attempts", 4 * MIN, tier=TIER_A,
-              status="busy", reasons=["Claude still listed it as running at the restart", snap])
+              status="busy", reasons=[listed("Claude"), snap])
     w2 = cand(win, "01a236be-f227-7bc0-99d8-dc107aec757f", "codex", "Add cursor pagination to the invoices API",
               "C:\\code\\billing-service", "feat/pagination", "Keep the old offset parameters working for one release",
-              9 * MIN, tier=TIER_A, reasons=["Codex still listed it as running at the restart"])
+              9 * MIN, tier=TIER_A, reasons=[listed("Codex")])
     w3 = cand(win, "8ef6aaed-d991-45a8-860e-ef16a9c4c9f1", "agy", "Redesign the onboarding screens",
               "C:\\code\\mobile-app", "design/onboarding", "Make the second step skippable and keep progress dots",
               22 * MIN, state=ST_CLOSED)
     w4 = cand(win, "1b7e2d90-3c4f-4a5b-8c6d-7e8f9a0b1c02", "claude", "Write the onboarding guide for new hires",
               "C:\\Users\\sam\\Documents\\handbook", "", "Add a section on getting VPN access on day one", 25 * MIN,
-              tier=TIER_B, reasons=["Seen open 30 min before the restart"])
+              tier=TIER_B, reasons=[_("Seen open at {time}").format(time=fmt_time(end - 30 * MIN, now))])
     w5 = cand(win, "01a1c0d5-5b1b-7883-aa56-88d7e518e833", "codex", "Investigate the memory leak in the export worker",
               "D:\\work\\engine", "main", "Profile a 10k-row export and compare heap snapshots", 2 * HOUR,
               state=ST_CLOSED)
@@ -59,13 +65,14 @@ def demo_scans() -> list[EnvScan]:
               state=ST_RUNNING, tier=TIER_A, reasons=[snap])
     u1 = cand(wsl, "4e0b5ac3-6f7c-4d8e-9f0a-0b1c2d3e4f05", "claude", "Fix failing CI", "/home/sam/src/api-server",
               "ci/node-22", "The integration job times out on the auth tests — find out why", 2 * MIN,
-              tier=TIER_A, status="busy", reasons=["Claude still listed it as running at the restart", snap])
+              tier=TIER_A, status="busy", reasons=[listed("Claude"), snap])
     u2 = cand(wsl, "f019db7c-abe3-4b42-8392-3d5c6bbcce6d", "agy", "Draft the Q3 architecture review",
               "/home/sam/docs/arch-notes", "", "Compare the event bus options and recommend one", 31 * MIN,
               tier=TIER_A, reasons=[snap])
     u3 = cand(wsl, "6a2d7ce5-8b9e-4f0a-9b2c-2d3e4f5a6b07", "claude", "Explain the auth middleware",
               "/home/sam/src/api-server", "main", "Walk me through how refresh tokens are rotated", 3 * HOUR,
-              tier=TIER_C, reasons=["Last active 3 h before the restart"])
+              tier=TIER_C, reasons=[_("Last active {time}, {delta} before the restart").format(
+                  time=fmt_time(end - 3 * HOUR, now), delta=fmt_delta(3 * HOUR))])
 
     def ended(env, sid, tool, title, cwd, branch, prompt, ago):
         return Candidate(env=env, session_id=sid, state=ST_CLOSED, title=title, cwd=cwd, git_branch=branch,

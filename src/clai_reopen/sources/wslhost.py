@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path, PureWindowsPath
 
+from clai_reopen.i18n import _
 from clai_reopen.model import Env, RegistryEntry, now_ms
 from clai_reopen.sources.base import Source
 from clai_reopen.sources.wsl import decode_wsl_output, windows_path_to_wsl
@@ -156,7 +157,7 @@ def windows_host_source() -> WindowsHostSource | None:
     env = Env(
         env_id=f"win:{host}",
         kind="windows",
-        label="Windows (host)",
+        label=_("Windows (host)"),  # i18n: the Windows that runs this WSL distro
         claude_dir=claude_dir,
         home=home,
         native_home=profile,

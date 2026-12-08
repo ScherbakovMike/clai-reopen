@@ -3,7 +3,7 @@
 [← Back to the README](../README.md)
 
 Most people never need to edit anything: the window's **Settings** covers startup, the terminal, the
-lookback, the theme and the tracking hook. Everything else is in a JSON file.
+lookback, the language, the theme and the tracking hook. Everything else is in a JSON file.
 
 <img src="images/settings-light.png" width="420" alt="The Settings dialog: startup at sign-in, background watching, reopening options, terminal, theme, the tracking hook per environment, and About">
 
@@ -29,6 +29,7 @@ The keys, with their defaults:
   "retention_ask": true,
   "keep_shell_open": true,
   "theme": "auto",
+  "language": "auto",
   "terminal": {
     "windows": "auto",          "windows_shell": "auto",
     "linux": "auto",            "macos": "auto",
@@ -57,6 +58,7 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 | `retention_ask` | When the window opens, ask to keep Claude Code's sessions for 100 years if it deletes them sooner (its `cleanupPeriodDays`) |
 | `keep_shell_open` | Keep the terminal tab open (in a login shell) after the CLI exits |
 | `theme` | `auto` (match the system), `light` or `dark` |
+| `language` | The window's language: `auto` (the system's display language; English if clai-reopen doesn't have it), or `en`, `de`, `es`, `fr`, `id` (Indonesian), `pt_BR`, `ru`, `ja`, `ko` or `zh_CN`. Chinese is in simplified characters, Portuguese in its Brazilian form. The environment variable `CLAI_REOPEN_LANGUAGE` overrides it for one run. The command line is always in English |
 | `terminal.windows` | `auto` (Windows Terminal if present), `wt` or `console` |
 | `terminal.windows_shell` | Shell for Windows-native tabs: `auto` (pwsh, then powershell), `pwsh`, `powershell` or `cmd` |
 | `terminal.linux` | `auto`, `gnome-terminal`, `ptyxis`, `konsole`, `xfce4-terminal`, `kitty`, `wezterm`, `alacritty`, `foot`, `tilix`, `ghostty`, `x-terminal-emulator` or `tmux` |

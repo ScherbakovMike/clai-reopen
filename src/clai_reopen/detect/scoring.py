@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from clai_reopen.i18n import _
 from clai_reopen.model import (
     ST_CLOSED,
     ST_DISMISSED,
@@ -137,6 +138,7 @@ def score(inp: ScoreInput) -> ScoreResult:
     for sid in sids:
         tf = inp.transcripts.get(sid)
         reasons: list[str] = []
+        user_closed: list[str] = []  # reasons that no longer hold if the session ran again later
         tier: str | None = None
 
         reg = dead_reg.get(sid)
@@ -149,9 +151,9 @@ def score(inp: ScoreInput) -> ScoreResult:
         if reg is not None and reg_counts:
             tier = TIER_A
             if reg.started_at and reg.started_at >= b:
-                reasons.append("Its process ended unexpectedly")
+                reasons.append(_("Its process ended unexpectedly"))
             else:
-                reasons.append(f"{inp.tool_label} still listed it as running at the restart")
+                reasons.append(_("{agent} still listed it as running at the restart").format(agent=inp.tool_label))
 
         snap = prev_sessions.get(sid)
         snap_counts = snap is not None and snap_usable
@@ -159,10 +161,10 @@ def score(inp: ScoreInput) -> ScoreResult:
             when = fmt_time(prev_taken, inp.now_ms)
             if prev_taken >= end - SNAPSHOT_FRESH_MS:
                 tier = tier or TIER_A
-                reasons.append(f"Seen open at {when}, just before the restart")
+                reasons.append(_("Seen open at {time}, just before the restart").format(time=when))
             else:
                 tier = tier or TIER_B
-                reasons.append(f"Seen open at {when}")
+                reasons.append(_("Seen open at {time}").format(time=when))
 
         ev = last_ev.get(sid)
         closed_at: int | None = None
@@ -171,21 +173,27 @@ def score(inp: ScoreInput) -> ScoreResult:
             if ev.event == "SessionStart":
                 if sid not in live and ev.at_ms >= stale_before:
                     tier = TIER_A
-                    reasons.append(f"Started {ev_when} and never closed (tracking hook)")
+                    reasons.append(_("Started {time} and never closed (tracking hook)").format(time=ev_when))
             elif ev.reason in USER_CLOSE_REASONS:
                 closed_at = ev.at_ms
-                how = {"prompt_input_exit": "with /exit", "clear": "with /clear", "logout": "by logging out",
-                       "resume": "by switching with /resume"}.get(ev.reason, f"({ev.reason})")
-                reasons.append(f"You closed it {how} at {ev_when}")
+                how = {"prompt_input_exit": _("You closed it with /exit at {time}"),
+                       "clear": _("You closed it with /clear at {time}"),
+                       "logout": _("You closed it by logging out at {time}"),
+                       "resume": _("You closed it by switching with /resume at {time}")}.get(ev.reason)
+                # i18n: {how} is a technical reason from Claude Code, in English
+                user_closed.append(how.format(time=ev_when) if how else
+                                   _("You closed it ({how}) at {time}").format(how=ev.reason, time=ev_when))
+                reasons.append(user_closed[-1])
             elif ev.at_ms >= b:
                 closed_at = ev.at_ms
-                reasons.append(f"Ended at {ev_when}, after the restart")
+                reasons.append(_("Ended at {time}, after the restart").format(time=ev_when))
             elif ev.at_ms >= end - SHUTDOWN_END_WINDOW_MS:
                 tier = tier or TIER_B
-                reasons.append(f"Ended at shutdown, {ev_when} (tracking hook)")
+                reasons.append(_("Ended at shutdown, {time} (tracking hook)").format(time=ev_when))
             elif not reg_counts and not snap_counts:
                 closed_at = ev.at_ms
-                reasons.append(f"Ended at {ev_when}, well before the restart")
+                user_closed.append(_("Ended at {time}, well before the restart").format(time=ev_when))
+                reasons.append(user_closed[-1])
 
         closed = False
         if closed_at is not None:
@@ -197,14 +205,14 @@ def score(inp: ScoreInput) -> ScoreResult:
                 closed = True
                 tier = None
             else:  # it ran again: "you closed it" no longer explains anything
-                reasons = [r for r in reasons
-                           if not (r.startswith("You closed it") or r.endswith("well before the restart"))]
+                reasons = [r for r in reasons if r not in user_closed]
 
         if tier is None and tf is not None and lookback_from <= tf.mtime_ms <= end and tf.mtime_ms < b:
             tier = TIER_C
             delta = end - tf.mtime_ms
-            reasons.append("The last session active before the restart" if delta < 60_000 else
-                           f"Last active {fmt_time(tf.mtime_ms, inp.now_ms)}, {fmt_delta(delta)} before the restart")
+            reasons.append(_("The last session active before the restart") if delta < 60_000 else
+                           _("Last active {time}, {delta} before the restart").format(
+                               time=fmt_time(tf.mtime_ms, inp.now_ms), delta=fmt_delta(delta)))
 
         if tier is None and not closed:
             continue
@@ -219,7 +227,8 @@ def score(inp: ScoreInput) -> ScoreResult:
                            or (ev is not None and ev.event == "SessionStart" and ev.at_ms >= b))
             if not current_run:
                 tier = TIER_C
-                reasons.append(f"Used again after the restart, last at {fmt_time(tf.mtime_ms, inp.now_ms)}")
+                reasons.append(_("Used again after the restart, last at {time}").format(
+                    time=fmt_time(tf.mtime_ms, inp.now_ms)))
 
         if reg_counts or snap_counts:
             vetted.add(sid)

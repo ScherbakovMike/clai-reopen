@@ -2,7 +2,8 @@
 
     python tools/ui_shots.py OUT_DIR [scenario ...]
 
-Each scenario: theme, view, size (logical px), optional focused row, search text.
+Each scenario: theme, view, size (logical px), optional focused row, search text, banners. The window's
+language follows $CLAI_REOPEN_LANGUAGE (e.g. ru, ja), like the app.
 """
 
 from __future__ import annotations
@@ -35,6 +36,9 @@ SCENARIOS = {
     "settings-dark": dict(theme="dark", view=0, size=(1120, 780), settings=True),
     "offer-light": dict(theme="light", view=0, size=(1120, 780), offer=True),
     "offer-dark-narrow": dict(theme="dark", view=0, size=(560, 760), offer=True),
+    # every banner at once: the longest texts of the window (other languages need the room most)
+    "bars-light": dict(theme="light", view=0, size=(1120, 900), offer=True, bars=True),
+    "bars-light-medium": dict(theme="light", view=0, size=(860, 900), offer=True, bars=True),
 }
 
 
@@ -53,6 +57,17 @@ def show_startup_offer(app: App) -> None:
         autostart.is_enabled = real
 
 
+def show_bars(app: App) -> None:
+    """The update offer (this copy can't update itself, so its longest hint) and the retention question."""
+    from types import SimpleNamespace
+
+    from clai_reopen import update
+
+    app.update_release = update.Release(version="9.9.9", tag="v9.9.9", page="https://example.invalid/")
+    app._show_update_bar()
+    app.on_retention([SimpleNamespace(days=30)])
+
+
 def shoot(name: str, spec: dict, out: Path) -> Path:
     root = tk.Tk(className="clai-reopen")
     app = App(root, demo=True, theme=spec["theme"], view=spec["view"])
@@ -63,6 +78,8 @@ def shoot(name: str, spec: dict, out: Path) -> Path:
         time.sleep(0.02)
     if spec.get("offer"):
         show_startup_offer(app)
+    if spec.get("bars"):
+        show_bars(app)
     w, h = (int(v * app.t.scale) for v in spec["size"])
     root.geometry(f"{w}x{h}+40+40")
     for _ in range(10):

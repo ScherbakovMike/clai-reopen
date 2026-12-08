@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from clai_reopen import hook
+from clai_reopen.i18n import _, ngettext
 from clai_reopen.model import Env
 
 KEY = "cleanupPeriodDays"
@@ -28,10 +29,11 @@ POLICY_KEY = r"SOFTWARE\Policies\ClaudeCode"
 
 
 def describe(days: int) -> str:
+    """ "30 days", "100 years" (in the window's language)."""
     if days >= 365 and days % 365 == 0:
         years = days // 365
-        return f"{years} year" + ("s" if years != 1 else "")
-    return f"{days} day" + ("s" if days != 1 else "")
+        return ngettext("{n} year", "{n} years", years).format(n=years)
+    return ngettext("{n} day", "{n} days", days).format(n=days)
 
 
 @dataclass
@@ -51,15 +53,16 @@ class Retention:
         return self.can_change and self.days < KEEP_DAYS
 
     def text(self) -> str:
+        # i18n: how long Claude Code keeps sessions; {duration} is like "30 days"
         if self.source == "default":
-            return f"{describe(self.days)} (Claude Code's default)"
+            return _("{duration} (Claude Code's default)").format(duration=describe(self.days))
         if self.source == "user":
             return describe(self.days)
         if self.source == "managed":
-            return f"{describe(self.days)}, set by your organization"
+            return _("{duration}, set by your organization").format(duration=describe(self.days))
         if self.source == "invalid":
-            return f"not a valid number of days ({self.detail})"
-        return "settings.json can't be read"
+            return _("not a valid number of days ({value})").format(value=self.detail)
+        return _("settings.json can't be read")
 
 
 def settings_path(env: Env) -> Path:
@@ -169,8 +172,10 @@ def keep(env: Env, days: int = KEEP_DAYS) -> str:
     data = hook.read_settings(path)
     data[KEY] = days
     backup = hook.write_settings(path, data)
-    return (f"Claude Code now keeps sessions for {describe(days)} ({path})"
-            + (f"; backup: {backup.name}" if backup else ""))
+    if backup:
+        return _("Claude Code now keeps sessions for {duration} ({path}); backup: {file}").format(
+            duration=describe(days), path=path, file=backup.name)
+    return _("Claude Code now keeps sessions for {duration} ({path})").format(duration=describe(days), path=path)
 
 
 def envs_with_claude(envs) -> list[Env]:

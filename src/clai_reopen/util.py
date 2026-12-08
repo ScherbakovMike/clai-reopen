@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+from clai_reopen.i18n import _, day_month, ngettext
+
 
 def as_int(value: object, default: int = 0) -> int:
     """int() for values read from other programs' files: anything unusable gives `default`."""
@@ -27,20 +29,21 @@ def fmt_time(ms: int, now_ms: int | None = None) -> str:
         if t.date() == n.date():
             return t.strftime("%H:%M")
         if (n.date() - t.date()).days == 1:
-            return "yesterday " + t.strftime("%H:%M")
+            return _("yesterday {time}").format(time=t.strftime("%H:%M"))
         if t.year == n.year:
-            return t.strftime("%d %b %H:%M")
+            return f"{day_month(t.day, t.month)} {t:%H:%M}"
     return t.strftime("%Y-%m-%d %H:%M")
 
 
 def fmt_delta(ms: int) -> str:
+    """A duration like "45s", "12 min", "5 h", "3 days" (in the window's language)."""
     s = max(0, ms // 1000)
     if s < 90:
-        return f"{s}s"
+        return _("{n}s").format(n=s)
     m = s // 60
     if m < 60:
-        return f"{m} min"
+        return _("{n} min").format(n=m)
     h = m // 60
     if h < 48:
-        return f"{h} h"
-    return f"{h // 24} days"
+        return _("{n} h").format(n=h)
+    return ngettext("{n} day", "{n} days", h // 24).format(n=h // 24)

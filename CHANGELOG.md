@@ -6,6 +6,20 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The window speaks ten languages: English, Chinese (simplified), Spanish, Portuguese (Brazil), Russian,
+  Japanese, German, French, Korean and Indonesian. It takes the system's display language (on Windows the
+  language Windows shows, on macOS the preferred languages, on Linux `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`
+  or `LANG`), and English for any other. **Settings → General → Language** chooses another; the window
+  changes as soon as you save. The tray menu, notifications, dialogs and the update and retention messages
+  follow it. The command line stays in English.
+
+### Fixed
+
+- The bar offering a new version cut off a long hint (how to update a copy installed with pipx or uv, or
+  the installer's progress) under its buttons; it wraps now.
+
 ## [0.3.2] - 2026-12-08
 
 ### Changed

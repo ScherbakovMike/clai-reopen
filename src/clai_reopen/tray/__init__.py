@@ -16,6 +16,8 @@ import sys
 from collections.abc import Callable
 from typing import Protocol
 
+from clai_reopen.i18n import _
+
 log = logging.getLogger(__name__)
 
 OPEN, QUIT, UPDATE = "open", "quit", "update"
@@ -42,17 +44,13 @@ class Tray(Protocol):
         """Remove the icon. Safe to call twice."""
 
 
-def place() -> str:
-    """Where the icon is, in the words of this platform."""
-    return "menu bar" if sys.platform == "darwin" else "system tray"
-
-
 def menu(title: str, update: str | None = None) -> list[MenuItem]:
     """`update`: the label of the "install the new version" item, if one is waiting."""
-    items: list[MenuItem] = [(OPEN, f"Open {title}")]
+    # i18n: tray menu items; {app} is "clai-reopen"
+    items: list[MenuItem] = [(OPEN, _("Open {app}").format(app=title))]
     if update:
         items.append((UPDATE, update))
-    return [*items, None, (QUIT, f"Quit {title}")]
+    return [*items, None, (QUIT, _("Quit {app}").format(app=title))]
 
 
 def create(title: str, on_event: Callable[[str], None]) -> Tray | None:

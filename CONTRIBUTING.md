@@ -45,6 +45,30 @@ uv run pytest                     # unit tests (a Tk smoke test needs a display;
   `tests/unit/test_scoring.py` and `test_detection_edge_cases.py` show how to build a fake restart.
 - Keep lines at most 110 characters; `ruff` enforces the rest.
 
+## Translations
+
+The window, the tray menu, notifications and dialogs are translated; the command line stays in English.
+English text is the message key, so the code reads as before:
+
+```python
+from clai_reopen.i18n import _, ngettext, pgettext
+
+_("Rescan")
+ngettext("Reopen {n} session", "Reopen {n} sessions", n).format(n=n)  # counts: always ngettext
+pgettext("session state", "Open")  # the same English word meaning something else
+```
+
+- Put values in with `.format()` after the lookup, never in an f-string inside `_()`. Never assign to `_`
+  in a function that calls `_()` (name a throwaway `_unused`).
+- A `# i18n:` comment up to three lines above a call is shown to translators.
+- Each language is `src/clai_reopen/i18n/<code>.json`. After adding or changing a message, run
+  `python tools/i18n.py check`: it lists what each language is missing, placeholders that don't match,
+  plural lists of the wrong length, and keys nothing uses any more. `python tools/i18n.py source OUT.json`
+  writes every message with its notes, for a translator. `pytest tests/unit/test_i18n.py` fails until
+  every language is complete.
+- `CLAI_REOPEN_LANGUAGE=ja python tools/ui_shots.py OUT_DIR bars-light-medium settings-light` shows the
+  window in one language (Windows), to check that the text fits.
+
 ## Project layout
 
 | Path | What |
@@ -59,7 +83,8 @@ uv run pytest                     # unit tests (a Tk smoke test needs a display;
 | `packaging/` | PyInstaller build, icons (`make_icons.py`), release notes footer |
 | `tests/unit/` | Unit tests (pytest) |
 | `tests/e2e/` | End-to-end tests with real CLIs (see below) |
-| `tools/` | Developer tools: window screenshots for the docs |
+| `src/clai_reopen/i18n/` | Translations of the window (one JSON file per language) and choosing the language |
+| `tools/` | Developer tools: window screenshots for the docs, the translation check (`i18n.py`) |
 
 ## End-to-end tests
 

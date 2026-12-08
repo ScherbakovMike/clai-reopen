@@ -19,39 +19,50 @@ from clai_reopen import (
     autostart,
     config,
     hook,
+    i18n,
     paths,
     retention,
-    tray,
 )
 from clai_reopen.gui.theme import Theme, title_bar
 from clai_reopen.gui.widgets import LinkLabel, RoundButton, Segmented, has_focus, icon, round_rect
+from clai_reopen.i18n import N_, _
 from clai_reopen.model import EnvScan
 
+# the labels are translated where they are shown (program names are not)
 TERMINALS = {
-    "win32": ("windows", [("auto", "Automatic"), ("wt", "Windows Terminal"), ("console", "Console window")]),
-    "darwin": ("macos", [("auto", "Automatic"), ("terminal", "Terminal"), ("iterm", "iTerm2")]),
+    "win32": ("windows", [("auto", N_("Automatic")), ("wt", "Windows Terminal"), ("console", N_("Console window"))]),
+    "darwin": ("macos", [("auto", N_("Automatic")), ("terminal", "Terminal"), ("iterm", "iTerm2")]),
 }
 LINUX_TERMINALS = ["auto", "gnome-terminal", "ptyxis", "konsole", "xfce4-terminal", "kitty", "wezterm",
                    "alacritty", "foot", "tilix", "ghostty", "x-terminal-emulator", "tmux"]
-THEMES = [("auto", "Match system"), ("light", "Light"), ("dark", "Dark")]
+THEMES = [("auto", N_("Match system")), ("light", N_("Light")), ("dark", N_("Dark"))]
 LOOKBACK_MIN, LOOKBACK_MAX = 1, 168  # hours
-AUTOSTART_HINT = ("After a restart it offers the sessions that were open, if there are any. No administrator "
-                  "rights needed.")
-AUTOSTART_HINT_WSL = ("Linux under WSL has no sign-in startup: turn this on in clai-reopen on Windows, which "
-                      "also covers your WSL distros.")
+AUTOSTART_HINT = N_("After a restart it offers the sessions that were open, if there are any. No administrator "
+                    "rights needed.")
+AUTOSTART_HINT_WSL = N_("Linux under WSL has no sign-in startup: turn this on in clai-reopen on Windows, which "
+                        "also covers your WSL distros.")
 
 
 def tray_hint(missing: bool) -> str:
     """What the tray switch does, and why no icon may be showing."""
     if sys.platform == "darwin":  # minimizing goes to the Dock, as on every Mac
-        text = "Closing the window puts it there; click the icon to open it again."
+        # i18n: under "Show an icon in the menu bar"
+        text = _("Closing the window puts it there; click the icon to open it again.")
     else:
-        text = "Minimizing or closing the window puts it there."
+        # i18n: under "Show an icon in the system tray"
+        text = _("Minimizing or closing the window puts it there.")
     if sys.platform.startswith("linux"):
-        text += " Needs a desktop with a tray (GNOME: the AppIndicator extension)."
+        text += " " + _("Needs a desktop with a tray (GNOME: the AppIndicator extension).")
     if missing:
-        text += " No tray icon is showing right now."
+        text += " " + _("No tray icon is showing right now.")
     return text
+
+
+def language_choices() -> list[tuple[str, str]]:
+    """(setting, label) for the Language menu: Automatic (with the language it picks), then each language
+    in its own name."""
+    auto = _("Automatic ({language})").format(language=i18n.NAMES[i18n.detect()])
+    return [(i18n.AUTO, auto), *i18n.LANGUAGES]
 
 
 def parse_lookback(text: str) -> float | None:
@@ -124,7 +135,7 @@ class SettingsDialog(tk.Toplevel):
         self.on_update = on_update  # a newer release was found by "Check now"
         self._check_result = None
         c, px, f = theme.c, theme.px, theme.fonts
-        self.title("clai-reopen settings" + (" (demo: not saved)" if demo else ""))
+        self.title(_("clai-reopen settings (demo: not saved)") if demo else _("clai-reopen settings"))
         self.configure(bg=c["window"])
         title_bar(self, theme)
         self.transient(master)
@@ -138,15 +149,15 @@ class SettingsDialog(tk.Toplevel):
         tk.Frame(foot, bg=c["border"], height=1).pack(fill="x")
         fi = tk.Frame(foot, bg=c["chrome"])
         fi.pack(fill="x", padx=px(28), pady=px(12))
-        RoundButton(fi, theme, "Save", self.save, kind="primary", bg=c["chrome"], height=38).pack(side="right")
-        RoundButton(fi, theme, "Cancel", self.destroy, bg=c["chrome"], height=38, font=f["button2"]).pack(
+        RoundButton(fi, theme, _("Save"), self.save, kind="primary", bg=c["chrome"], height=38).pack(side="right")
+        RoundButton(fi, theme, _("Cancel"), self.destroy, bg=c["chrome"], height=38, font=f["button2"]).pack(
             side="right", padx=(0, px(10)))
 
         # the tabs stay put; the pages below them scroll if the screen is too short (many WSL distros)
         top = tk.Frame(self, bg=c["window"])
         top.pack(fill="x", padx=px(28), pady=(px(20), px(6)))
-        tk.Label(top, text="Settings", font=f["h1_compact"], fg=c["text"], bg=c["window"]).pack(anchor="w")
-        self.tabs = Segmented(top, theme, [name for name, _ in self.PAGES], self.show_page)
+        tk.Label(top, text=_("Settings"), font=f["h1_compact"], fg=c["text"], bg=c["window"]).pack(anchor="w")
+        self.tabs = Segmented(top, theme, [_(name) for name, _build in self.PAGES], self.show_page)
         self.tabs.pack(anchor="w", pady=(px(14), 0))
         holder = tk.Frame(self, bg=c["window"])
         holder.pack(fill="both", expand=True)
@@ -181,8 +192,9 @@ class SettingsDialog(tk.Toplevel):
             except tk.TclError:
                 pass
 
-    PAGES = [("General", "_page_general"), ("Reopening", "_page_reopening"), ("Claude Code", "_page_claude"),
-             ("About", "_page_about")]
+    # i18n: Settings tabs ("Claude Code" is the product's name)
+    PAGES = [(N_("General"), "_page_general"), (N_("Reopening"), "_page_reopening"), ("Claude Code", "_page_claude"),
+             (N_("About"), "_page_about")]
 
     def show_page(self, index: int):
         self.pages[index].tkraise()
@@ -191,22 +203,24 @@ class SettingsDialog(tk.Toplevel):
 
     def _page_general(self, page: tk.Frame, scans, tray_missing: bool):
         theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
-        self.c_autostart = CheckRow(page, theme, "Start clai-reopen when I sign in", autostart.is_enabled(),
-                                    AUTOSTART_HINT_WSL if paths.is_wsl() else AUTOSTART_HINT)
+        self.c_autostart = CheckRow(page, theme, _("Start clai-reopen when I sign in"), autostart.is_enabled(),
+                                    _(AUTOSTART_HINT_WSL) if paths.is_wsl() else _(AUTOSTART_HINT))
         self.c_autostart.pack(anchor="w", fill="x", pady=(px(6), 0))
-        self.c_resident = CheckRow(page, theme, "Keep watching in the background",
+        self.c_resident = CheckRow(page, theme, _("Keep watching in the background"),
                                    bool(self.cfg.get("agent_resident", True)),
-                                   "Notes which sessions are open once a minute. Recommended.")
+                                   _("Notes which sessions are open once a minute. Recommended."))
         self.c_resident.pack(anchor="w", fill="x", pady=(px(12), 0))
-        self.c_tray = CheckRow(page, theme, f"Show an icon in the {tray.place()}", bool(self.cfg.get("tray", True)),
+        self.c_tray = CheckRow(page, theme, _("Show an icon in the menu bar") if sys.platform == "darwin"
+                               else _("Show an icon in the system tray"), bool(self.cfg.get("tray", True)),
                                tray_hint(tray_missing))
         self.c_tray.pack(anchor="w", fill="x", pady=(px(12), 0))
-        self.c_update = CheckRow(page, theme, "Check for new versions", bool(self.cfg.get("update_check", True)),
-                                 "Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing about you.")
+        self.c_update = CheckRow(page, theme, _("Check for new versions"), bool(self.cfg.get("update_check", True)),
+                                 _("Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing "
+                                   "about you."))
         self.c_update.pack(anchor="w", fill="x", pady=(px(12), 0))
         urow = tk.Frame(page, bg=c["window"])
         urow.pack(anchor="w", fill="x", pady=(px(4), 0), padx=(px(32), 0))
-        self.check_btn = RoundButton(urow, theme, "Check now", self.check_now, kind="link", font=f["small_bold"],
+        self.check_btn = RoundButton(urow, theme, _("Check now"), self.check_now, kind="link", font=f["small_bold"],
                                      height=24)
         self.check_btn.pack(side="left")
         self.check_label = tk.Label(urow, text="", font=f["small"], fg=c["muted"], bg=c["window"], justify="left",
@@ -215,26 +229,64 @@ class SettingsDialog(tk.Toplevel):
         if self.demo or self.checker is None:
             self.check_btn.configure_button(enabled=False)
 
-        row = tk.Frame(page, bg=c["window"])
-        row.pack(anchor="w", fill="x", pady=(px(18), 0))
-        tk.Label(row, text="Theme", font=f["body"], fg=c["text"], bg=c["window"]).pack(side="left",
-                                                                                      padx=(0, px(14)))
-        self.theme_values = [k for k, _ in THEMES]
+        # Language and Theme, their labels in one column
+        grid = tk.Frame(page, bg=c["window"])
+        grid.pack(anchor="w", fill="x", pady=(px(18), 0))
+        tk.Label(grid, text=_("Language"), font=f["body"], fg=c["text"], bg=c["window"]).grid(
+            row=0, column=0, sticky="w", padx=(0, px(14)))
+        self.language_values = language_choices()
+        cur_lang = str(self.cfg.get("language", i18n.AUTO))
+        cur_lang = cur_lang if cur_lang in dict(self.language_values) else i18n.AUTO
+        self.v_language = tk.StringVar(value=cur_lang)  # the setting: "auto" or a language code
+        self.lang_btn = RoundButton(grid, theme, dict(self.language_values)[cur_lang], self._language_menu,
+                                    dropdown=True, height=34, font=f["body"])
+        self.lang_btn.grid(row=0, column=1, sticky="w")
+        self._lang_menu: tk.Menu | None = None
+        tk.Label(grid, text=_("Theme"), font=f["body"], fg=c["text"], bg=c["window"]).grid(
+            row=1, column=0, sticky="w", padx=(0, px(14)), pady=(px(12), 0))
+        self.theme_values = [k for k, _lbl in THEMES]
         cur_theme = self.cfg.get("theme", "auto")
-        self.theme_seg = Segmented(row, theme, [lbl for _, lbl in THEMES], lambda i: None)
+        self.theme_seg = Segmented(grid, theme, [_(lbl) for _key, lbl in THEMES], lambda i: None)
         self.theme_seg.set(index=self.theme_values.index(cur_theme) if cur_theme in self.theme_values else 0)
-        self.theme_seg.pack(side="left")
-        tk.Label(page, text="The theme applies the next time the window opens.", font=f["small"], fg=c["muted"],
+        self.theme_seg.grid(row=1, column=1, sticky="w", pady=(px(12), 0))
+        tk.Label(page, text=_("The theme applies the next time the window opens."), font=f["small"], fg=c["muted"],
                  bg=c["window"]).pack(anchor="w", pady=(px(4), 0))
+
+    def _language_menu(self):
+        """The languages, each in its own name, under the button."""
+        if self._lang_menu is None:
+            c = self.t.c
+            self._lang_menu = tk.Menu(self, tearoff=0, font=self.t.fonts["body"], bg=c["window"], fg=c["text"],
+                                      activebackground=c["row_focus"], activeforeground=c["text"],
+                                      selectcolor=c["accent"])
+            for code, label in self.language_values:
+                self._lang_menu.add_radiobutton(label=label, value=code, variable=self.v_language,
+                                                command=self._language_chosen)
+        b = self.lang_btn
+        try:
+            self._lang_menu.tk_popup(b.winfo_rootx(), b.winfo_rooty() + b.winfo_height() + self.t.px(4))
+        finally:
+            self._lang_menu.grab_release()
+
+    def _language_chosen(self):
+        self.lang_btn.configure_button(text=dict(self.language_values)[self.v_language.get()])
+
+    def _style_menu(self, om: tk.OptionMenu):
+        c, f = self.t.c, self.t.fonts
+        om.configure(font=f["body"], bg=c["btn_bg"], fg=c["text"], activebackground=c["btn_hover"],
+                     activeforeground=c["text"], relief="flat", highlightthickness=1,
+                     highlightbackground=c["btn_border"])
+        om["menu"].configure(font=f["body"], bg=c["window"], fg=c["text"])
 
     def _page_reopening(self, page: tk.Frame, scans, tray_missing: bool):
         theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
-        self.c_keep = CheckRow(page, theme, "Keep the terminal tab open after the session ends",
+        self.c_keep = CheckRow(page, theme, _("Keep the terminal tab open after the session ends"),
                                bool(self.cfg.get("keep_shell_open", True)))
         self.c_keep.pack(anchor="w", fill="x", pady=(px(6), 0))
         row = tk.Frame(page, bg=c["window"])
         row.pack(anchor="w", fill="x", pady=(px(16), 0))
-        tk.Label(row, text="Also list sessions active up to", font=f["body"], fg=c["text"], bg=c["window"]).pack(
+        # i18n: before a number box; the line reads "Also list sessions active up to [12] hours before the restart"
+        tk.Label(row, text=_("Also list sessions active up to"), font=f["body"], fg=c["text"], bg=c["window"]).pack(
             side="left")
         self.v_lookback = tk.StringVar(value=str(self.cfg.get("lookback_hours", 12)))
         self.spin = tk.Spinbox(row, from_=LOOKBACK_MIN, to=LOOKBACK_MAX, width=4, textvariable=self.v_lookback,
@@ -242,28 +294,28 @@ class SettingsDialog(tk.Toplevel):
                                buttonbackground=c["btn_bg"], insertbackground=c["text"], highlightthickness=1,
                                highlightbackground=c["input_border"], highlightcolor=c["accent"])
         self.spin.pack(side="left", padx=px(8))
-        tk.Label(row, text="hours before the restart", font=f["body"], fg=c["text"], bg=c["window"]).pack(side="left")
+        # i18n: after the number box (see "Also list sessions active up to")
+        tk.Label(row, text=_("hours before the restart"), font=f["body"], fg=c["text"], bg=c["window"]).pack(
+            side="left")
 
         key, choices = TERMINALS.get(sys.platform, ("linux", [(x, x) for x in LINUX_TERMINALS]))
         self.term_key = key
         current = str(self.cfg.get("terminal", {}).get(key, "auto"))
-        tk.Label(page, text="Open sessions in", font=f["body"], fg=c["text"], bg=c["window"]).pack(
+        # i18n: followed by a choice of terminal programs
+        tk.Label(page, text=_("Open sessions in"), font=f["body"], fg=c["text"], bg=c["window"]).pack(
             anchor="w", pady=(px(18), px(6)))
-        self.term_values = [k for k, _ in choices]
+        self.term_values = [k for k, _lbl in choices]
         self.term_seg: Segmented | None = None
         self.v_term: tk.StringVar | None = None
         if len(choices) <= 3:
             idx = self.term_values.index(current) if current in self.term_values else 0
-            self.term_seg = Segmented(page, theme, [lbl for _, lbl in choices], lambda i: None)
+            self.term_seg = Segmented(page, theme, [_(lbl) for _key, lbl in choices], lambda i: None)
             self.term_seg.set(index=idx)
             self.term_seg.pack(anchor="w")
         else:
             self.v_term = tk.StringVar(value=current)
             om = tk.OptionMenu(page, self.v_term, *self.term_values)
-            om.configure(font=f["body"], bg=c["btn_bg"], fg=c["text"], activebackground=c["btn_hover"],
-                         activeforeground=c["text"], relief="flat", highlightthickness=1,
-                         highlightbackground=c["btn_border"])
-            om["menu"].configure(font=f["body"], bg=c["window"], fg=c["text"])
+            self._style_menu(om)
             om.pack(anchor="w")
 
     def _heading(self, page: tk.Frame, text: str, hint: str, top: int):
@@ -276,9 +328,9 @@ class SettingsDialog(tk.Toplevel):
     def _page_claude(self, page: tk.Frame, scans, tray_missing: bool):
         """Claude Code's settings.json in each environment: how long it keeps sessions, and the hook."""
         theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
-        self._heading(page, "Keep sessions", "Claude Code deletes old sessions (cleanupPeriodDays, 30 days unless "
-                                             "set). Deleted sessions can't be reopened.", 6)
-        self.c_retention_ask = CheckRow(page, theme, "Ask when clai-reopen starts",
+        self._heading(page, _("Keep sessions"), _("Claude Code deletes old sessions (cleanupPeriodDays, 30 days "
+                                                  "unless set). Deleted sessions can't be reopened."), 6)
+        self.c_retention_ask = CheckRow(page, theme, _("Ask when clai-reopen starts"),
                                         bool(self.cfg.get("retention_ask", True)))
         self.c_retention_ask.pack(anchor="w", fill="x", pady=(0, px(6)))
         self.retention_rows = {}
@@ -289,17 +341,17 @@ class SettingsDialog(tk.Toplevel):
             tk.Label(rr, text=env.label, font=f["body_bold"], fg=c["text"], bg=c["window"]).pack(side="left")
             lbl = tk.Label(rr, text="", font=f["small"], bg=c["window"])
             lbl.pack(side="left", padx=px(10))
-            btn = RoundButton(rr, theme, f"Keep {retention.describe(retention.KEEP_DAYS)}",
+            btn = RoundButton(rr, theme, _("Keep {duration}").format(duration=retention.describe(retention.KEEP_DAYS)),
                               lambda e=env: self._keep_sessions(e), height=30, font=f["small"], min_width=84)
             self.retention_rows[env.env_id] = (lbl, btn)
             self._show_retention(env)
         if not envs and not self.demo:
-            tk.Label(page, text="Environments with Claude Code appear here once the first scan has finished.",
+            tk.Label(page, text=_("Environments with Claude Code appear here once the first scan has finished."),
                      font=f["small"], fg=c["muted"], bg=c["window"]).pack(anchor="w")
 
-        self._heading(page, "Tracking hook",
-                      "Optional. A small hook in Claude's settings records when sessions start and end, so a "
-                      "session you closed yourself is never offered. Detection works without it.", 20)
+        self._heading(page, _("Tracking hook"),
+                      _("Optional. A small hook in Claude's settings records when sessions start and end, so a "
+                        "session you closed yourself is never offered. Detection works without it."), 20)
         self.hook_rows = {}
         for s in scans:
             hr = tk.Frame(page, bg=c["window"])
@@ -315,7 +367,7 @@ class SettingsDialog(tk.Toplevel):
             self.hook_rows[s.env.env_id] = (lbl, btn)
             self._show_hook(s.env.env_id, installed)
         if not scans:
-            tk.Label(page, text="Environments appear here once the first scan has finished.", font=f["small"],
+            tk.Label(page, text=_("Environments appear here once the first scan has finished."), font=f["small"],
                      fg=c["muted"], bg=c["window"]).pack(anchor="w")
 
     def _page_about(self, page: tk.Frame, scans, tray_missing: bool):
@@ -356,7 +408,7 @@ class SettingsDialog(tk.Toplevel):
         if checker is None or self._check_result is not None:
             return
         self.check_btn.configure_button(enabled=False)
-        self.check_label.configure(text="Checking…", fg=self.t.c["muted"])
+        self.check_label.configure(text=_("Checking…"), fg=self.t.c["muted"])
         result: list[tuple[str, object]] = []
         self._check_result = result
 
@@ -380,27 +432,29 @@ class SettingsDialog(tk.Toplevel):
         self.check_btn.configure_button(enabled=True)
         c = self.t.c
         if kind == "error":
-            self.check_label.configure(text=f"Couldn't check: {value}", fg=c["error"])
+            self.check_label.configure(text=_("Couldn't check: {error}").format(error=value), fg=c["error"])
         elif value is None:
-            self.check_label.configure(text=f"You have the latest version ({__version__}).", fg=c["success"])
+            self.check_label.configure(text=_("You have the latest version ({version}).").format(version=__version__),
+                                       fg=c["success"])
         else:
-            self.check_label.configure(text=f"Version {getattr(value, 'version', '?')} is available: it's offered at the top of the "
-                                            "window.", fg=c["text"])
+            self.check_label.configure(text=_("Version {version} is available: it's offered at the top of the "
+                                              "window.").format(version=getattr(value, "version", "?")), fg=c["text"])
             if self.on_update:
                 self.on_update(value)
 
     def _about(self, parent):
         t = self.t
         c, f, px = t.c, t.fonts, t.px
-        tk.Label(parent, text=f"clai-reopen {__version__}  ·  free and open source (MIT license)", font=f["body"],
-                 fg=c["text"], bg=c["window"]).pack(anchor="w")
+        tk.Label(parent, text=f"clai-reopen {__version__}  ·  " + _("free and open source (MIT license)"),
+                 font=f["body"], fg=c["text"], bg=c["window"]).pack(anchor="w")
         made = tk.Frame(parent, bg=c["window"])
         made.pack(anchor="w", pady=(px(4), 0))
-        tk.Label(made, text="Made by", font=f["body"], fg=c["muted"], bg=c["window"]).pack(side="left")
+        # i18n: followed by the author's name
+        tk.Label(made, text=_("Made by"), font=f["body"], fg=c["muted"], bg=c["window"]).pack(side="left")
         LinkLabel(made, t, AUTHOR, AUTHOR_WEBSITE, font=f["body_bold"]).pack(side="left", padx=(px(4), 0))
-        for links in ((("Website", AUTHOR_WEBSITE), ("LinkedIn", AUTHOR_LINKEDIN),
+        for links in (((_("Website"), AUTHOR_WEBSITE), ("LinkedIn", AUTHOR_LINKEDIN),
                        (AUTHOR_EMAIL, f"mailto:{AUTHOR_EMAIL}")),
-                      (("Source code on GitHub", REPO_URL), ("Report a problem", ISSUES_URL))):
+                      ((_("Source code on GitHub"), REPO_URL), (_("Report a problem"), ISSUES_URL))):
             row = tk.Frame(parent, bg=c["window"])
             row.pack(anchor="w", pady=(px(6), 0))
             for i, (label, url) in enumerate(links):
@@ -429,13 +483,14 @@ class SettingsDialog(tk.Toplevel):
             messagebox.showerror("clai-reopen", str(exc), parent=self)
             return
         self._show_retention(env)
-        messagebox.showinfo("clai-reopen", msg + "\n\nClaude Code reads it the next time it starts.", parent=self)
+        messagebox.showinfo("clai-reopen", msg + "\n\n" + _("Claude Code reads it the next time it starts."), parent=self)
 
     def _show_hook(self, env_id: str, installed: bool):
         lbl, btn = self.hook_rows[env_id]
-        lbl.configure(text="installed" if installed else "not installed",
+        # i18n: the state of the tracking hook in one environment
+        lbl.configure(text=_("installed") if installed else _("not installed"),
                       fg=self.t.c["success"] if installed else self.t.c["muted"])
-        btn.configure_button(text="Remove" if installed else "Install")
+        btn.configure_button(text=_("Remove") if installed else _("Install"))
 
     def _hook(self, env):
         if self.demo:
@@ -448,17 +503,17 @@ class SettingsDialog(tk.Toplevel):
             messagebox.showerror("clai-reopen", str(exc), parent=self)
             return
         self._show_hook(env.env_id, hook.is_installed(p))
-        messagebox.showinfo("clai-reopen", msg + "\n\nIt applies to sessions started from now on.", parent=self)
+        messagebox.showinfo("clai-reopen", msg + "\n\n" + _("It applies to sessions started from now on."), parent=self)
 
     def save(self):
         lookback = parse_lookback(self.v_lookback.get())
         if lookback is None:
-            messagebox.showerror("clai-reopen", f"Enter a number of hours from {LOOKBACK_MIN} to {LOOKBACK_MAX}.",
-                                 parent=self)
+            messagebox.showerror("clai-reopen", _("Enter a number of hours from {min} to {max}.").format(
+                min=LOOKBACK_MIN, max=LOOKBACK_MAX), parent=self)
             self.spin.focus_set()
             return
         if self.demo:  # demo mode shows made-up data: never touch the real config or autostart
-            messagebox.showinfo("clai-reopen", "Demo mode: settings are not saved.", parent=self)
+            messagebox.showinfo("clai-reopen", _("Demo mode: settings are not saved."), parent=self)
             self.destroy()
             return
         self.cfg["lookback_hours"] = lookback
@@ -473,23 +528,27 @@ class SettingsDialog(tk.Toplevel):
         self.cfg["theme"] = self.theme_values[self.theme_seg.selected]
         self.cfg["update_check"] = self.c_update.value
         self.cfg["retention_ask"] = self.c_retention_ask.value
+        self.cfg["language"] = self.v_language.get()
         try:
             config.save(self.cfg)
         except OSError as exc:
-            messagebox.showerror("clai-reopen", f"Could not save the settings: {exc}", parent=self)
+            messagebox.showerror("clai-reopen", _("Could not save the settings: {error}").format(error=exc),
+                                 parent=self)
             return
-        msg = ""
+        notice = ""
         try:
             if self.c_autostart.value and not autostart.is_enabled():
-                msg = autostart.enable()
+                log_msg = autostart.enable()
+                if paths.is_wsl():  # nothing was turned on: say where it is done
+                    notice = _(AUTOSTART_HINT_WSL)
+                elif sys.platform == "darwin" and log_msg.startswith("enabled"):
+                    notice = _("clai-reopen starts when you sign in, from your next sign-in on.")
             elif not self.c_autostart.value and autostart.is_enabled():
-                msg = autostart.disable()
+                autostart.disable()
         except OSError as exc:
-            messagebox.showerror("clai-reopen", f"Autostart: {exc}", parent=self)
-        # e.g. "WSL has no sign-in startup…" or "…takes effect at your next sign-in": say so
-        plain = msg.startswith("disabled") or (msg.startswith("enabled") and ";" not in msg)
-        if msg and not plain:
-            messagebox.showinfo("clai-reopen", f"Autostart: {msg}", parent=self)
+            messagebox.showerror("clai-reopen", _("Startup at sign-in: {error}").format(error=exc), parent=self)
+        if notice:
+            messagebox.showinfo("clai-reopen", notice, parent=self)
         self.destroy()
         if self.on_saved:
             self.on_saved()

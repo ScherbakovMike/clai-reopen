@@ -59,7 +59,7 @@ def test_window_lists_and_preselects(root, fake_home, tmp_path, monkeypatch):
     _settle(root, app)
     assert [c.session_id for c in opened] == [a]
     assert rows[a].pill_kind == "reopened" and not rows[a].selectable
-    assert app.status.cget("text") == "Opened 1 session."
+    assert app.status.cget("text") == "Opened 1 session"
 
 
 @pytest.mark.parametrize("view,width", [(0, 1120), (0, 560), (1, 1120), (1, 900), (1, 560)])

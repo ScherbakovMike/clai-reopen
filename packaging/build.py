@@ -48,11 +48,16 @@ RELEASE = __version__.split("+")[0]  # "0.2.0" of a test build "0.2.0+dev.abc123
 def pyinstaller(entry: str, name: str, *, windowed: bool, onefile: bool = True, icon: Path | None = None,
                 distpath: Path = DIST, extra: tuple[str, ...] = ()) -> None:
     gui_icons = ROOT / "src" / "clai_reopen" / "gui" / "icons"
+    # the translations of the window, read at runtime with importlib.resources like the icons
+    translations = sorted((ROOT / "src" / "clai_reopen" / "i18n").glob("*.json"))
+    if not translations:
+        raise SystemExit("no translations in src/clai_reopen/i18n")
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name,
            "--onefile" if onefile else "--onedir",
            "--paths", str(ROOT / "src"), "--collect-submodules", "clai_reopen",
            # the window icon, read at runtime with importlib.resources
            "--add-data", f"{gui_icons}{os.pathsep}clai_reopen/gui/icons",
+           *[a for t in translations for a in ("--add-data", f"{t}{os.pathsep}clai_reopen/i18n")],
            "--distpath", str(distpath), "--workpath", str(WORK), "--specpath", str(WORK), *extra]
     if windowed:
         cmd.append("--windowed")

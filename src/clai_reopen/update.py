@@ -36,6 +36,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from clai_reopen import APP_NAME, REPO_URL, __version__, paths
+from clai_reopen.i18n import N_, _
 
 log = logging.getLogger(__name__)
 
@@ -91,7 +92,7 @@ class Release:
     def from_api(cls, data: dict) -> Release:
         tag = str(data.get("tag_name") or "")
         if not tag or version_tuple(tag) is None:
-            raise UpdateError(f"GitHub's latest release has an unexpected tag: {tag!r}")
+            raise UpdateError(_("GitHub's latest release has an unexpected tag: {tag}").format(tag=repr(tag)))
         assets = []
         for a in data.get("assets") or []:
             digest = str(a.get("digest") or "")
@@ -177,10 +178,12 @@ RATE_LIMITED = "GitHub's limit on checks from this network is used up for now"  
 
 def _http_error(exc: urllib.error.HTTPError) -> UpdateError:
     if exc.code in (403, 429) and (exc.headers.get("X-RateLimit-Remaining") == "0" or exc.code == 429):
-        return UpdateError(f"{RATE_LIMITED}; it will be checked again later.")
+        # the English starts with RATE_LIMITED
+        return UpdateError(_("GitHub's limit on checks from this network is used up for now; it will be checked "
+                             "again later."))
     if exc.code == 404:
-        return UpdateError("GitHub has no published release of clai-reopen yet.")
-    return UpdateError(f"GitHub answered with an error ({exc.code} {exc.reason}).")
+        return UpdateError(_("GitHub has no published release of clai-reopen yet."))
+    return UpdateError(_("GitHub answered with an error ({code} {reason}).").format(code=exc.code, reason=exc.reason))
 
 
 def fetch_latest(etag: str | None = None, timeout: float = 15) -> tuple[Release | None, str | None]:
@@ -195,7 +198,7 @@ def fetch_latest(etag: str | None = None, timeout: float = 15) -> tuple[Release 
         raise _http_error(exc) from exc
     except (urllib.error.URLError, OSError, ValueError) as exc:
         reason = getattr(exc, "reason", None) or exc
-        raise UpdateError(f"Couldn't reach GitHub: {reason}") from exc
+        raise UpdateError(_("Couldn't reach GitHub: {error}").format(error=reason)) from exc
 
 
 # -- remembering checks ------------------------------------------------------------------------------
@@ -368,8 +371,8 @@ def asset_name(version: str, kind: str) -> str | None:
     return f"{APP_NAME}-{version}-{plat}.{ext}"
 
 
-MANUAL_HINT = ("Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`), "
-               "or download the new version from the release page.")
+MANUAL_HINT = N_("Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade "
+                 "clai-reopen`), or download the new version from the release page.")
 
 
 @dataclass
@@ -385,28 +388,29 @@ class Plan:
     def describe(self) -> str:
         """What installing does, for the question before it starts."""
         if self.kind == "msi":
-            return ("The installer opens. clai-reopen closes while it runs and starts again when it's done; "
-                    "your settings and history are kept.")
+            return _("The installer opens. clai-reopen closes while it runs and starts again when it's done; "
+                     "your settings and history are kept.")
         if self.kind in ("deb", "rpm"):
-            return "Your system asks for your password to install the package; then clai-reopen restarts."
+            return _("Your system asks for your password to install the package; then clai-reopen restarts.")
         if self.kind == "portable":
-            return (f"The program in {program_folder()} is replaced and clai-reopen restarts; your settings and "
-                    "history are kept.")
+            return _("The program in {folder} is replaced and clai-reopen restarts; your settings and history are "
+                     "kept.").format(folder=program_folder())
         return self.reason
 
 
 def plan_for(release: Release, kind: str | None = None) -> Plan:
     kind = kind or install_kind()
     if kind == "manual":
-        return Plan("manual", reason=MANUAL_HINT)
+        return Plan("manual", reason=_(MANUAL_HINT))
     name = asset_name(release.version, kind)
     asset = release.asset(name) if name else None
     if asset is None:
-        return Plan("manual", reason=f"Version {release.version} has no download for this system "
-                                     f"({name or platform.machine()}); see the release page.")
+        return Plan("manual", reason=_("Version {version} has no download for this system ({file}); see the "
+                                       "release page.").format(version=release.version,
+                                                               file=name or platform.machine()))
     if kind == "portable" and not os.access(program_folder(), os.W_OK):
-        return Plan("manual", reason=f"clai-reopen can't write to {program_folder()}. Download the new version "
-                                     "from the release page and replace it there.")
+        return Plan("manual", reason=_("clai-reopen can't write to {folder}. Download the new version from the "
+                                       "release page and replace it there.").format(folder=program_folder()))
     return Plan(kind, asset)
 
 
@@ -423,7 +427,7 @@ def _sums_from(release: Release, timeout: float) -> dict[str, str]:
         with _open(_request(sums.url, accept="application/octet-stream"), timeout) as r:
             text = r.read(1 << 20).decode("utf-8", "replace")
     except (urllib.error.URLError, OSError) as exc:
-        raise UpdateError(f"Couldn't download the checksums: {getattr(exc, 'reason', exc)}") from exc
+        raise UpdateError(_("Couldn't download the checksums: {error}").format(error=getattr(exc, "reason", exc))) from exc
     out = {}
     for line in text.splitlines():
         parts = line.split()
@@ -435,14 +439,14 @@ def _sums_from(release: Release, timeout: float) -> dict[str, str]:
 def expected_sha256(release: Release, asset: Asset, timeout: float = 30) -> str:
     sha = asset.sha256 or _sums_from(release, timeout).get(asset.name)
     if not sha:
-        raise UpdateError(f"GitHub publishes no checksum for {asset.name}, so it isn't installed.")
+        raise UpdateError(_("GitHub publishes no checksum for {file}, so it isn't installed.").format(file=asset.name))
     return sha
 
 
 def download(release: Release, asset: Asset, progress: Progress | None = None, timeout: float = 60) -> Path:
     """Download into the updates folder and check it against its SHA-256. Returns the file."""
     if not allowed_download(asset.url):
-        raise UpdateError(f"Refusing to download from an unexpected address: {asset.url}")
+        raise UpdateError(_("Refusing to download from an unexpected address: {url}").format(url=asset.url))
     sha = expected_sha256(release, asset)
     folder = updates_dir()
     folder.mkdir(parents=True, exist_ok=True)
@@ -463,7 +467,7 @@ def download(release: Release, asset: Asset, progress: Progress | None = None, t
                     break
                 done += len(chunk)
                 if done > limit:
-                    raise UpdateError(f"{asset.name} is larger than GitHub says it is.")
+                    raise UpdateError(_("{file} is larger than GitHub says it is.").format(file=asset.name))
                 h.update(chunk)
                 f.write(chunk)
                 if progress:
@@ -473,14 +477,14 @@ def download(release: Release, asset: Asset, progress: Progress | None = None, t
         raise _http_error(exc) from exc
     except (urllib.error.URLError, OSError) as exc:
         _remove(part)
-        raise UpdateError(f"The download failed: {getattr(exc, 'reason', exc)}") from exc
+        raise UpdateError(_("The download failed: {error}").format(error=getattr(exc, "reason", exc))) from exc
     except UpdateError:
         _remove(part)
         raise
     if h.hexdigest() != sha:
         _remove(part)
-        raise UpdateError(f"The download of {asset.name} doesn't match its published SHA-256 checksum, so it "
-                          "wasn't installed. Try again later.")
+        raise UpdateError(_("The download of {file} doesn't match its published SHA-256 checksum, so it wasn't "
+                            "installed. Try again later.").format(file=asset.name))
     os.replace(part, dest)
     log.info("downloaded %s (%d bytes, sha256 ok)", dest, done)
     return dest
@@ -562,7 +566,8 @@ def package_command(file: Path, kind: str, gui: bool = False) -> list[str]:
     if shutil.which("sudo"):
         # in a terminal sudo asks for the password itself; without one it must not wait for it
         return ["sudo", *tool] if sys.stdin is not None and sys.stdin.isatty() else ["sudo", "-n", *tool]
-    raise UpdateError(f"Installing the package needs administrator rights: run  sudo {' '.join(tool)}")
+    raise UpdateError(_("Installing the package needs administrator rights: run  {command}").format(
+        command="sudo " + " ".join(tool)))
 
 
 SUDO_NEEDS_PASSWORD = "password is required"  # sudo -n's message, in the C locale
@@ -581,22 +586,23 @@ def install_package(file: Path, kind: str, gui: bool = False) -> None:
         else:
             r = subprocess.run(cmd, timeout=1800)
     except (OSError, subprocess.SubprocessError) as exc:
-        raise UpdateError(f"Couldn't run {cmd[0]}: {exc}") from exc
+        raise UpdateError(_("Couldn't run {program}: {error}").format(program=cmd[0], error=exc)) from exc
     if no_prompt and r.returncode != 0 and SUDO_NEEDS_PASSWORD in output:
         # no graphical password prompt here (openSUSE doesn't install pkexec): sudo asks in a terminal
         if gui and install_in_terminal(cmd[2:]):
             return
-        raise UpdateError("The package wasn't installed: that needs your password. Install it yourself: "
-                          f"sudo {' '.join(cmd[2:])}")
+        raise UpdateError(_("The package wasn't installed: that needs your password. Install it yourself: "
+                            "{command}").format(command="sudo " + " ".join(cmd[2:])))
     if r.returncode != 0:
         if output:
             log.warning("%s", output.strip()[-2000:])
         if cmd[0].endswith("pkexec") and r.returncode == 127 and gui and install_in_terminal(cmd[1:]):
             return  # 127: no password agent to ask with (126 would be the dialog cancelled)
         if cmd[0].endswith("pkexec") and r.returncode in (126, 127):
-            raise UpdateError("The package wasn't installed: the password prompt was cancelled or isn't "
-                              f"available. Install it yourself: sudo {' '.join(cmd[1:])}")
-        raise UpdateError(f"Installing the package failed ({Path(cmd[0]).name} exit code {r.returncode}).")
+            raise UpdateError(_("The package wasn't installed: the password prompt was cancelled or isn't "
+                                "available. Install it yourself: {command}").format(command="sudo " + " ".join(cmd[1:])))
+        raise UpdateError(_("Installing the package failed ({program} exit code {code}).").format(
+            program=Path(cmd[0]).name, code=r.returncode))
 
 
 def install_in_terminal(tool: list[str], wait: float | None = None) -> bool:
@@ -615,11 +621,13 @@ def install_in_terminal(tool: list[str], wait: float | None = None) -> bool:
     status = folder / "install-status"
     status.unlink(missing_ok=True)
     tmp = shlex.quote(str(status) + ".tmp")
+    q = shlex.quote  # the messages are in the window's language
     script = (
-        "echo 'Installing the new version of clai-reopen: sudo asks for a password.'; echo; "
+        f"echo {q(_('Installing the new version of clai-reopen: sudo asks for a password.'))}; echo; "
         f"sudo {shlex.join(tool)}; s=$?; echo \"$s\" > {tmp} && mv {tmp} {shlex.quote(str(status))}; echo; "
-        "if [ \"$s\" -eq 0 ]; then echo 'Done: clai-reopen starts again. You can close this window.'; "
-        "else echo \"Not installed (exit code $s).\"; fi; printf 'Press Enter to close this window. '; read _"
+        f"if [ \"$s\" -eq 0 ]; then echo {q(_('Done: clai-reopen starts again. You can close this window.'))}; "
+        f"else echo {q(_('Not installed. Exit code:'))} \"$s\"; fi; "
+        f"printf '%s ' {q(_('Press Enter to close this window.'))}; read _"
     )
     argv = [term, *terminals.terminal_args(os.path.basename(term), "clai-reopen update", str(Path.home()),
                                            ["sh", "-c", script])[1:]]
@@ -640,10 +648,10 @@ def install_in_terminal(tool: list[str], wait: float | None = None) -> bool:
         status.unlink(missing_ok=True)
         if code == "0":
             return True
-        raise UpdateError(f"The package wasn't installed (sudo exit code {code}). Install it yourself: "
-                          f"sudo {' '.join(tool)}")
-    raise UpdateError("The package wasn't installed: nothing happened in the terminal window. Install it "
-                      f"yourself: sudo {' '.join(tool)}")
+        raise UpdateError(_("The package wasn't installed (sudo exit code {code}). Install it yourself: "
+                            "{command}").format(code=code, command="sudo " + " ".join(tool)))
+    raise UpdateError(_("The package wasn't installed: nothing happened in the terminal window. Install it "
+                        "yourself: {command}").format(command="sudo " + " ".join(tool)))
 
 
 def _check_installed(program: Path, version: str) -> None:
@@ -652,9 +660,10 @@ def _check_installed(program: Path, version: str) -> None:
         out = subprocess.run([str(exe), "--version"], capture_output=True, text=True, timeout=120,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
     except (OSError, subprocess.SubprocessError) as exc:
-        raise UpdateError(f"The new version doesn't start: {exc}") from exc
+        raise UpdateError(_("The new version doesn't start: {error}").format(error=exc)) from exc
     if version not in out.split():
-        raise UpdateError(f"The new version reports {out.strip() or 'nothing'} instead of {APP_NAME} {version}.")
+        raise UpdateError(_("The new version reports {found} instead of {expected}.").format(
+            found=out.strip() or "-", expected=f"{APP_NAME} {version}"))
 
 
 # -- portable copies: swap the program files ----------------------------------------------------------
@@ -674,13 +683,13 @@ def extract(archive: Path, dest: Path) -> Path:
         with zipfile.ZipFile(archive) as z:
             for info in z.infolist():
                 if not _safe_member(info.filename):
-                    raise UpdateError(f"{name} contains an unexpected path: {info.filename}")
+                    raise UpdateError(_("{file} contains an unexpected path: {path}").format(file=name, path=info.filename))
             z.extractall(dest)
     elif name.endswith(".tar.gz"):
         with tarfile.open(archive, "r:gz") as t:
             for m in t.getmembers():
                 if not _safe_member(m.name) or not (m.isfile() or m.isdir()):
-                    raise UpdateError(f"{name} contains an unexpected entry: {m.name}")
+                    raise UpdateError(_("{file} contains an unexpected entry: {path}").format(file=name, path=m.name))
                 target = dest / m.name
                 if m.isdir():
                     target.mkdir(parents=True, exist_ok=True)
@@ -692,10 +701,10 @@ def extract(archive: Path, dest: Path) -> Path:
                     shutil.copyfileobj(src, f)
                 os.chmod(target, m.mode & 0o755)
     else:
-        raise UpdateError(f"Don't know how to unpack {name}")
+        raise UpdateError(_("Don't know how to unpack {file}").format(file=name))
     root = dest / APP_NAME
     if not root.is_dir():
-        raise UpdateError(f"{name} has no {APP_NAME} folder inside.")
+        raise UpdateError(_("{file} has no {folder} folder inside.").format(file=name, folder=APP_NAME))
     return root
 
 
@@ -708,7 +717,7 @@ def _free_old_name(p: Path) -> Path:
         _remove(cand)
         if not cand.exists():
             return cand
-    raise UpdateError(f"Too many old copies of {p.name} in {p.parent}")
+    raise UpdateError(_("Too many old copies of {file} in {folder}").format(file=p.name, folder=p.parent))
 
 
 def swap_portable(archive: Path, folder: Path, version: str) -> list[str]:
@@ -720,9 +729,9 @@ def swap_portable(archive: Path, folder: Path, version: str) -> list[str]:
         new_root = extract(archive, work)
         names = [n for n in PROGRAMS if (new_root / n).exists() and (folder / n).exists()]
         if program_path().name not in names and program_path().parent == folder:
-            raise UpdateError(f"The download has no {program_path().name}.")
+            raise UpdateError(_("The download has no {file}.").format(file=program_path().name))
         if not names:
-            raise UpdateError(f"Nothing in {folder} to replace.")
+            raise UpdateError(_("Nothing in {folder} to replace.").format(folder=folder))
         check = new_root / (program_path().name if program_path().name in names else names[0])
         if check.name == "clai-reopen-gui.exe" and (new_root / "clai-reopen.exe").exists():
             check = new_root / "clai-reopen.exe"  # the console one prints the version
@@ -742,7 +751,7 @@ def swap_portable(archive: Path, folder: Path, version: str) -> list[str]:
             for cur, old in reversed(swapped):  # put the old version back
                 _remove(cur)
                 old.rename(cur)
-            raise UpdateError(f"Couldn't replace the program in {folder}: {exc}") from exc
+            raise UpdateError(_("Couldn't replace the program in {folder}: {error}").format(folder=folder, error=exc)) from exc
         log.info("updated %s in %s to %s", ", ".join(names), folder, version)
         return names
     finally:

@@ -71,6 +71,18 @@ ENV_BADGES = {
 UI_FAMILIES = ["Segoe UI Variable Text", "Segoe UI", "SF Pro Text", "Helvetica Neue", "Inter", "Ubuntu",
                "Cantarell", "Noto Sans", "DejaVu Sans"]
 SEMIBOLD_FAMILIES = ["Segoe UI Variable Text Semibold", "Segoe UI Semibold"]
+# The languages whose characters the fonts above don't have: each one's own UI font (Windows, macOS, Linux).
+# Left to fall back, Tk picks some font with the glyphs: on Windows a heavy one, and for Chinese often a
+# Japanese one (the same characters are drawn differently).
+CJK_FAMILIES = {
+    "ja": ["Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP",
+           "Noto Sans JP", "Source Han Sans JP", "IPAexGothic", "TakaoPGothic"],
+    "zh_CN": ["Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
+              "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei"],
+    "ko": ["Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", "Noto Sans KR", "Source Han Sans KR",
+           "NanumGothic", "UnDotum"],
+}
+CJK_SEMIBOLD = {"Yu Gothic UI": "Yu Gothic UI Semibold"}
 MONO_FAMILIES = ["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "Ubuntu Mono", "DejaVu Sans Mono", "Courier New"]
 
 
@@ -128,10 +140,29 @@ def build_theme(root: tk.Misc, preference: str = "auto") -> Theme:
         scale = 1.0  # Tk on macOS works in points; Retina is handled by the OS
     else:
         scale = max(1.0, root.winfo_fpixels("1i") / 96.0)
+    return Theme(name=name, c=dict(DARK if name == "dark" else LIGHT), pills=PILLS[name], envs=ENV_BADGES[name],
+                 scale=scale, fonts=make_fonts(root, scale))
+
+
+def refresh_fonts(root: tk.Misc, theme: Theme) -> None:
+    """Switch the theme's fonts to the current language's (see CJK_FAMILIES). The Font objects are changed in
+    place, so every widget drawn with them follows."""
+    for key, font in make_fonts(root, theme.scale).items():
+        theme.fonts[key].configure(family=font.cget("family"), size=font.cget("size"), weight=font.cget("weight"))
+
+
+def make_fonts(root: tk.Misc, scale: float) -> dict[str, tkfont.Font]:
+    from clai_reopen import i18n
+
     available = set(tkfont.families(root))
     default_family = tkfont.nametofont("TkDefaultFont").actual("family")
     ui = _pick(available, UI_FAMILIES, default_family)
     semibold_family = _pick(available, SEMIBOLD_FAMILIES, "")
+    cjk = _pick(available, CJK_FAMILIES.get(i18n.current(), []), "")
+    if cjk:
+        ui, semibold_family = cjk, CJK_SEMIBOLD.get(cjk, "")
+        if semibold_family not in available:
+            semibold_family = ""
     mono = _pick(available, MONO_FAMILIES, "TkFixedFont")
 
     def f(size_px: float, weight: str = "normal", family: str | None = None) -> tkfont.Font:
@@ -153,8 +184,7 @@ def build_theme(root: tk.Misc, preference: str = "auto") -> Theme:
         "button_small": f(13), "tab": f(13, "semibold"), "tab_off": f(13), "empty": f(18, "semibold"),
         "tile": f(10, "bold"), "tile_small": f(8.5, "bold"), "chip": f(12), "chip_on": f(12, "semibold"),
     }
-    return Theme(name=name, c=dict(DARK if name == "dark" else LIGHT), pills=PILLS[name], envs=ENV_BADGES[name],
-                 scale=scale, fonts=fonts)
+    return fonts
 
 
 def apply_window_chrome(root: tk.Tk, theme: Theme) -> None:

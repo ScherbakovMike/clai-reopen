@@ -160,6 +160,12 @@ def _own_state_and_config(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("CLAI_REOPEN_CONFIG_DIR", str(base / "cfg"))
     # an update check a test sets off by accident fails at once instead of asking GitHub
     monkeypatch.setenv("CLAI_REOPEN_UPDATE_API", "http://127.0.0.1:9/no-network-in-tests")
+    # the window in English whatever this machine's language (tests of other languages set their own)
+    monkeypatch.setenv("CLAI_REOPEN_LANGUAGE", "en")
+    yield
+    from clai_reopen import i18n
+
+    i18n.set_language("en")
 
 
 @pytest.fixture

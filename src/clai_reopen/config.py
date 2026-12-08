@@ -34,6 +34,9 @@ DEFAULTS: dict[str, Any] = {
     "keep_shell_open": True,
     # Window theme: "auto" (follow the OS) | "light" | "dark"
     "theme": "auto",
+    # The window's language: "auto" (the system's display language, English if clai-reopen doesn't have it)
+    # or one of en, de, es, fr, id, pt_BR, ru, ja, ko, zh_CN. The command line is always in English.
+    "language": "auto",
     "terminal": {
         # windows: "auto" (Windows Terminal if present) | "wt" | "console"
         "windows": "auto",

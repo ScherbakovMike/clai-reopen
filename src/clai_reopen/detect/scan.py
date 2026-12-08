@@ -14,6 +14,7 @@ from typing import cast
 from clai_reopen import tools as tools_mod
 from clai_reopen.detect.scoring import ScoreInput, previous_epoch_end, score
 from clai_reopen.detect.store import Store
+from clai_reopen.i18n import _
 from clai_reopen.model import (
     ST_CLOSED,
     ST_REOPENED,
@@ -138,7 +139,7 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
     epoch, alive, data, errors = _collect(src, now)
     trusted = epoch_trusted(src, epoch, now)
     if not trusted:
-        errors.append("could not tell when this environment last started: only recent sessions are listed")
+        errors.append(_("could not tell when this environment last started: only recent sessions are listed"))
     lookback_ms = int(float(cfg.get("lookback_hours", 12)) * 3600 * 1000)
     reopened = store_data.get("reopened", {}).get(env.env_id, {})
     dismissed = store_data.get("dismissed", {}).get(env.env_id, {})
@@ -166,7 +167,7 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
             try:
                 store.record_snapshot(tool.snapshot_key(env.env_id), epoch, live_snapshot(inp.registry, alive), now)
             except OSError as exc:
-                errors.append(f"snapshot not saved: {exc}")
+                errors.append(_("snapshot not saved: {error}").format(error=exc))
         try:
             history = tool.history(env)
         except Exception as exc:  # history is only a fallback for titles / cwd
@@ -234,12 +235,14 @@ def scan_all(cfg: dict, store: Store, sources: list[Source], want_all: bool = Tr
 
     def run(src: Source) -> EnvScan:
         if progress:
-            progress(f"Scanning {src.env.label}…")
+            # i18n: {place} is like "Windows" or "WSL · Ubuntu"
+            progress(_("Scanning {place}…").format(place=src.env.label))
         try:
             return scan_source(src, cfg, store, data, want_all=want_all, now=now)
         except Exception as exc:  # one broken env must not hide the others
             log.exception("scan of %s failed", src.env.env_id)
-            return EnvScan(env=src.env, epoch_ms=0, prev_epoch_end_ms=0, errors=[f"scan failed: {exc}"])
+            return EnvScan(env=src.env, epoch_ms=0, prev_epoch_end_ms=0,
+                           errors=[_("scan failed: {error}").format(error=exc)])
 
     if not sources:
         return []

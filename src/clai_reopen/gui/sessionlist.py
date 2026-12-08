@@ -15,6 +15,7 @@ from tkinter import ttk
 
 from clai_reopen.gui.theme import Theme
 from clai_reopen.gui.widgets import Tooltip, fit_middle, fit_text, icon, round_rect
+from clai_reopen.i18n import _
 from clai_reopen.model import Candidate
 
 
@@ -47,7 +48,7 @@ class Row:
 
 def project_name(cwd: str) -> str:
     p = cwd.replace("\\", "/").rstrip("/")
-    return p.rsplit("/", 1)[-1] or cwd or "(unknown folder)"
+    return p.rsplit("/", 1)[-1] or cwd or _("(unknown folder)")
 
 
 class SessionList(tk.Frame):
@@ -207,7 +208,7 @@ class SessionList(tk.Frame):
             rows = [r for r in self._group_rows(i) if r.selectable]
             if rows:
                 all_on = all(r.key in self.checked for r in rows)
-                txt = "Clear group" if all_on else "Select all in group"
+                txt = _("Clear group") if all_on else _("Select all in group")
                 cv.create_text(W - padx, cy, text=txt, anchor="e", font=f["small_bold"], fill=c["link"],
                                tags=(f"grouplink:{i}",))
                 cv.tag_bind(f"grouplink:{i}", "<Enter>", lambda e: cv.configure(cursor="hand2"))
@@ -499,7 +500,7 @@ class SessionList(tk.Frame):
         g = next((g for g in self.geom if g[2] == i), None)
         if not g:
             return
-        y1, y2, _ = g
+        y1, y2, _index = g
         total = float(self.canvas.cget("scrollregion").split()[3] or 1)
         top = self.canvas.canvasy(0)
         bottom = top + self.canvas.winfo_height()

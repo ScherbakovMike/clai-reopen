@@ -17,14 +17,15 @@ import traceback
 from collections.abc import Callable
 from tkinter import messagebox
 
-from clai_reopen import __version__, config
+from clai_reopen import __version__, config, i18n
 from clai_reopen import tools as tools_mod
 from clai_reopen import tray as tray_mod
 from clai_reopen.detect.recheck import recheck_before_launch
 from clai_reopen.gui import x11
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
-from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons
+from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons, refresh_fonts
 from clai_reopen.gui.widgets import LinkLabel, RoundButton, SearchBox, Segmented, has_focus, icon
+from clai_reopen.i18n import N_, _, day_month, join_and, ngettext, pgettext
 from clai_reopen.launch.resume import copy_command
 from clai_reopen.model import (
     ST_CLOSED,
@@ -45,7 +46,7 @@ from clai_reopen.util import fmt_delta
 log = logging.getLogger(__name__)
 
 APP_TITLE = "clai-reopen"
-HEADLINE = "Restore CLI sessions"
+HEADLINE = N_("Restore CLI sessions")
 COMPACT_BELOW = 760
 ALL_VIEW_LIMIT = 400
 CONFIRM_ABOVE = 10  # ask before opening more sessions than this at once
@@ -56,32 +57,34 @@ MINIMIZED_CHECK_MS = 500  # GNOME minimizes without unmapping the window: ask th
 TRAY_WAIT_MS, TRAY_POLL_MS = 60_000, 2_000  # at sign-in the taskbar or panel may come up after the first scan
 SELECTABLE = (ST_INTERRUPTED, ST_CLOSED, ST_DISMISSED)  # states that can be reopened
 
-# status chips per view: (key, label)
-STATUS_BEFORE = [("working", "Was working"), ("open", "Was open"), ("likely", "Probably open"), ("recent", "Recent")]
-STATUS_ALL = [("running", "Running"), ("interrupted", "Interrupted"), ("ended", "Ended")]
+# status chips per view: (key, label); the labels are translated where they are shown
+STATUS_BEFORE = [("working", N_("Was working")), ("open", N_("Was open")), ("likely", N_("Probably open")),
+                 ("recent", N_("Recent"))]
+STATUS_ALL = [("running", N_("Running")), ("interrupted", N_("Interrupted")), ("ended", N_("Ended"))]
 FilterOption = tuple[str, str, int, tuple[str, str] | None]  # (key, label, count, agent tile)
 
 
 # -- presentation helpers (pure) ------------------------------------------------------------------
 def pill_for(c: Candidate) -> tuple[str, str, str]:
     """(pill kind, long label, short label)."""
+    # the short labels show when the window is narrow
     if c.state == ST_RUNNING:
-        return "running", "Running now", "Running"
+        return "running", _("Running now"), _("Running")
     if c.state == ST_REOPENED:
-        return "reopened", "Reopened", "Reopened"
+        return "reopened", _("Reopened"), _("Reopened")
     if c.state == ST_DISMISSED:
-        return "ended", "Not offered", "Hidden"
+        return "ended", _("Not offered"), _("Hidden")
     if c.state == ST_CLOSED:
-        return "ended", "Ended", "Ended"
+        return "ended", _("Ended"), _("Ended")
     if c.tier == TIER_A and c.status_at_end == "busy":
-        return "working", "Was working", "Working"
+        return "working", _("Was working"), _("Working")
     if c.tier == TIER_A:
-        return "open", "Was open", "Open"
+        return "open", _("Was open"), pgettext("session state", "Open")
     if c.tier == TIER_B:
-        return "likely", "Probably open", "Likely"
+        return "likely", _("Probably open"), _("Likely")
     if c.tier == TIER_C:
-        return "recent", "Recently active", "Recent"
-    return "ended", "Ended", "Ended"
+        return "recent", _("Recently active"), _("Recent")
+    return "ended", _("Ended"), _("Ended")
 
 
 def status_key(c: Candidate, view: int) -> str:
@@ -100,7 +103,7 @@ def when_before_restart(last_ms: int, end_ms: int) -> str:
         return ""
     if last_ms <= end_ms:
         d = end_ms - last_ms
-        return "just before restart" if d < 60_000 else f"{fmt_delta(d)} before restart"
+        return _("just before restart") if d < 60_000 else _("{time} before restart").format(time=fmt_delta(d))
     return when_ago(last_ms)
 
 
@@ -112,16 +115,16 @@ def when_ago(ms: int, now: int | None = None) -> str:
     t = dt.datetime.fromtimestamp(ms / 1000)
     n = dt.datetime.fromtimestamp(now / 1000)
     if d < 60_000:
-        return "just now"
+        return _("just now")
     if d < 3_600_000:
-        return f"{d // 60_000} min ago"
+        return _("{n} min ago").format(n=d // 60_000)
     if t.date() == n.date():
         return t.strftime("%H:%M")
     if (n.date() - t.date()).days == 1:
-        return "yesterday " + t.strftime("%H:%M")
+        return _("yesterday {time}").format(time=f"{t:%H:%M}")
     if t.year == n.year:
-        return f"{t.day} {t:%b}"
-    return f"{t.day} {t:%b %Y}"
+        return day_month(t.day, t.month)
+    return day_month(t.day, t.month, t.year)
 
 
 def day_bucket(ms: int, now: int | None = None) -> str:
@@ -130,14 +133,14 @@ def day_bucket(ms: int, now: int | None = None) -> str:
     n = dt.datetime.fromtimestamp(now / 1000).date()
     days = (n - t).days
     if days <= 0:
-        return "Today"
+        return _("Today")
     if days == 1:
-        return "Yesterday"
+        return _("Yesterday")
     if days < 7:
-        return "Earlier this week"
+        return _("Earlier this week")
     if days < 31:
-        return "Earlier this month"
-    return "Older"
+        return _("Earlier this month")
+    return _("Older")
 
 
 def sentence(s: str) -> str:
@@ -160,20 +163,22 @@ def restart_phrase(ms: int, now: int | None = None) -> str:
     t = dt.datetime.fromtimestamp(ms / 1000)
     n = dt.datetime.fromtimestamp(now / 1000)
     if t.date() == n.date():
-        return f"today at {t:%H:%M}"
+        # i18n: completes "Your PC restarted {when}."
+        return _("today at {time}").format(time=f"{t:%H:%M}")
     if (n.date() - t.date()).days == 1:
-        return f"yesterday at {t:%H:%M}"
-    return f"on {t.day} {t:%b} at {t:%H:%M}"
+        # i18n: completes "Your PC restarted {when}."
+        return _("yesterday at {time}").format(time=f"{t:%H:%M}")
+    # i18n: completes "Your PC restarted {when}."; {date} is like "8 Dec"
+    return _("on {date} at {time}").format(date=day_month(t.day, t.month), time=f"{t:%H:%M}")
 
 
 def join_labels(labels: list[str]) -> str:
-    labels = list(dict.fromkeys(labels))
-    if len(labels) <= 1:
-        return "".join(labels)
-    return ", ".join(labels[:-1]) + " and " + labels[-1]
+    """ "a", "a and b", "a, b and c" (in the window's language)."""
+    return join_and(labels)
 
 
 def plural(n: int, word: str) -> str:
+    """English only (the window uses ngettext)."""
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
@@ -214,6 +219,7 @@ class App:
         self.stop_agent = False  # Quit from the tray: the agent stops too (until the next sign-in)
         self._zoomed = False
         self.cfg = config.load()
+        i18n.set_language(i18n.resolve(self.cfg.get("language")))  # before any text is made
         self.t: Theme = build_theme(root, theme or self.cfg.get("theme", "auto"))
         self.scanner = scanner or (self._demo_scan if demo else self._real_scan)
         self.scans: list[EnvScan] = []
@@ -308,24 +314,24 @@ class App:
         self.header.columnconfigure(0, weight=1)
         left = tk.Frame(self.header, bg=c["window"])
         left.grid(row=0, column=0, sticky="nw")
-        self.h1 = tk.Label(left, text=HEADLINE, font=f["h1"], fg=c["text"], bg=c["window"], anchor="w")
+        self.h1 = tk.Label(left, text=_(HEADLINE), font=f["h1"], fg=c["text"], bg=c["window"], anchor="w")
         self.h1.pack(anchor="w")
-        self.sub = tk.Label(left, text="Looking for sessions…", font=f["sub"], fg=c["muted"], bg=c["window"],
+        self.sub = tk.Label(left, text=_("Looking for sessions…"), font=f["sub"], fg=c["muted"], bg=c["window"],
                             anchor="w", justify="left")
         self.sub.pack(anchor="w", pady=(px(4), 0))
         self.warn = tk.Label(left, text="", font=f["small"], fg=c["warning"], bg=c["window"], anchor="w",
                              justify="left")
         buttons = tk.Frame(self.header, bg=c["window"])
         buttons.grid(row=0, column=1, sticky="ne")
-        self.rescan_btn = RoundButton(buttons, t, "Rescan", self.refresh, icon_name="refresh",
-                                      tooltip="Look for sessions again (F5)")
+        self.rescan_btn = RoundButton(buttons, t, _("Rescan"), self.refresh, icon_name="refresh",
+                                      tooltip=_("Look for sessions again (F5)"))
         self.rescan_btn.pack(side="left", padx=(0, px(8)))
-        RoundButton(buttons, t, "", self.open_settings, icon_name="gear", tooltip="Settings").pack(side="left")
+        RoundButton(buttons, t, "", self.open_settings, icon_name="gear", tooltip=_("Settings")).pack(side="left")
 
         self.toolbar = tk.Frame(root, bg=c["window"])
         self.toolbar.pack(fill="x", padx=px(28), pady=(px(10), px(10)))
-        self.seg = Segmented(self.toolbar, t, ["Before restart", "All sessions"], self.set_view)
-        self.search = SearchBox(self.toolbar, t, "Filter by title, folder or prompt", self._on_search)
+        self.seg = Segmented(self.toolbar, t, [_("Before restart"), _("All sessions")], self.set_view)
+        self.search = SearchBox(self.toolbar, t, _("Filter by title, folder or prompt"), self._on_search)
         self.filterbar = tk.Frame(root, bg=c["window"], height=px(30))
         self.filterbar.pack(fill="x", padx=px(28), pady=(0, px(12)))
         tk.Frame(root, bg=c["border"], height=1).pack(fill="x")
@@ -337,15 +343,16 @@ class App:
         inner.pack(fill="x", padx=px(28), pady=px(12))
         self.sel_label = tk.Label(inner, text="", font=f["body"], fg=c["group"], bg=c["chrome"])
         self.sel_label.pack(side="left")
-        self.sel_all = RoundButton(inner, t, "Select all", lambda: self.list.set_all(True), kind="link",
+        self.sel_all = RoundButton(inner, t, _("Select all"), lambda: self.list.set_all(True), kind="link",
                                    bg=c["chrome"], font=f["body_bold"], height=24)
-        self.sel_none = RoundButton(inner, t, "None", lambda: self.list.set_all(False), kind="link",
+        # i18n: next to "Select all": select none of the sessions
+        self.sel_none = RoundButton(inner, t, pgettext("select", "None"), lambda: self.list.set_all(False), kind="link",
                                     bg=c["chrome"], font=f["body_bold"], height=24)
-        self.open_btn = RoundButton(inner, t, "Reopen", self.open_selected, kind="primary", icon_name="terminal",
+        self.open_btn = RoundButton(inner, t, _("Reopen"), self.open_selected, kind="primary", icon_name="terminal",
                                     bg=c["chrome"], height=40)
         self.open_btn.pack(side="right")
-        self.dismiss_btn = RoundButton(inner, t, "Don't offer again", self.dismiss, bg=c["chrome"], height=40,
-                                       font=f["button2"], tooltip="Hide the selected sessions from this list")
+        self.dismiss_btn = RoundButton(inner, t, _("Don't offer again"), self.dismiss, bg=c["chrome"], height=40,
+                                       font=f["button2"], tooltip=_("Hide the selected sessions from this list"))
         self.dismiss_btn.pack(side="right", padx=(0, px(10)))
         self.status = tk.Label(inner, text="", font=f["body"], fg=c["success"], bg=c["chrome"], anchor="e")
         self.status.pack(side="right", padx=(0, px(16)))
@@ -384,17 +391,17 @@ class App:
         b.columnconfigure(0, weight=1)
         text = tk.Frame(b, bg=bg)
         text.grid(row=0, column=0, sticky="w", padx=(px(14), px(10)), pady=px(10))
-        tk.Label(text, text="Start clai-reopen when you sign in?", font=f["body_bold"], fg=c["text"], bg=bg,
+        tk.Label(text, text=_("Start clai-reopen when you sign in?"), font=f["body_bold"], fg=c["text"], bg=bg,
                  anchor="w").pack(anchor="w")
-        hint = tk.Label(text, text="Then after every restart it offers to reopen the sessions that were open. "
-                                   "Just for your account: no admin rights needed.",
+        hint = tk.Label(text, text=_("Then after every restart it offers to reopen the sessions that were open. "
+                                     "Just for your account: no admin rights needed."),
                         font=f["small"], fg=c["muted"], bg=bg, anchor="w", justify="left")
         hint.pack(anchor="w", pady=(px(2), 0))
         btns = tk.Frame(b, bg=bg)
         btns.grid(row=0, column=1, sticky="e", padx=(0, px(12)))
-        RoundButton(btns, t, "Not now", self._startup_not_now, kind="link", bg=bg, font=f["body_bold"],
+        RoundButton(btns, t, _("Not now"), self._startup_not_now, kind="link", bg=bg, font=f["body_bold"],
                     height=30).pack(side="left", padx=(0, px(10)))
-        RoundButton(btns, t, "Turn on", self._startup_turn_on, kind="primary", bg=bg, height=32).pack(side="left")
+        RoundButton(btns, t, _("Turn on"), self._startup_turn_on, kind="primary", bg=bg, height=32).pack(side="left")
         b.bind("<Configure>", lambda e: hint.configure(
             wraplength=max(px(180), e.width - btns.winfo_reqwidth() - px(48))), add="+")
 
@@ -414,11 +421,12 @@ class App:
         try:
             msg = startup.enable()
         except OSError as exc:
-            messagebox.showerror(APP_TITLE, f"Could not turn on startup at sign-in: {exc}", parent=self.root)
+            messagebox.showerror(APP_TITLE, _("Could not turn on startup at sign-in: {error}").format(error=exc),
+                                 parent=self.root)
             return
         log.info("startup at sign-in: %s", msg)
         self._close_banner()
-        self.flash("clai-reopen now starts when you sign in (Settings turns it off).")
+        self.flash(_("clai-reopen now starts when you sign in (Settings turns it off)."))
 
     def _startup_not_now(self):
         self._close_banner()
@@ -466,7 +474,7 @@ class App:
             self.q.put(("update_error", (str(exc), force)))
         except Exception:
             log.exception("the update check failed")
-            self.q.put(("update_error", ("the check failed (details in the log)", force)))
+            self.q.put(("update_error", (_("the check failed (details in the log)"), force)))
 
     def on_update_found(self, rel, force: bool = False):
         """A newer release (or None): offer it in the window, the tray menu and, once, a notification."""
@@ -475,7 +483,7 @@ class App:
         self._update_checking = False
         if rel is None:
             if force:
-                self.flash(f"clai-reopen {__version__} is up to date.")
+                self.flash(_("clai-reopen {version} is up to date.").format(version=__version__))
             return
         if update.is_skipped(rel.version) and not force:
             return
@@ -486,14 +494,16 @@ class App:
         self._show_update_bar()
         hidden = self.hidden_to_tray or not self.root.winfo_viewable()
         if self.tray is not None and hidden and update.should_notify(rel.version):
-            self.tray.notify(f"clai-reopen {rel.version} is available",
-                             f"You have {__version__}. Click to see what's new and install it.")
+            self.tray.notify(_("clai-reopen {version} is available").format(version=rel.version),
+                             _("You have {version}. Click to see what's new and install it.").format(
+                                 version=__version__))
             update.mark_notified(rel.version)
 
     def _set_tray_items(self):
         rel = self.update_release
         if self.tray is not None and hasattr(self.tray, "set_items"):
-            self.tray.set_items(tray_mod.menu(APP_TITLE, f"Update to {rel.version}…" if rel else None))
+            self.tray.set_items(tray_mod.menu(APP_TITLE, _("Update to {version}…").format(version=rel.version)
+                                              if rel else None))
 
     def _show_update_bar(self):
         from clai_reopen import update
@@ -514,31 +524,34 @@ class App:
         b.columnconfigure(0, weight=1)
         text = tk.Frame(b, bg=bg)
         text.grid(row=0, column=0, sticky="w", padx=(px(14), px(10)), pady=px(10))
-        tk.Label(text, text=f"clai-reopen {rel.version} is available", font=f["body_bold"], fg=c["text"], bg=bg,
-                 anchor="w").pack(anchor="w")
+        tk.Label(text, text=_("clai-reopen {version} is available").format(version=rel.version), font=f["body_bold"],
+                 fg=c["text"], bg=bg, anchor="w").pack(anchor="w")
         line = tk.Frame(text, bg=bg)
         line.pack(anchor="w", pady=(px(2), 0))
         self.update_hint = tk.Label(line, text=self._update_hint_text(plan), font=f["small"], fg=c["muted"], bg=bg,
                                     anchor="w", justify="left")
         self.update_hint.pack(side="left")
-        LinkLabel(line, t, "What's new", rel.page, font=f["small"], bg=bg).pack(side="left", padx=(px(8), 0))
+        link = LinkLabel(line, t, _("What's new"), rel.page, font=f["small"], bg=bg)
+        link.pack(side="left", anchor="s", padx=(px(8), 0))
         btns = tk.Frame(b, bg=bg)
         btns.grid(row=0, column=1, sticky="e", padx=(0, px(12)))
-        self.update_skip_btn = RoundButton(btns, t, "Skip this version", self._update_skip, kind="link", bg=bg,
+        # a long hint (how to update by hand, the installer's progress) wraps instead of running under the buttons
+        b.bind("<Configure>", lambda e: self.update_hint.configure(
+            wraplength=max(px(180), e.width - btns.winfo_reqwidth() - link.winfo_reqwidth() - px(64))), add="+")
+        self.update_skip_btn = RoundButton(btns, t, _("Skip this version"), self._update_skip, kind="link", bg=bg,
                                            font=f["body_bold"], height=30)
         self.update_skip_btn.pack(side="left", padx=(0, px(10)))
-        self.update_later_btn = RoundButton(btns, t, "Later", self._update_dismiss, kind="link", bg=bg,
+        self.update_later_btn = RoundButton(btns, t, _("Later"), self._update_dismiss, kind="link", bg=bg,
                                             font=f["body_bold"], height=30)
         self.update_later_btn.pack(side="left", padx=(0, px(10)))
-        self.update_install_btn = RoundButton(btns, t, "Install" if plan.automatic else "Download",
+        self.update_install_btn = RoundButton(btns, t, _("Install") if plan.automatic else _("Download"),
                                               self.install_update, kind="primary", bg=bg, height=32)
         self.update_install_btn.pack(side="left")
 
     @staticmethod
     def _update_hint_text(plan) -> str:
-        if plan.automatic:
-            return f"You have {__version__}."
-        return f"You have {__version__}. {plan.reason}"
+        have = _("You have {version}.").format(version=__version__)
+        return have if plan.automatic else f"{have} {plan.reason}"
 
     def _close_update_bar(self):
         if self.update_bar is not None:
@@ -581,14 +594,18 @@ class App:
 
             webbrowser.open(rel.page)
             return
-        size = f" ({plan.asset.size / 1e6:.0f} MB)" if plan.asset.size else ""
-        if not self._ask(APP_TITLE, f"Install clai-reopen {rel.version}?\n\nIt is downloaded from GitHub{size} and "
-                                    f"checked against its published checksum. {plan.describe()}", parent=self.root):
+        if plan.asset.size:
+            text = _("Install clai-reopen {version}?\n\nIt is downloaded from GitHub ({size} MB) and checked against "
+                     "its published checksum.").format(version=rel.version, size=f"{plan.asset.size / 1e6:.0f}")
+        else:
+            text = _("Install clai-reopen {version}?\n\nIt is downloaded from GitHub and checked against its "
+                     "published checksum.").format(version=rel.version)
+        if not self._ask(APP_TITLE, f"{text} {plan.describe()}", parent=self.root):
             return
         if self.update_bar is None or not self.update_bar.winfo_exists():
             self._update_later = None
             self._show_update_bar()
-        self._set_update_busy(True, "Downloading…")
+        self._set_update_busy(True, _("Downloading…"))
         threading.Thread(target=self._install_thread, args=(rel, plan), name="clai-reopen-update",
                          daemon=True).start()
 
@@ -612,29 +629,30 @@ class App:
             self.q.put(("update_failed", str(exc)))
         except Exception:
             log.exception("installing the update failed")
-            self.q.put(("update_failed", "Installing the new version failed (details in the log)."))
+            self.q.put(("update_failed", _("Installing the new version failed (details in the log).")))
 
     def _on_update_progress(self, what):
         if isinstance(what, int):
-            self._set_update_busy(True, f"Downloading… {what}%" if what >= 0 else "Downloading…")
+            self._set_update_busy(True, _("Downloading… {percent}%").format(percent=what) if what >= 0
+                                  else _("Downloading…"))
         elif what == "msi":
-            self._set_update_busy(True, "Starting the installer…")
+            self._set_update_busy(True, _("Starting the installer…"))
         elif what in ("deb", "rpm"):
-            self._set_update_busy(True, "Installing the package (your system may ask for your password)…")
+            self._set_update_busy(True, _("Installing the package (your system may ask for your password)…"))
         else:
-            self._set_update_busy(True, "Installing…")
+            self._set_update_busy(True, _("Installing…"))
 
     def _on_update_done(self, outcome: str):
         if outcome == "started":  # the Windows installer: it closes this window and starts the new version
-            self._set_update_busy(True, "The installer is running: clai-reopen closes while it works and starts "
-                                        "again afterwards.")
-            self.root.after(60_000, lambda: self._set_update_busy(False, "If the installer was cancelled, click "
-                                                                        "Install to try again."))
+            self._set_update_busy(True, _("The installer is running: clai-reopen closes while it works and starts "
+                                          "again afterwards."))
+            self.root.after(60_000, lambda: self._set_update_busy(False, _("If the installer was cancelled, click "
+                                                                          "Install to try again.")))
             return
         self.restart_for_update()
 
     def _on_update_failed(self, msg: str):
-        self._set_update_busy(False, f"You have {__version__}.")
+        self._set_update_busy(False, _("You have {version}.").format(version=__version__))
         messagebox.showerror(APP_TITLE, msg, parent=self.root)
 
     def restart_for_update(self):
@@ -653,16 +671,16 @@ class App:
         box = tk.Frame(self.empty, bg=c["window"])
         box.place(relx=0.5, rely=0.42, anchor="center")
         cv = tk.Canvas(box, width=px(56), height=px(56), bg=c["window"], highlightthickness=0)
-        bg, fg, _ = t.pill("running")
+        bg, fg, _border = t.pill("running")
         cv.create_oval(2, 2, px(54), px(54), fill=bg, outline=bg)
         icon(cv, "check", px(14), px(14), px(28), fg, width=px(3))
         cv.pack()
-        self.empty_title = tk.Label(box, text="Nothing to reopen", font=f["empty"], fg=c["text"], bg=c["window"])
+        self.empty_title = tk.Label(box, text=_("Nothing to reopen"), font=f["empty"], fg=c["text"], bg=c["window"])
         self.empty_title.pack(pady=(px(12), px(4)))
         self.empty_text = tk.Label(box, text="", font=f["body"], fg=c["muted"], bg=c["window"], justify="center",
                                    wraplength=px(460))
         self.empty_text.pack()
-        self.empty_btn = RoundButton(box, t, "Browse all sessions", lambda: self.set_view(1))
+        self.empty_btn = RoundButton(box, t, _("Browse all sessions"), lambda: self.set_view(1))
         self.empty_btn.pack(pady=(px(16), 0))
 
     def _on_root_configure(self, e):
@@ -742,7 +760,7 @@ class App:
         for key, label in (STATUS_BEFORE if self.view == 0 else STATUS_ALL):
             n = sum(1 for c in pool if status_key(c, self.view) == key)
             if n or self.view == 1:
-                statuses.append((key, label, n, None))
+                statuses.append((key, _(label), n, None))
         return {"agent": agents if len(agents) > 1 else [], "env": envs if len(envs) > 1 else [],
                 "status": statuses if len(statuses) > 1 else []}
 
@@ -790,7 +808,8 @@ class App:
                 chips.append(RoundButton(fb, t, label, lambda g=g, k=key: self._toggle_filter(g, k),
                                          kind="chip" if on else "chip_off", height=28, count=str(count),
                                          font=t.fonts["chip"], tile=tile,
-                                         tooltip=f"{'Hide' if on else 'Show'} {label} sessions"))
+                                         tooltip=(_("Hide {label} sessions") if on
+                                                  else _("Show {label} sessions")).format(label=label)))
         need = sum(ch.winfo_reqwidth() + px(6) for ch in chips) + px(14) * len(groups) + px(80)
         mode = "chips" if (not self.compact and need <= avail) else "menus"
         self._filter_mode = mode
@@ -801,30 +820,34 @@ class App:
                 if not first:
                     tk.Frame(fb, bg=c["border"], width=1, height=px(16)).pack(side="left", padx=px(7))
                 first = False
-                for _ in opts[g]:
+                for _opt in opts[g]:
                     chips[i].pack(side="left", padx=(0, px(6)))
                     i += 1
         else:
             for ch in chips:
                 ch.destroy()
-            names = {"agent": ("All agents", "agents"), "env": ("Everywhere", "places"),
-                     "status": ("Any status", "statuses")}
+            # (everything shown, some of them shown)
+            names: dict[str, tuple[str, Callable[[int], str]]] = {
+                "agent": (_("All agents"), lambda n: ngettext("{n} agent", "{n} agents", n)),
+                # i18n: a filter that shows every environment (Windows, WSL distros...)
+                "env": (_("Everywhere"), lambda n: ngettext("{n} place", "{n} places", n)),
+                "status": (_("Any status"), lambda n: ngettext("{n} status", "{n} statuses", n))}
             for g in groups:
                 shown = [o for o in opts[g] if o[0] not in self.hidden[g]]
-                all_label, noun = names[g]
+                all_label, some = names[g]
                 if len(shown) == len(opts[g]):
                     text, kind = all_label, "chip"
                 elif len(shown) == 1:
                     text, kind = shown[0][1], "chip_on"
                 else:
-                    text, kind = f"{len(shown)} {noun}", "chip_on"
+                    text, kind = some(len(shown)).format(n=len(shown)), "chip_on"
                 tile = shown[0][3] if (g == "agent" and len(shown) == 1) else None
                 btn = RoundButton(fb, t, text, None, kind=kind, height=28, font=t.fonts["chip"], dropdown=True,
                                   tile=tile)
                 btn.command = lambda g=g, b=btn: self._filter_menu(g, b, opts[g])
                 btn.pack(side="left", padx=(0, px(6)))
         if any_hidden:
-            RoundButton(fb, t, "Show all", self._clear_filters, kind="link", font=t.fonts["small_bold"],
+            RoundButton(fb, t, _("Show all"), self._clear_filters, kind="link", font=t.fonts["small_bold"],
                         height=28).pack(side="right")
 
     def _popup_menu(self) -> tk.Menu:
@@ -885,7 +908,7 @@ class App:
             return
         self.scanning = True
         self.rescan_btn.configure_button(enabled=False)
-        self.sub.configure(text="Looking for sessions…")
+        self.sub.configure(text=_("Looking for sessions…"))
         threading.Thread(target=self._scan_thread, daemon=True).start()
 
     def _scan_thread(self):
@@ -910,7 +933,8 @@ class App:
                 if kind in ("done", "error") and self.autostart and not self.revealed:
                     self._nothing_to_show()  # a hidden autostart window must not linger with nothing to show
                 elif kind == "done":
-                    self.sub.configure(text="Something went wrong while listing the sessions (details in the log).")
+                    self.sub.configure(text=_("Something went wrong while listing the sessions (details in the "
+                                              "log)."))
         if not self.closed:
             self._poll_job = self.root.after(150, self.poll)
 
@@ -924,7 +948,7 @@ class App:
         elif kind == "error":
             self.scanning = False
             self.rescan_btn.configure_button(enabled=True)
-            self.sub.configure(text=f"The scan failed: {payload}")
+            self.sub.configure(text=_("The scan failed: {error}").format(error=payload))
             if self.autostart and not self.revealed:
                 self._autostart_retry_or_close()
         elif kind == "opened":
@@ -935,8 +959,8 @@ class App:
             self._on_dismissed(payload)
         elif kind == "action_failed":
             self._set_busy(False)
-            what, msg = payload
-            self.flash(f"{what} failed.", error=True)
+            what, msg = payload  # what: e.g. "Opening failed."
+            self.flash(what, error=True)
             messagebox.showerror(APP_TITLE, msg, parent=self.root)
         elif kind == "update":
             self.on_update_found(*payload)
@@ -944,7 +968,7 @@ class App:
             self._update_checking = False
             msg, force = payload
             if force:
-                self.flash(f"Couldn't check for a new version: {msg}", error=True)
+                self.flash(_("Couldn't check for a new version: {error}").format(error=msg), error=True)
         elif kind == "update_progress":
             self._on_update_progress(payload)
         elif kind == "update_done":
@@ -1066,20 +1090,23 @@ class App:
         text = tk.Frame(b, bg=bg)
         text.grid(row=0, column=0, sticky="w", padx=(px(14), px(10)), pady=px(10))
         shortest = min(st.days for st in short)
-        tk.Label(text, text=f"Claude Code deletes sessions after {retention.describe(shortest)}",
-                 font=f["body_bold"], fg=c["text"], bg=bg, anchor="w").pack(anchor="w")
-        hint = tk.Label(text, text="Deleted sessions can't be reopened.", font=f["small"], fg=c["muted"], bg=bg,
+        # i18n: {duration} is like "30 days"
+        tk.Label(text, text=_("Claude Code deletes sessions after {duration}").format(
+            duration=retention.describe(shortest)), font=f["body_bold"], fg=c["text"], bg=bg, anchor="w").pack(anchor="w")
+        hint = tk.Label(text, text=_("Deleted sessions can't be reopened."), font=f["small"], fg=c["muted"], bg=bg,
                         anchor="w", justify="left")
         hint.pack(anchor="w", pady=(px(2), 0))
         btns = tk.Frame(b, bg=bg)
         btns.grid(row=0, column=1, sticky="e", padx=(0, px(12)))
-        RoundButton(btns, t, "Don't ask again", self._retention_never, kind="link", bg=bg, font=f["body_bold"],
+        RoundButton(btns, t, _("Don't ask again"), self._retention_never, kind="link", bg=bg, font=f["body_bold"],
                     height=30).pack(side="left", padx=(0, px(10)))
-        RoundButton(btns, t, "Not now", self._close_retention_bar, kind="link", bg=bg, font=f["body_bold"],
+        RoundButton(btns, t, _("Not now"), self._close_retention_bar, kind="link", bg=bg, font=f["body_bold"],
                     height=30).pack(side="left", padx=(0, px(10)))
-        self.retention_keep_btn = RoundButton(btns, t, f"Keep {retention.describe(retention.KEEP_DAYS)}",
+        # i18n: a button: keep the sessions for {duration} ("100 years")
+        self.retention_keep_btn = RoundButton(btns, t, _("Keep {duration}").format(
+                                                  duration=retention.describe(retention.KEEP_DAYS)),
                                               self.keep_sessions, kind="primary", bg=bg, height=32,
-                                              tooltip="Sets cleanupPeriodDays in Claude Code's settings.json")
+                                              tooltip=_("Sets cleanupPeriodDays in Claude Code's settings.json"))
         self.retention_keep_btn.pack(side="left")
         b.bind("<Configure>", lambda e: hint.configure(
             wraplength=max(px(180), e.width - btns.winfo_reqwidth() - px(48))), add="+")
@@ -1095,11 +1122,12 @@ class App:
         try:
             config.save(cfg)
         except OSError as exc:
-            messagebox.showerror(APP_TITLE, f"Could not save the settings: {exc}", parent=self.root)
+            messagebox.showerror(APP_TITLE, _("Could not save the settings: {error}").format(error=exc),
+                                 parent=self.root)
             return
         self.cfg = cfg
         self._close_retention_bar()
-        self.flash("Not asking again. Settings > Claude Code can still change it.")
+        self.flash(_("Not asking again. Settings > Claude Code can still change it."))
 
     def keep_sessions(self):
         """Set cleanupPeriodDays to 100 years where it is shorter (worker thread: WSL is a network share)."""
@@ -1132,9 +1160,10 @@ class App:
         self.retention_short = []
         self._close_retention_bar()
         if done:
-            self.flash(f"Claude Code now keeps sessions for {retention.describe(retention.KEEP_DAYS)}.")
+            self.flash(_("Claude Code now keeps sessions for {duration}.").format(
+                duration=retention.describe(retention.KEEP_DAYS)))
         if failed:
-            messagebox.showerror(APP_TITLE, "Couldn't change how long Claude Code keeps sessions:\n\n"
+            messagebox.showerror(APP_TITLE, _("Couldn't change how long Claude Code keeps sessions:") + "\n\n"
                                  + "\n".join(failed), parent=self.root)
 
     def _all_candidates(self) -> list[Candidate]:
@@ -1233,8 +1262,10 @@ class App:
         self.hidden_to_tray = True
         self.tray.after_hide()
         if not self.cfg.get("tray_hint_shown") and not self.demo:
-            self.tray.notify(APP_TITLE, f"Still running in the {tray_mod.place()}: click the icon to open "
-                                        "the window again. Quit is in its menu.")
+            self.tray.notify(APP_TITLE, _("Still running in the menu bar: click the icon to open the window again. "
+                                          "Quit is in its menu.") if sys.platform == "darwin" else
+                             _("Still running in the system tray: click the icon to open the window again. Quit is "
+                               "in its menu."))
             self.cfg["tray_hint_shown"] = True
             try:
                 cfg = config.load()
@@ -1331,13 +1362,13 @@ class App:
         tool = tools_mod.get(c.tool)
         reasons = [sentence(r) for r in c.reasons]
         if c.status_at_end == "busy" and c.state == ST_INTERRUPTED:
-            reasons.append(f"{tool.live_label()} was in the middle of a task")
+            reasons.append(_("{agent} was in the middle of a task").format(agent=tool.live_label()))
         try:
             from clai_reopen.launch.spec import LaunchItem
 
             cmd = (cmds.get((c.env.env_id, c.tool)) or c.tool)
             line = LaunchItem(c.env, c.session_id, c.cwd, c.title, cmd=cmd, tool=c.tool).command_line()
-            reasons.append(f"resumes with: {line}")
+            reasons.append(_("resumes with: {command}").format(command=line))
         except ValueError:
             pass
         badge = (c.env.label, c.env.kind) if view == 1 else None
@@ -1359,9 +1390,9 @@ class App:
                                       -c.last_active_ms))
             n_int = sum(1 for c in cands if c.state == ST_INTERRUPTED)
             n_back = len(cands) - n_int
-            count = f"{n_int} to reopen" if n_int else "nothing to reopen"
+            count = _("{n} to reopen").format(n=n_int) if n_int else _("nothing to reopen")
             if n_back:
-                count += f" · {n_back} already running"
+                count += " · " + _("{n} already running").format(n=n_back)
             items.append(Group(s.env.env_id, s.env.label, count, icon="monitor"))
             items += [self._row(c, s, 0, cmds) for c in cands]
             shown += len(cands)
@@ -1381,7 +1412,8 @@ class App:
             if b != bucket:
                 bucket = b
                 n = sum(1 for cc, _ in pairs if day_bucket(cc.last_active_ms, now) == b)
-                items.append(Group(f"day:{b}", b, plural(n, "session"), icon=None, selectable=False))
+                items.append(Group(f"day:{b}", b, ngettext("{n} session", "{n} sessions", n).format(n=n), icon=None,
+                                   selectable=False))
             items.append(self._row(c, s, 1, cmds))
         return items, len(pairs), total
 
@@ -1391,26 +1423,27 @@ class App:
         items, shown, total = self._items_before(cmds) if self.view == 0 else self._items_all(cmds)
         self.list.set_items(items, self.checked_by_view.get(self.view, set()), keep_scroll=keep_scroll)
         filtered = self.query or any(self.hidden.values())
-        self.search.set_count(plural(shown, "match").replace("matchs", "matches") if self.query else "")
+        self.search.set_count(ngettext("{n} match", "{n} matches", shown).format(n=shown) if self.query else "")
         n_before = sum(1 for s in self.scans for c in s.candidates if c.state == ST_INTERRUPTED)
         n_all = sum(len(s.sessions) for s in self.scans)
-        self.seg.set(labels=[f"Before restart  {n_before}", f"All sessions  {n_all}"])
+        self.seg.set(labels=[f"{_('Before restart')}  {n_before}", f"{_('All sessions')}  {n_all}"])
         self._layout_filters()
         empty = not items and not self.scanning and (self.view == 0 or filtered)
         if empty:
             self.list.pack_forget()
             if filtered:
-                self.empty_title.configure(text="No matches")
-                self.empty_text.configure(text=f"{plural(total, 'session')} {'is' if total == 1 else 'are'} "
-                                               "hidden by the search or the filters.")
-                self.empty_btn.configure_button(text="Show all")
+                self.empty_title.configure(text=_("No matches"))
+                self.empty_text.configure(text=ngettext("{n} session is hidden by the search or the filters.",
+                                                        "{n} sessions are hidden by the search or the filters.",
+                                                        total).format(n=total))
+                self.empty_btn.configure_button(text=_("Show all"))
                 self.empty_btn.command = self._show_everything
             else:
-                self.empty_title.configure(text="Nothing to reopen")
+                self.empty_title.configure(text=_("Nothing to reopen"))
                 self.empty_text.configure(
-                    text="Every session that was open before the restart is running again, "
-                         "or none were open. You can still reopen any session from the full list.")
-                self.empty_btn.configure_button(text="Browse all sessions")
+                    text=_("Every session that was open before the restart is running again, "
+                           "or none were open. You can still reopen any session from the full list."))
+                self.empty_btn.configure_button(text=_("Browse all sessions"))
                 self.empty_btn.command = lambda: self.set_view(1)
             self.empty.pack(fill="both", expand=True)
         else:
@@ -1418,6 +1451,36 @@ class App:
             self.list.pack(fill="both", expand=True)
         self._update_header(shown=shown, total=total)
         self._update_footer()
+
+    def rebuild(self):
+        """Make the window again in the current language: the same sessions, view, checkboxes and bars (the
+        search text is cleared). The tray menu follows; the rescan that Settings starts redoes the
+        explanations of each session."""
+        self._remember_checked()
+        if self.status_job:
+            self.root.after_cancel(self.status_job)
+            self.status_job = None
+        for w in self.root.winfo_children():
+            if isinstance(w, tk.Toplevel):  # Settings closes itself after saving; other dialogs stay
+                continue
+            w.destroy()
+        refresh_fonts(self.root, self.t)  # Japanese, Chinese and Korean have fonts of their own
+        self._popup = None
+        self.banner = self.update_bar = self.retention_bar = None
+        self._update_bar_version = None
+        self._layout_key = self._filter_sig = None
+        self.query = ""
+        self._build()
+        self._offer_startup()
+        self._show_update_bar()
+        if self.retention_short:
+            self.on_retention(self.retention_short)
+        if self.scanning:
+            self.rescan_btn.configure_button(enabled=False)
+        self.seg.set(index=self.view)
+        self._apply_compact(force=True)
+        self.render()
+        self._set_tray_items()
 
     def _show_everything(self):
         self.search.clear()
@@ -1429,7 +1492,7 @@ class App:
             return
         c = self.t.c
         scans = self.scans
-        errors = [f"Couldn't read {s.env.label}: {e}" for s in scans for e in s.errors]
+        errors = [_("Couldn't read {place}: {error}").format(place=s.env.label, error=e) for s in scans for e in s.errors]
         filtered = bool(self.query or any(self.hidden.values()))
         if self.view == 0:
             groups = [s for s in scans if any(x.state == ST_INTERRUPTED for x in s.candidates)]
@@ -1438,27 +1501,40 @@ class App:
             agents = [tools_mod.label(t.name) for t in tools_mod.TOOLS if any(x.tool == t.name for x in interrupted)]
             ref = groups[0] if groups else (scans[0] if scans else None)
             when = restart_phrase(ref.epoch_ms) if ref else ""
-            who = "Your PC" if ref and ref.env.kind != "wsl" else (ref.env.label if ref else "")
+            who = _("Your PC") if ref and ref.env.kind != "wsl" else (ref.env.label if ref else "")
+            places = join_labels([s.env.label for s in groups])
+            # i18n: {when} is like "today at 09:12" or "on 8 Dec at 09:12"; {who} is "Your PC" or a WSL distro
             if n and self.compact:
-                text = f"Restarted {when} · {plural(n, 'session')} {'was' if n == 1 else 'were'} open"
+                text = ngettext("Restarted {when} · {n} session was open", "Restarted {when} · {n} sessions were open",
+                                n).format(when=when, n=n)
             elif n and len(agents) > 1:
-                text = (f"{who} restarted {when}. {plural(n, 'session')} from {join_labels(agents)} were open in "
-                        f"{join_labels([s.env.label for s in groups])}.")
+                # i18n: {agents} is like "Claude Code and Codex"; {places} is like "Windows and WSL · Ubuntu"
+                text = ngettext("{who} restarted {when}. {n} session from {agents} was open in {places}.",
+                                "{who} restarted {when}. {n} sessions from {agents} were open in {places}.",
+                                n).format(who=who, when=when, n=n, agents=join_labels(agents), places=places)
             elif n:
-                text = (f"{who} restarted {when}. These sessions were open in "
-                        f"{join_labels([s.env.label for s in groups])}.")
+                text = ngettext("{who} restarted {when}. This session was open in {places}.",
+                                "{who} restarted {when}. These sessions were open in {places}.",
+                                n).format(who=who, when=when, places=places, n=n)
             else:
-                text = f"No interrupted sessions since the restart {when}." if when else "No sessions found yet."
+                text = (_("No interrupted sessions since the restart {when}.").format(when=when) if when
+                        else _("No sessions found yet."))
         else:
             total_all = sum(len(s.sessions) for s in scans)
             running = sum(1 for s in scans for x in s.sessions if x.state == ST_RUNNING)
             days = self.cfg.get("all_days", 30)
+            # i18n: completes "{n} sessions in {period}"
+            period = ngettext("the last {n} day", "the last {n} days", days).format(n=days)
             if filtered and shown is not None:
-                text = f"Showing {shown} of {plural(total_all, 'session')} from the last {days} days"
+                text = ngettext("Showing {shown} of {n} session from {period}",
+                                "Showing {shown} of {n} sessions from {period}",
+                                total_all).format(shown=shown, n=total_all, period=period)
             else:
-                text = f"{plural(total_all, 'session')} in the last {days} days · {running} running now"
+                text = ngettext("{n} session in {period} · {running} running now",
+                                "{n} sessions in {period} · {running} running now",
+                                total_all).format(n=total_all, period=period, running=running)
                 if not self.compact:
-                    text += " · " + ", ".join(s.env.label for s in scans)
+                    text += " · " + pgettext("list separator", ", ").join(s.env.label for s in scans)
         self.sub.configure(text=text, fg=c["muted"])
         if errors:
             self.warn.configure(text="  ".join(errors))
@@ -1476,14 +1552,20 @@ class App:
         n = len(self.list.checked)
         selectable = sum(1 for r in self.list.rows() if r.selectable)
         if self.view == 0:
-            self.sel_label.configure(text=f"{n} of {selectable} selected" if not self.compact else f"{n} of {selectable}")
+            self.sel_label.configure(text=_("{n} of {total} selected").format(n=n, total=selectable)
+                                     if not self.compact else _("{n} of {total}").format(n=n, total=selectable))
         else:
-            self.sel_label.configure(text=f"{n} selected" if n else (
-                "Nothing selected" if self.compact else "Nothing selected · double-click a session to reopen it"))
-        label = (f"Reopen {n}" if self.compact else f"Reopen {plural(n, 'session')}") if n else "Reopen"
+            self.sel_label.configure(text=_("{n} selected").format(n=n) if n else (
+                _("Nothing selected") if self.compact else _("Nothing selected · double-click a session to reopen it")))
+        if not n:
+            label = _("Reopen")
+        elif self.compact:
+            label = _("Reopen {n}").format(n=n)
+        else:
+            label = ngettext("Reopen {n} session", "Reopen {n} sessions", n).format(n=n)
         can_act = n > 0 and not self.busy  # one launch / dismiss at a time
         self.open_btn.configure_button(text=label, enabled=can_act)
-        self.dismiss_btn.configure_button(text="Don't offer" if self.compact else "Don't offer again",
+        self.dismiss_btn.configure_button(text=_("Don't offer") if self.compact else _("Don't offer again"),
                                           enabled=can_act)
 
     # -- actions ----------------------------------------------------------------------------------
@@ -1499,11 +1581,13 @@ class App:
         cands = [c for c in cands if c.state in SELECTABLE]
         if not cands or self.busy:
             return
-        if len(cands) > CONFIRM_ABOVE and not messagebox.askyesno(
-                APP_TITLE, f"Open {len(cands)} sessions at once? Each one opens in its own terminal tab.",
+        n = len(cands)
+        if n > CONFIRM_ABOVE and not messagebox.askyesno(
+                APP_TITLE, ngettext("Open {n} session at once? Each one opens in its own terminal tab.",
+                                    "Open {n} sessions at once? Each one opens in its own terminal tab.", n).format(n=n),
                 parent=self.root):
             return
-        self._set_busy(True, f"Opening {plural(len(cands), 'session')}…")
+        self._set_busy(True, ngettext("Opening {n} session…", "Opening {n} sessions…", n).format(n=n))
         epochs = {s.env.env_id: s.epoch_ms for s in self.scans}
         # not a daemon: closing the window mid-launch must not cut off recording what was reopened
         threading.Thread(target=self._open_thread, args=(cands, self._commands(), epochs),
@@ -1527,7 +1611,7 @@ class App:
             self.q.put(("opened", (todo, skipped, results)))
         except Exception as exc:
             log.exception("open failed")
-            self.q.put(("action_failed", ("Opening", f"Could not open the sessions:\n{exc}")))
+            self.q.put(("action_failed", (_("Opening failed."), _("Could not open the sessions:") + f"\n{exc}")))
 
     def _on_opened(self, todo: list[Candidate], skipped: dict[tuple[str, str], str], results: list[str]):
         from clai_reopen.launch import failed_ids
@@ -1552,30 +1636,36 @@ class App:
             self._acted[k] = ST_REOPENED
         for checked in self.checked_by_view.values():
             checked -= ok | running | elsewhere
-        self.list.update_rows(ok | elsewhere, "reopened", "Reopened", "Reopened")
+        self.list.update_rows(ok | elsewhere, "reopened", _("Reopened"), _("Reopened"))
         if running:
-            self.list.update_rows(running, "running", "Running now", "Running")
+            self.list.update_rows(running, "running", _("Running now"), _("Running"))
         parts = []
         if ok:
-            parts.append(f"Demo mode: {plural(len(ok), 'session')} would open" if self.demo
-                         else f"Opened {plural(len(ok), 'session')}")
+            parts.append((ngettext("Demo mode: {n} session would open", "Demo mode: {n} sessions would open", len(ok))
+                          if self.demo else ngettext("Opened {n} session", "Opened {n} sessions", len(ok))
+                          ).format(n=len(ok)))
+        # i18n: the parts of one line, joined by " · ", e.g. "Opened 3 sessions · 1 failed · skipped 1 already running"
         if failed:
-            parts.append(f"{len(failed)} failed")
+            parts.append(_("{n} failed").format(n=len(failed)))
         if running:
-            parts.append(f"skipped {len(running)} already running")
+            parts.append(_("skipped {n} already running").format(n=len(running)))
         if elsewhere:
-            parts.append(f"skipped {len(elsewhere)} already reopened")
+            parts.append(_("skipped {n} already reopened").format(n=len(elsewhere)))
         if unchecked:
-            parts.append(f"held back {len(unchecked)}")
-        self.flash(" · ".join(parts) + "." if parts else "Nothing was opened.",
+            parts.append(_("held back {n}").format(n=len(unchecked)))
+        self.flash(" · ".join(parts) if parts else _("Nothing was opened."),
                    error=bool(failed) or bool(unchecked) or not ok)
         if self._prune_filters():
             self.render(keep_scroll=True)
         if unchecked:
             envs = sorted({c.env.label for c in self._all_candidates() if c.key in unchecked})
-            errors.append(f"{plural(len(unchecked), 'session')} in {', '.join(envs)} not opened: that environment "
-                          "could not be checked just now, so the session may already be running there. "
-                          "They stay selected; try Reopen again in a moment.")
+            errors.append(ngettext("{n} session in {places} was not opened: that environment could not be checked "
+                                   "just now, so the session may already be running there. It stays selected; try "
+                                   "Reopen again in a moment.",
+                                   "{n} sessions in {places} were not opened: that environment could not be checked "
+                                   "just now, so the sessions may already be running there. They stay selected; try "
+                                   "Reopen again in a moment.", len(unchecked)).format(n=len(unchecked),
+                                                                                        places=join_labels(envs)))
         if errors:
             messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
 
@@ -1603,7 +1693,8 @@ class App:
             self.q.put(("dismissed", cands))
         except Exception as exc:
             log.exception("dismiss failed")
-            self.q.put(("action_failed", ("Hiding the sessions", f"Could not save the change:\n{exc}")))
+            self.q.put(("action_failed", (_("Hiding the sessions failed."), _("Could not save the change:")
+                                          + f"\n{exc}")))
 
     def _on_dismissed(self, cands: list[Candidate]):
         keys = {c.key for c in cands}
@@ -1615,8 +1706,9 @@ class App:
         for checked in self.checked_by_view.values():
             checked -= keys
         # "All sessions" can still reopen a hidden session (as a re-render would allow too)
-        self.list.update_rows(keys, "ended", "Not offered", "Hidden", selectable=self.view == 1)
-        self.flash(f"{plural(len(cands), 'session')} won't be offered again.")
+        self.list.update_rows(keys, "ended", _("Not offered"), _("Hidden"), selectable=self.view == 1)
+        self.flash(ngettext("{n} session won't be offered again.", "{n} sessions won't be offered again.",
+                            len(cands)).format(n=len(cands)))
         if self._prune_filters():
             self.render(keep_scroll=True)
 
@@ -1627,24 +1719,24 @@ class App:
             self.root.after_cancel(self.status_job)
         self.status_job = self.root.after(8000, lambda: self.status.configure(text=""))
 
-    def _copy(self, text: str, what: str):
+    def _copy(self, text: str, done: str):
         self.root.clipboard_clear()
         self.root.clipboard_append(text)
-        self.flash(f"{what} copied.")
+        self.flash(done)
 
     def _context_menu(self, c: Candidate, e: tk.Event):
         m = self._popup_menu()
         can_open = c.state in SELECTABLE and not self.busy
-        m.add_command(label="Reopen this session", command=lambda: self.open_one(c),
+        m.add_command(label=_("Reopen this session"), command=lambda: self.open_one(c),
                       state="normal" if can_open else "disabled")
         m.add_separator()
         cmd = copy_command(c, self._commands().get((c.env.env_id, c.tool), c.tool))
-        m.add_command(label="Copy resume command", command=lambda: self._copy(cmd, "Resume command"))
-        m.add_command(label="Copy folder path", command=lambda: self._copy(c.cwd, "Folder path"))
-        m.add_command(label="Copy session ID", command=lambda: self._copy(c.session_id, "Session ID"))
+        m.add_command(label=_("Copy resume command"), command=lambda: self._copy(cmd, _("Resume command copied.")))
+        m.add_command(label=_("Copy folder path"), command=lambda: self._copy(c.cwd, _("Folder path copied.")))
+        m.add_command(label=_("Copy session ID"), command=lambda: self._copy(c.session_id, _("Session ID copied.")))
         if c.state == ST_INTERRUPTED:
             m.add_separator()
-            m.add_command(label="Don't offer again", command=lambda: self.dismiss([c]),
+            m.add_command(label=_("Don't offer again"), command=lambda: self.dismiss([c]),
                           state="disabled" if self.busy else "normal")
         try:
             m.tk_popup(e.x_root, e.y_root)
@@ -1682,6 +1774,9 @@ class App:
         except OSError:
             pass
         self.cfg = config.load()
+        before = i18n.current()
+        if i18n.set_language(i18n.resolve(self.cfg.get("language"))) != before:
+            self.rebuild()
         if self.cfg.get("tray", True):
             self.start_tray()
         else:

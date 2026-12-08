@@ -17,6 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from clai_reopen.i18n import _
 from clai_reopen.tray import MenuItem
 from clai_reopen.tray.dbus import BUS_IFACE, BUS_NAME, BUS_PATH, Bus, DBusError, Message, Variant
 from clai_reopen.tray.icon import argb32, ico_pngs, png_rgba
@@ -178,7 +179,8 @@ class SniTray:
         try:
             # the "default" action is a click on the notification itself
             reply = self.bus.call(NOTIFY, "/org/freedesktop/Notifications", NOTIFY, "Notify", "susssasa{sv}i",
-                                  (self.title, 0, "", title, text, ["default", f"Open {self.title}"], hints, -1))
+                                  (self.title, 0, "", title, text, ["default", _("Open {app}").format(app=self.title)],
+                                   hints, -1))
             if reply:
                 self._notes.add(int(reply[0]))
         except (DBusError, OSError) as exc:
