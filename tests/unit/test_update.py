@@ -439,14 +439,17 @@ def test_a_restarted_copy_waits_for_the_old_one(monkeypatch):
 
 
 def test_the_running_window_can_be_asked_to_restart():
-    got = []
-    srv = instance.Server(lambda: got.append("show"), on_quit=lambda: got.append("quit"),
-                          on_restart=lambda: got.append("restart"))
+    import queue
+
+    got: queue.Queue[str] = queue.Queue()
+    srv = instance.Server(lambda: got.put("show"), on_quit=lambda: got.put("quit"),
+                          on_restart=lambda: got.put("restart"))
     try:
         assert not instance.ask_running_window_to_restart()  # never this process itself
         info = instance.running_window()
         assert info is not None and instance._send(info, instance.RESTART, 2.0)
-        assert got == ["restart"]
+        # The window says "ok" before it acts (a restart ends it), so the request lands a moment later.
+        assert got.get(timeout=5) == "restart" and got.empty()
     finally:
         srv.close()
     srv = instance.Server(lambda: None)  # a window that can't restart says no
