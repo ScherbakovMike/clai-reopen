@@ -6,6 +6,8 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-08
+
 ### Changed
 
 - New versions are noticed sooner. clai-reopen asks GitHub when it starts (unless it did in the last
@@ -135,7 +137,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.1.0...v0.2.0
