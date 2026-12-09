@@ -6,6 +6,18 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Fork**, a plain button next to Reopen and an item in a session's right-click menu: it starts a new
+  session that continues from the session's conversation and leaves the original as it is
+  (`claude --resume <id> --fork-session`, `codex fork <id>`). A running session can be forked from its
+  menu too. Antigravity has no way to fork, so its sessions are skipped and its menu item says so.
+
+### Changed
+
+- Tooltips of buttons low in a window (the bottom bar's) open above the button, inside the window, instead
+  of below the window's edge, where a maximized window's tooltips were cut off.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

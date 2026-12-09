@@ -29,12 +29,12 @@ def _cmd_for(c: Candidate, cmds: dict) -> str:
 
 
 def build_items(candidates: list[Candidate], claude_cmds: dict,
-                notes: list[str] | None = None) -> list[LaunchItem]:
-    """LaunchItems; a session whose folder no longer exists opens in the env's home folder instead
-    (all three CLIs find a session by its id from any folder)."""
+                notes: list[str] | None = None, fork: bool = False) -> list[LaunchItem]:
+    """LaunchItems (forks of the sessions with `fork`); a session whose folder no longer exists opens in
+    the env's home folder instead (all three CLIs find a session by its id from any folder)."""
     items = []
     for c in candidates:
-        item = item_from_candidate(c, _cmd_for(c, claude_cmds))
+        item = item_from_candidate(c, _cmd_for(c, claude_cmds), fork=fork)
         p = c.env.reachable_path(item.cwd)
         try:
             missing = p is not None and not p.is_dir()
@@ -84,13 +84,15 @@ def launch_items(items: list[LaunchItem], cfg: dict, dry_run: bool = False) -> l
 
 
 def open_sessions(candidates: list[Candidate], cfg: dict, claude_cmds: dict[str, str] | None = None,
-                  dry_run: bool = False, store: Store | None = None) -> list[str]:
+                  dry_run: bool = False, store: Store | None = None, fork: bool = False) -> list[str]:
+    """Reopens the sessions, or with `fork` starts a new session from each one's conversation (only for
+    CLIs that can fork; the originals are left as they were, so they are not recorded as reopened)."""
     if not candidates:
         return []
     notes: list[str] = []
-    items = build_items(candidates, claude_cmds or {}, notes)
+    items = build_items(candidates, claude_cmds or {}, notes, fork=fork)
     results = notes + launch_items(items, cfg, dry_run)
-    if not dry_run:
+    if not dry_run and not fork:
         failed = failed_ids(results)
         ok = [c.key for c in candidates if failed is not None and c.session_id[:8] not in failed]
         (store or Store()).mark_reopened(ok, now_ms())

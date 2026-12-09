@@ -25,6 +25,7 @@ class ClaudeTool(Tool):
     name = "claude"
     label = "Claude Code"
     resume_flag = ["--resume"]
+    can_fork = True
 
     def data_dir(self, env: Env) -> Path:
         return env.claude_dir
@@ -50,6 +51,9 @@ class ClaudeTool(Tool):
 
     def history(self, env: Env) -> dict:
         return history_mod.read_history(env.claude_dir)
+
+    def fork_args(self, session_id: str) -> list[str]:
+        return [*self.resume_flag, session_id, "--fork-session"]  # a new session id, the history copied
 
     def snapshot_key(self, env_id: str) -> str:
         return env_id  # kept for compatibility with snapshots written before multi-CLI support

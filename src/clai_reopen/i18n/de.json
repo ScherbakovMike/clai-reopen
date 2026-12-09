@@ -367,6 +367,30 @@
     "{file} contains an unexpected entry: {path}": "{file} enthält einen unerwarteten Eintrag: {path}",
     "{n}s": "{n} Sek.",
     "{n} min": "{n} Min.",
-    "{n} h": "{n} Std."
+    "{n} h": "{n} Std.",
+    "Fork": "Abzweigen",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Startet eine neue Sitzung, die das Gespräch der ausgewählten Sitzung fortsetzt. Die ursprüngliche bleibt unverändert. Nur Claude Code und Codex.",
+    "Forking {n} session…": [
+      "{n} Sitzung wird abgezweigt…",
+      "{n} Sitzungen werden abgezweigt…"
+    ],
+    "Fork this session": "Diese Sitzung abzweigen",
+    "skipped {n}: {tool} can't fork": "{n} übersprungen: {tool} kann nicht abzweigen",
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "{n} Sitzung auf einmal abzweigen? Jede neue Sitzung öffnet sich in einem eigenen Terminal-Tab.",
+      "{n} Sitzungen auf einmal abzweigen? Jede neue Sitzung öffnet sich in einem eigenen Terminal-Tab."
+    ],
+    "Forking failed.": "Abzweigen fehlgeschlagen.",
+    "Demo mode: {n} session would be forked": [
+      "Demomodus: {n} Sitzung würde abgezweigt",
+      "Demomodus: {n} Sitzungen würden abgezweigt"
+    ],
+    "Forked {n} session": [
+      "{n} Sitzung abgezweigt",
+      "{n} Sitzungen abgezweigt"
+    ],
+    "Fork this session ({tool} can't fork)": "Diese Sitzung abzweigen ({tool} kann das nicht)",
+    "Could not fork the sessions:": "Die Sitzungen konnten nicht abgezweigt werden:",
+    "Fork: {title}": "Abzweigung: {title}"
   }
 }

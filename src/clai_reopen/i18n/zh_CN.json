@@ -304,6 +304,18 @@
     "{file} contains an unexpected entry: {path}": "{file} 包含意外的条目：{path}",
     "{n}s": "{n} 秒",
     "{n} min": "{n} 分钟",
-    "{n} h": "{n} 小时"
+    "{n} h": "{n} 小时",
+    "Fork": "分叉",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "基于所选会话的对话开始一个新会话，原会话保持不变。仅适用于 Claude Code 和 Codex。",
+    "Forking {n} session…": ["正在分叉 {n} 个会话…"],
+    "Fork this session": "分叉此会话",
+    "skipped {n}: {tool} can't fork": "跳过 {n} 个：{tool} 不支持分叉",
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": ["要同时分叉 {n} 个会话吗？每个新会话都会在单独的终端标签页中打开。"],
+    "Forking failed.": "分叉失败。",
+    "Demo mode: {n} session would be forked": ["演示模式：将分叉 {n} 个会话"],
+    "Forked {n} session": ["已分叉 {n} 个会话"],
+    "Fork this session ({tool} can't fork)": "分叉此会话（{tool} 不支持）",
+    "Could not fork the sessions:": "无法分叉会话：",
+    "Fork: {title}": "分叉：{title}"
   }
 }

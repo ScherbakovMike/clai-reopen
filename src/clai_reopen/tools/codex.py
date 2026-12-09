@@ -69,6 +69,10 @@ class CodexTool(Tool):
     name = "codex"
     label = "Codex"
     resume_flag = ["resume"]
+    can_fork = True
+
+    def fork_args(self, session_id: str) -> list[str]:
+        return ["fork", session_id]
 
     def data_dir(self, env: Env) -> Path:
         # $CODEX_HOME belongs to the environment this process runs in (incl. the WSL distro we are

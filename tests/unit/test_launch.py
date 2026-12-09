@@ -46,6 +46,48 @@ def test_resume_command_per_tool(tool, cmd, expected):
     assert windows.wsl_inner(wsl, False)[-1] == expected
 
 
+@pytest.mark.parametrize("tool,expected", [
+    ("claude", f"claude --resume {SID} --fork-session"),
+    ("codex", f"codex fork {SID}"),
+])
+def test_fork_command_per_tool(tool, expected):
+    """A fork starts a new session from the conversation; every launcher runs the same arguments."""
+    it = LaunchItem(LNX, SID, "/p", "t", cmd=tool, tool=tool, fork=True)
+    assert it.command_line() == expected
+    assert it.posix_command(True) == expected + " || true && exec /bin/bash -l"
+    w = LaunchItem(WIN, SID, "C:\\p", "t", cmd=tool, tool=tool, fork=True)
+    assert windows.windows_inner(w, True, "pwsh")[-1] == f"& '{tool}' " + expected.split(" ", 1)[1]
+    assert windows.windows_inner(w, True, "cmd")[-len(expected.split()):] == expected.split()
+    wsl = LaunchItem(WSL, SID, "/home/alice/p", "t", cmd=tool, tool=tool, fork=True)
+    assert windows.wsl_inner(wsl, False)[-1] == expected
+    tpl = template.render(["term", "-e", "{cmd}"], it, False)
+    assert tpl == ["term", "-e", expected]
+
+
+def test_antigravity_cannot_fork():
+    from clai_reopen import tools
+
+    assert tools.get("claude").can_fork and tools.get("codex").can_fork and not tools.get("agy").can_fork
+    with pytest.raises(ValueError, match="can't fork"):
+        LaunchItem(LNX, SID, "/p", "t", cmd="agy", tool="agy", fork=True)
+
+
+def test_fork_tab_title_and_store(monkeypatch, store):
+    """A fork's tab says so, and the original is not recorded as reopened: it was left as it was."""
+    from clai_reopen import launch
+    from clai_reopen.launch.spec import item_from_candidate
+    from clai_reopen.model import Candidate
+
+    cand = Candidate(env=LNX, session_id=SID, state="interrupted", cwd="/", title="Fix the build")
+    assert item_from_candidate(cand, fork=True).title == "Fork: Fix the build"
+    assert item_from_candidate(cand).title == "Fix the build"
+    seen = []
+    monkeypatch.setattr(launch, "launch_items", lambda items, cfg, dry_run=False: seen.extend(items) or ["opened"])
+    launch.open_sessions([cand], {}, store=store, fork=True)
+    assert [i.fork for i in seen] == [True]
+    assert not store.load().get("reopened")
+
+
 @pytest.mark.parametrize("raw,expected", [
     ("plain", "plain"),
     ("a;b", "a\\;b"),

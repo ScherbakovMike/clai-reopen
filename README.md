@@ -151,6 +151,9 @@ check the ones you want back and click **Reopen**.
 
 In the window:
 - Double-click a row to reopen just that session.
+- **Fork**, next to Reopen, starts a new session that continues from a session's conversation and leaves
+  the original as it is (Claude Code's `--fork-session`, `codex fork`; Antigravity has no fork). Right-click
+  a row to fork just that one, even a session that is running now.
 - Right-click a row to copy its resume command, folder or id, or to stop offering it.
 - **All sessions** browses everything from the last 30 days, in every environment.
 - Keyboard: `Ctrl+Enter` reopens the checked sessions, `Ctrl+F` searches, `Ctrl+1` / `Ctrl+2` switch

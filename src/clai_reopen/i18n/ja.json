@@ -346,6 +346,26 @@
     "{file} contains an unexpected entry: {path}": "{file} に想定外のエントリが含まれています: {path}",
     "{n}s": "{n} 秒",
     "{n} min": "{n} 分",
-    "{n} h": "{n} 時間"
+    "{n} h": "{n} 時間",
+    "Fork": "フォーク",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "選択したセッションの会話を引き継いだ新しいセッションを開始します。元のセッションはそのまま残ります。Claude Code と Codex のみ。",
+    "Forking {n} session…": [
+      "{n} 件のセッションをフォークしています…"
+    ],
+    "Fork this session": "このセッションをフォーク",
+    "skipped {n}: {tool} can't fork": "{n} 件をスキップ: {tool} はフォークできません",
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "{n} 件のセッションを一度にフォークしますか？それぞれ別のターミナルタブで開きます。"
+    ],
+    "Forking failed.": "フォークできませんでした。",
+    "Demo mode: {n} session would be forked": [
+      "デモモード: {n} 件のセッションがフォークされます"
+    ],
+    "Forked {n} session": [
+      "{n} 件のセッションをフォークしました"
+    ],
+    "Fork this session ({tool} can't fork)": "このセッションをフォーク ({tool} は非対応)",
+    "Could not fork the sessions:": "セッションをフォークできませんでした:",
+    "Fork: {title}": "フォーク: {title}"
   }
 }

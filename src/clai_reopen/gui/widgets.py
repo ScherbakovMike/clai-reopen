@@ -436,7 +436,23 @@ class Tooltip:
                  padx=self.t.px(10), pady=self.t.px(6), wraplength=self.t.px(520)).pack(padx=1, pady=1)
         px = x if x is not None else self.w.winfo_rootx() + self.t.px(8)
         py = y if y is not None else self.w.winfo_rooty() + self.w.winfo_height() + self.t.px(4)
+        if x is None and y is None:
+            px, py = self._inside_window(px, py)
         self.tip.wm_geometry(f"+{px}+{py}")
+
+    def _inside_window(self, px: int, py: int) -> tuple[int, int]:
+        """For a widget low in its window (the footer's buttons), the tip goes above it, not off the
+        window's bottom edge (or the screen's, when maximized); and it ends at the window's right edge."""
+        assert self.tip is not None
+        self.tip.update_idletasks()
+        top = self.w.winfo_toplevel()
+        tw, th = self.tip.winfo_reqwidth(), self.tip.winfo_reqheight()
+        right = top.winfo_rootx() + top.winfo_width()
+        if self.w.winfo_rooty() + self.w.winfo_height() > top.winfo_rooty() + top.winfo_height() * 3 // 4:
+            py = self.w.winfo_rooty() - th - self.t.px(4)
+        if px + tw > right:
+            px = max(top.winfo_rootx(), right - tw - self.t.px(8))
+        return px, py
 
     def hide(self, _e=None):
         self._cancel()

@@ -367,6 +367,30 @@
     "{file} contains an unexpected entry: {path}": "{file} contém uma entrada inesperada: {path}",
     "{n}s": "{n} s",
     "{n} min": "{n} min",
-    "{n} h": "{n} h"
+    "{n} h": "{n} h",
+    "Fork": "Bifurcar",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Inicia uma nova sessão que continua a conversa da sessão selecionada. A original fica como está. Somente Claude Code e Codex.",
+    "Forking {n} session…": [
+      "Bifurcando {n} sessão…",
+      "Bifurcando {n} sessões…"
+    ],
+    "Fork this session": "Bifurcar esta sessão",
+    "skipped {n}: {tool} can't fork": "ignoradas ({tool} não pode bifurcar): {n}",
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "Bifurcar {n} sessão de uma vez? Cada nova sessão abre em sua própria aba de terminal.",
+      "Bifurcar {n} sessões de uma vez? Cada nova sessão abre em sua própria aba de terminal."
+    ],
+    "Forking failed.": "Falha ao bifurcar.",
+    "Demo mode: {n} session would be forked": [
+      "Modo de demonstração: {n} sessão seria bifurcada",
+      "Modo de demonstração: {n} sessões seriam bifurcadas"
+    ],
+    "Forked {n} session": [
+      "{n} sessão bifurcada",
+      "{n} sessões bifurcadas"
+    ],
+    "Fork this session ({tool} can't fork)": "Bifurcar esta sessão ({tool} não permite)",
+    "Could not fork the sessions:": "Não foi possível bifurcar as sessões:",
+    "Fork: {title}": "Bifurcação: {title}"
   }
 }

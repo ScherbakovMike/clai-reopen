@@ -346,6 +346,26 @@
     "{file} contains an unexpected entry: {path}": "{file} berisi entri yang tidak terduga: {path}",
     "{n}s": "{n} dtk",
     "{n} min": "{n} mnt",
-    "{n} h": "{n} jam"
+    "{n} h": "{n} jam",
+    "Fork": "Cabangkan",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Mulai sesi baru yang melanjutkan percakapan sesi yang dipilih. Sesi aslinya tetap seperti semula. Hanya Claude Code dan Codex.",
+    "Forking {n} session…": [
+      "Mencabangkan {n} sesi…"
+    ],
+    "Fork this session": "Cabangkan sesi ini",
+    "skipped {n}: {tool} can't fork": "{n} dilewati karena {tool} tidak bisa mencabangkan",
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "Cabangkan {n} sesi sekaligus? Masing-masing sesi baru terbuka di tab terminalnya sendiri."
+    ],
+    "Forking failed.": "Gagal mencabangkan.",
+    "Demo mode: {n} session would be forked": [
+      "Mode demo: {n} sesi akan dicabangkan"
+    ],
+    "Forked {n} session": [
+      "{n} sesi dicabangkan"
+    ],
+    "Fork this session ({tool} can't fork)": "Cabangkan sesi ini ({tool} tidak mendukung)",
+    "Could not fork the sessions:": "Tidak dapat mencabangkan sesi:",
+    "Fork: {title}": "Cabang: {title}"
   }
 }

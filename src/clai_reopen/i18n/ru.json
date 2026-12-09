@@ -388,6 +388,34 @@
     "{file} contains an unexpected entry: {path}": "{file} содержит неожиданный элемент: {path}",
     "{n}s": "{n} с",
     "{n} min": "{n} мин",
-    "{n} h": "{n} ч"
+    "{n} h": "{n} ч",
+    "Fork": "Форкнуть",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Начать новую сессию, которая продолжает диалог выбранной. Исходная сессия не меняется. Только для Claude Code и Codex.",
+    "Forking {n} session…": [
+      "Форк {n} сессии…",
+      "Форк {n} сессий…",
+      "Форк {n} сессий…"
+    ],
+    "Fork this session": "Форкнуть сессию",
+    "skipped {n}: {tool} can't fork": "пропущено {n}: {tool} не поддерживает форк",
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "Форкнуть сразу {n} сессию? Каждая новая сессия откроется в отдельной вкладке терминала.",
+      "Форкнуть сразу {n} сессии? Каждая новая сессия откроется в отдельной вкладке терминала.",
+      "Форкнуть сразу {n} сессий? Каждая новая сессия откроется в отдельной вкладке терминала."
+    ],
+    "Forking failed.": "Не удалось форкнуть.",
+    "Demo mode: {n} session would be forked": [
+      "Демо-режим: была бы форкнута {n} сессия",
+      "Демо-режим: были бы форкнуты {n} сессии",
+      "Демо-режим: было бы форкнуто {n} сессий"
+    ],
+    "Forked {n} session": [
+      "Форкнута {n} сессия",
+      "Форкнуты {n} сессии",
+      "Форкнуто {n} сессий"
+    ],
+    "Fork this session ({tool} can't fork)": "Форкнуть сессию ({tool} не поддерживает)",
+    "Could not fork the sessions:": "Не удалось форкнуть сессии:",
+    "Fork: {title}": "Форк: {title}"
   }
 }

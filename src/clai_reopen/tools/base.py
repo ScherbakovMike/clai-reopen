@@ -20,6 +20,9 @@ class Tool:
     label = ""
     #: what is resumed: claude --resume <id> | codex resume <id> | agy --conversation <id>
     resume_flag: list[str] = []
+    #: whether the CLI can fork a session: start a new session from its conversation, the original left
+    #: as it was (claude --resume <id> --fork-session | codex fork <id>; agy has no way to)
+    can_fork: bool = False
     #: a session file's mtime changes only when that session is used (false for agy, whose times come
     #: from a database the CLI may update on its own)
     mtime_is_activity: bool = True
@@ -49,6 +52,9 @@ class Tool:
 
     def resume_args(self, session_id: str) -> list[str]:
         return [*self.resume_flag, session_id]
+
+    def fork_args(self, session_id: str) -> list[str]:
+        raise ValueError(f"{self.label} can't fork a session")
 
     def snapshot_key(self, env_id: str) -> str:
         return f"{env_id}|{self.name}"

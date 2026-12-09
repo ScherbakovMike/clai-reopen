@@ -24,7 +24,16 @@ from clai_reopen.detect.recheck import recheck_before_launch
 from clai_reopen.gui import x11
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
 from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons, refresh_fonts
-from clai_reopen.gui.widgets import LinkLabel, RoundButton, SearchBox, Segmented, has_focus, icon
+from clai_reopen.gui.widgets import (
+    LinkLabel,
+    RoundButton,
+    SearchBox,
+    Segmented,
+    Tooltip,
+    fit_text,
+    has_focus,
+    icon,
+)
 from clai_reopen.i18n import N_, _, day_month, join_and, ngettext, pgettext
 from clai_reopen.launch.resume import copy_command
 from clai_reopen.model import (
@@ -351,11 +360,21 @@ class App:
         self.open_btn = RoundButton(inner, t, _("Reopen"), self.open_selected, kind="primary", icon_name="terminal",
                                     bg=c["chrome"], height=40)
         self.open_btn.pack(side="right")
+        # an auxiliary action next to Reopen: a plain (grey) button, not the accent one
+        # i18n: the button: start a new session from a session's conversation (Claude Code's "fork session")
+        self.fork_btn = RoundButton(inner, t, _("Fork"), self.fork_selected, icon_name="branch", bg=c["chrome"],
+                                    height=40, font=f["button2"],
+                                    tooltip=_("Start a new session that continues from the selected session's "
+                                              "conversation. The original stays as it is. Claude Code and Codex "
+                                              "only."))
+        self.fork_btn.pack(side="right", padx=(0, px(10)))
         self.dismiss_btn = RoundButton(inner, t, _("Don't offer again"), self.dismiss, bg=c["chrome"], height=40,
                                        font=f["button2"], tooltip=_("Hide the selected sessions from this list"))
         self.dismiss_btn.pack(side="right", padx=(0, px(10)))
         self.status = tk.Label(inner, text="", font=f["body"], fg=c["success"], bg=c["chrome"], anchor="e")
         self.status.pack(side="right", padx=(0, px(16)))
+        self._status_full = ""  # the whole result line, when the label shows it cut short
+        Tooltip(self.status, t, lambda: self._status_full if self._status_full != self.status.cget("text") else None)
 
         self.body = tk.Frame(root, bg=c["window"])
         self.body.pack(fill="both", expand=True)
@@ -954,6 +973,9 @@ class App:
         elif kind == "opened":
             self._set_busy(False)
             self._on_opened(*payload)
+        elif kind == "forked":
+            self._set_busy(False)
+            self._on_forked(*payload)
         elif kind == "dismissed":
             self._set_busy(False)
             self._on_dismissed(payload)
@@ -1565,6 +1587,8 @@ class App:
             label = ngettext("Reopen {n} session", "Reopen {n} sessions", n).format(n=n)
         can_act = n > 0 and not self.busy  # one launch / dismiss at a time
         self.open_btn.configure_button(text=label, enabled=can_act)
+        self.fork_btn.configure_button(enabled=can_act and any(tools_mod.get(c.tool).can_fork
+                                                               for c in self.list.selected()))
         self.dismiss_btn.configure_button(text=_("Don't offer") if self.compact else _("Don't offer again"),
                                           enabled=can_act)
 
@@ -1675,6 +1699,68 @@ class App:
     def open_one(self, c: Candidate):
         self._open([c])
 
+    # Forking starts a new session from each one's conversation and leaves the original as it is, so any
+    # session can be forked, a running one too; only CLIs that can fork (Claude Code, Codex) take part.
+    def _fork(self, cands: list[Candidate]):
+        if not cands or self.busy:
+            return
+        can = [c for c in cands if tools_mod.get(c.tool).can_fork]
+        cant = [c for c in cands if not tools_mod.get(c.tool).can_fork]
+        if not can:
+            return
+        n = len(can)
+        if n > CONFIRM_ABOVE and not messagebox.askyesno(
+                APP_TITLE, ngettext("Fork {n} session at once? Each fork opens in its own terminal tab.",
+                                    "Fork {n} sessions at once? Each fork opens in its own terminal tab.", n).format(n=n),
+                parent=self.root):
+            return
+        self._set_busy(True, ngettext("Forking {n} session…", "Forking {n} sessions…", n).format(n=n))
+        skipped = join_and(sorted({tools_mod.get(c.tool).label for c in cant}))
+        threading.Thread(target=self._fork_thread, args=(can, len(cant), skipped, self._commands()),
+                         name="clai-reopen-fork").start()
+
+    def _fork_thread(self, cands: list[Candidate], cant: int, skipped: str, cmds: dict):
+        try:
+            if self.demo:
+                results = [f"demo: would fork {c.session_id[:8]}" for c in cands]
+            else:
+                from clai_reopen.launch import open_sessions
+
+                results = open_sessions(cands, config.load(), cmds, fork=True)
+            self.q.put(("forked", (cands, cant, skipped, results)))
+        except Exception as exc:
+            log.exception("fork failed")
+            self.q.put(("action_failed", (_("Forking failed."), _("Could not fork the sessions:") + f"\n{exc}")))
+
+    def _on_forked(self, cands: list[Candidate], cant: int, skipped: str, results: list[str]):
+        from clai_reopen.launch import failed_ids
+
+        errors = [r for r in results if r.startswith("ERROR")]
+        failed = failed_ids(results)
+        if failed is None:  # a launcher-wide failure: nothing was opened
+            failed = {c.session_id[:8] for c in cands}
+        ok = [c for c in cands if c.session_id[:8] not in failed]
+        log.info("fork: forked=%s failed=%s", sorted(c.session_id[:8] for c in ok), sorted(failed))
+        parts = []
+        if ok:
+            parts.append((ngettext("Demo mode: {n} session would be forked", "Demo mode: {n} sessions would be forked",
+                                   len(ok)) if self.demo else
+                          ngettext("Forked {n} session", "Forked {n} sessions", len(ok))).format(n=len(ok)))
+        if failed:
+            parts.append(_("{n} failed").format(n=len(failed)))
+        if cant:
+            # i18n: part of the line after forking; {tool}: the CLIs that can't fork, e.g. "Antigravity"
+            parts.append(_("skipped {n}: {tool} can't fork").format(n=cant, tool=skipped))
+        self.flash(" · ".join(parts), error=bool(failed) or not ok)
+        if errors:
+            messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
+
+    def fork_selected(self):
+        self._fork(self.list.selected())
+
+    def fork_one(self, c: Candidate):
+        self._fork([c])
+
     def dismiss(self, cands: list[Candidate] | None = None):
         cands = cands if cands is not None else self.list.selected()
         if not cands or self.busy:
@@ -1714,10 +1800,24 @@ class App:
 
     def flash(self, text: str, error: bool = False):
         c = self.t.c
-        self.status.configure(text=text, fg=c["error"] if error else c["success"])
+        self._status_full = text
+        self.status.configure(text=self._fit_status(text), fg=c["error"] if error else c["success"])
         if self.status_job:
             self.root.after_cancel(self.status_job)
         self.status_job = self.root.after(8000, lambda: self.status.configure(text=""))
+
+    def _fit_status(self, text: str) -> str:
+        """The result line cut with … to the room between the selection count and the buttons: in some
+        languages it is longer than that, and Tk would cut it on the left, over the count. Its tooltip
+        has all of it."""
+        if not self.footer_inner.winfo_ismapped():
+            return text
+        self.root.update_idletasks()
+        px = self.t.px
+        left = max((w.winfo_x() + w.winfo_width() for w in (self.sel_label, self.sel_all, self.sel_none)
+                    if w.winfo_ismapped()), default=0)
+        room = self.dismiss_btn.winfo_x() - px(16) - left - px(16)
+        return fit_text(text, self.t.fonts["body"], room) if room > 0 else text
 
     def _copy(self, text: str, done: str):
         self.root.clipboard_clear()
@@ -1729,6 +1829,10 @@ class App:
         can_open = c.state in SELECTABLE and not self.busy
         m.add_command(label=_("Reopen this session"), command=lambda: self.open_one(c),
                       state="normal" if can_open else "disabled")
+        tool = tools_mod.get(c.tool)
+        m.add_command(label=_("Fork this session") if tool.can_fork else
+                      _("Fork this session ({tool} can't fork)").format(tool=tool.label),
+                      command=lambda: self.fork_one(c), state="normal" if tool.can_fork and not self.busy else "disabled")
         m.add_separator()
         cmd = copy_command(c, self._commands().get((c.env.env_id, c.tool), c.tool))
         m.add_command(label=_("Copy resume command"), command=lambda: self._copy(cmd, _("Resume command copied.")))
