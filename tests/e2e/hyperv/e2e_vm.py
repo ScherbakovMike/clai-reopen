@@ -29,6 +29,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 OUT = HERE / "out"
+KNOWN_HOSTS = OUT / "known_hosts"  # see distro_vm.KNOWN_HOSTS
 RESULTS: list[tuple[str, bool, str]] = []
 GUI_ENV = "export DISPLAY=:0 XAUTHORITY=/run/user/$(id -u)/gdm/Xauthority DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus;"
 
@@ -54,7 +55,7 @@ class VM:
             self.ip = ip
 
     def base(self, tty=False):
-        return ["ssh", "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL",
+        return ["ssh", "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
                 "-o", "ConnectTimeout=8", "-o", "LogLevel=ERROR", *(["-t"] if tty else ["-o", "BatchMode=yes"]),
                 f"tester@{self.ip}"]
 
@@ -66,11 +67,11 @@ class VM:
         return r
 
     def put(self, local: Path, remote: str):
-        subprocess.run(["scp", "-q", "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL",
+        subprocess.run(["scp", "-q", "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
                         "-o", "LogLevel=ERROR", str(local), f"tester@{self.ip}:{remote}"], check=True, timeout=120)
 
     def get(self, remote: str, local: Path):
-        subprocess.run(["scp", "-q", "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL",
+        subprocess.run(["scp", "-q", "-i", self.key, "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
                         "-o", "LogLevel=ERROR", f"tester@{self.ip}:{remote}", str(local)], timeout=120)
 
     def wait_ssh(self, timeout=420) -> bool:

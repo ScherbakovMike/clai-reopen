@@ -36,6 +36,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
 KEY = OUT / "id_ed25519"
+# the VMs' host keys (they change with every new VM); not NUL, which Git Bash's ssh writes as a file
+KNOWN_HOSTS = OUT / "known_hosts"
 PASSWORD_FILE = OUT / "tester-password.txt"
 READY = "/var/lib/cloud/instance/clai-reopen-ready"
 
@@ -293,7 +295,7 @@ def vm_ip(name: str) -> str | None:
 
 
 def ssh(ip: str, cmd: str, timeout: float = 30) -> subprocess.CompletedProcess:
-    return subprocess.run(["ssh", "-i", str(KEY), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL",
+    return subprocess.run(["ssh", "-i", str(KEY), "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={KNOWN_HOSTS}",
                            "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR",
                            f"tester@{ip}", cmd], capture_output=True, text=True, timeout=timeout)
 

@@ -15,6 +15,9 @@ Steps, in order (each prints PASS/FAIL lines and saves screenshots to out/<VM>/)
   update       a stand-in GitHub offers B; the window shows it (then click Install yourself, see below)
   updated      after Install: the package, the program and the running window are B
   uninstall    remove the package
+  language CODE [VAR]  the installed window, as a desktop in that language starts it, with
+               $LANGUAGE=CODE, or VAR=value (e.g. LANG=de_DE.UTF-8): its tray menu is in that language
+               (screenshot to look at the window)
   shot NAME    just a screenshot;  key COMBO / type TEXT / click X Y: console input
 
 The VM's screen, keyboard and mouse are Hyper-V's (console.py), so this works on X11 and Wayland alike.
@@ -65,7 +68,7 @@ class Guest:
         self.out.mkdir(parents=True, exist_ok=True)
 
     def _ssh(self) -> list[str]:
-        return ["ssh", "-i", str(distro_vm.KEY), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL",
+        return ["ssh", "-i", str(distro_vm.KEY), "-o", "StrictHostKeyChecking=no", "-o", f"UserKnownHostsFile={distro_vm.KNOWN_HOSTS}",
                 "-o", "ConnectTimeout=8", "-o", "BatchMode=yes", "-o", "LogLevel=ERROR", f"tester@{self.ip}"]
 
     def sh(self, cmd: str, timeout: float = 300) -> subprocess.CompletedProcess:
@@ -74,7 +77,7 @@ class Guest:
 
     def put(self, local: Path, remote: str) -> None:
         subprocess.run(["scp", "-q", "-i", str(distro_vm.KEY), "-o", "StrictHostKeyChecking=no", "-o",
-                        "UserKnownHostsFile=NUL", "-o", "LogLevel=ERROR", str(local), f"tester@{self.ip}:{remote}"],
+                        f"UserKnownHostsFile={distro_vm.KNOWN_HOSTS}", "-o", "LogLevel=ERROR", str(local), f"tester@{self.ip}:{remote}"],
                        check=True, timeout=300)
 
     def guest(self, *args: str, timeout: float = 120) -> subprocess.CompletedProcess:
@@ -331,11 +334,41 @@ def uninstall(g: Guest) -> None:
     print(f"     startup entry left in ~/.config/autostart: {s['autostart']}")
 
 
-STEPS = {"prepare": prepare, "install": install, "menu": menu, "close": close, "powercut": powercut,
+WINDOW = "'^([^ ]*/)?clai-reopen gui --theme light'"  # the windows these steps start, not anything else
+
+
+def language(g: Guest, code: str = "ru", var: str = "") -> None:
+    catalog = json.loads((REPO / "src" / "clai_reopen" / "i18n" / f"{code}.json").read_text("utf-8"))["messages"]
+    want = [catalog[m].format(app="clai-reopen") for m in ("Open {app}", "Quit {app}")]
+    g.put(HERE / "guest.py", f"{TOOLS}/guest.py")
+    g.sh(f"pkill -f {WINDOW}; sleep 1")
+    env = [f"--setenv={var}", "--setenv=LANGUAGE="] if var else [f"--setenv=LANGUAGE={code}"]
+    # the real window, not --demo: the demo shows no tray icon
+    g.guest("run", *env, "clai-reopen", "gui", "--theme", "light")
+    check(bool(wait_for(lambda: g.status()["geometry"], 90)), f"the window opens ({var or 'LANGUAGE=' + code})")
+    time.sleep(4)
+    labels = g.guest("tray-labels").stdout.strip()
+    print("     " + labels.replace("\n", "\n     "))
+    if "fedora" in g.name:  # GNOME has no tray without an extension
+        print("     (no tray on this desktop)")
+    else:
+        check(all(w in labels for w in want), f"the tray menu is in {code}", " / ".join(want))
+    g.shot(f"language-{code}")
+
+
+def language_end(g: Guest) -> None:
+    g.sh(f"pkill -f {WINDOW}; sleep 1")
+    check(not g.sh(f"pgrep -f {WINDOW}").stdout.strip(), "the window has quit")
+
+
+STEPS = {"language": language, "language-end": language_end,
+         "prepare": prepare, "install": install, "menu": menu, "close": close, "powercut": powercut,
          "reopen": reopen, "update": update, "updated": updated, "uninstall": uninstall}
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a console that can't show some language: escapes, not a crash
+        sys.stdout.reconfigure(errors="backslashreplace")  # type: ignore[union-attr]
     if len(sys.argv) < 3:
         print(__doc__)
         return 2
@@ -352,7 +385,7 @@ def main() -> int:
     elif step == "status":
         print(json.dumps(g.status(), indent=1))
     else:
-        STEPS[step](g)
+        STEPS[step](g, *rest)
     failed = [w for ok, w, _ in RESULTS if not ok]
     if RESULTS:
         print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} passed" + (f"; failed: {failed}" if failed else ""))

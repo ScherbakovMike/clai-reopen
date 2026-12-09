@@ -174,6 +174,36 @@ def test_the_translations_are_package_data():
         assert data["language"] == code and data["messages"]
 
 
+def test_languages_without_a_font_also_get_their_english_name(monkeypatch):
+    """A Linux desktop without CJK fonts shows 日本語 as boxes: the menu adds "(Japanese)" there."""
+    from types import SimpleNamespace
+
+    from clai_reopen.gui import settings
+
+    labels = dict(settings.language_choices({"ja", "zh_CN"}))
+    assert labels["ja"] == "日本語 (Japanese)" and labels["zh_CN"] == "简体中文 (Chinese, simplified)"
+    assert labels["ko"] == "한국어" and labels["ru"] == "Русский"
+
+    monkeypatch.setattr(settings.sys, "platform", "linux")
+    asked = []
+
+    def fc_list(argv, **kw):  # only Korean has a font
+        asked.append(argv[1])
+        return SimpleNamespace(returncode=0, stdout="Noto Sans CJK KR\n" if argv[1] == ":lang=ko" else "")
+
+    monkeypatch.setattr(settings.subprocess, "run", fc_list)
+    assert settings.languages_without_font() == {"ja", "zh_CN"}
+    assert asked == [":lang=ja", ":lang=ko", ":lang=zh-cn"]
+
+    def missing(argv, **kw):
+        raise FileNotFoundError("fc-list")
+
+    monkeypatch.setattr(settings.subprocess, "run", missing)
+    assert settings.languages_without_font() == set()  # can't tell: no hints
+    monkeypatch.setattr(settings.sys, "platform", "win32")
+    assert settings.languages_without_font() == set()
+
+
 # -- the window -------------------------------------------------------------------------------------
 tk = pytest.importorskip("tkinter")
 from tkinter import font as tkfont  # noqa: E402

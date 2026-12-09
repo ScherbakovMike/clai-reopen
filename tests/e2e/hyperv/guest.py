@@ -9,6 +9,7 @@
     python3 guest.py quit                stop every clai-reopen of this user
     python3 guest.py minimize            minimize the clai-reopen window (the window manager's own minimize)
     python3 guest.py tray-activate PID   what a click on clai-reopen's tray icon sends (StatusNotifierItem)
+    python3 guest.py tray-labels         the items of every clai-reopen tray menu (com.canonical.dbusmenu)
 """
 
 from __future__ import annotations
@@ -223,6 +224,21 @@ def tray_quit(pid: str) -> None:
     print(r.returncode, (r.stdout + r.stderr).strip())
 
 
+def tray_labels() -> None:
+    """The menu items of each tray icon clai-reopen shows, to see which language they are in."""
+    import re
+
+    env = session_env()
+    # the names on the bus, not the watcher's list: Xfce's panel shows the icon but lists no items there
+    names = sh(["gdbus", "call", "--session", "--dest", "org.freedesktop.DBus", "--object-path",
+                "/org/freedesktop/DBus", "--method", "org.freedesktop.DBus.ListNames"], env=env).stdout
+    for name in re.findall(r"org\.kde\.StatusNotifierItem-\d+-\d+", names):
+        r = sh(["gdbus", "call", "--session", "--dest", name, "--object-path", "/MenuBar", "--method",
+                "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]"], env=env)
+        print(json.dumps({"item": name, "labels": re.findall(r"'label': <'([^']*)'>", r.stdout)},
+                         ensure_ascii=False))
+
+
 def quit_all() -> None:
     for p in pids(APP):
         try:
@@ -245,6 +261,8 @@ def main() -> int:
         run(rest)
     elif cmd == "fake-github":
         fake_github(rest[0], rest[1])
+    elif cmd == "tray-labels":
+        tray_labels()
     elif cmd == "quit":
         quit_all()
     elif cmd == "minimize":

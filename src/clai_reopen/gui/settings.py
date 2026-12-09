@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import subprocess
 import sys
 import threading
 import tkinter as tk
@@ -58,11 +59,33 @@ def tray_hint(missing: bool) -> str:
     return text
 
 
-def language_choices() -> list[tuple[str, str]]:
+# The languages whose script needs fonts of its own: their name in English, and fontconfig's name for them
+OWN_SCRIPT = {"ja": ("Japanese", "ja"), "ko": ("Korean", "ko"), "zh_CN": ("Chinese, simplified", "zh-cn")}
+
+
+def language_choices(no_font: set[str] | frozenset[str] = frozenset()) -> list[tuple[str, str]]:
     """(setting, label) for the Language menu: Automatic (with the language it picks), then each language
-    in its own name."""
+    in its own name; one in `no_font` also in English, since its own name would show as boxes."""
     auto = _("Automatic ({language})").format(language=i18n.NAMES[i18n.detect()])
-    return [(i18n.AUTO, auto), *i18n.LANGUAGES]
+    return [(i18n.AUTO, auto), *((code, f"{name} ({OWN_SCRIPT[code][0]})" if code in no_font else name)
+                                 for code, name in i18n.LANGUAGES)]
+
+
+def languages_without_font() -> set[str]:
+    """The languages of OWN_SCRIPT that no installed font can show (Linux, asking fontconfig as Tk does there;
+    a desktop without Chinese, Japanese or Korean fonts is common). Windows and macOS have them all."""
+    if not sys.platform.startswith("linux"):
+        return set()
+    missing = set()
+    for code, (_english, fc_lang) in OWN_SCRIPT.items():
+        try:
+            r = subprocess.run(["fc-list", f":lang={fc_lang}", "family"], capture_output=True, text=True,
+                               timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return set()  # can't tell: the names as they are
+        if r.returncode == 0 and not r.stdout.strip():
+            missing.add(code)
+    return missing
 
 
 def parse_lookback(text: str) -> float | None:
@@ -234,7 +257,7 @@ class SettingsDialog(tk.Toplevel):
         grid.pack(anchor="w", fill="x", pady=(px(18), 0))
         tk.Label(grid, text=_("Language"), font=f["body"], fg=c["text"], bg=c["window"]).grid(
             row=0, column=0, sticky="w", padx=(0, px(14)))
-        self.language_values = language_choices()
+        self.language_values = language_choices(languages_without_font())
         cur_lang = str(self.cfg.get("language", i18n.AUTO))
         cur_lang = cur_lang if cur_lang in dict(self.language_values) else i18n.AUTO
         self.v_language = tk.StringVar(value=cur_lang)  # the setting: "auto" or a language code
