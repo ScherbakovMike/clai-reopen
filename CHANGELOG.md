@@ -6,6 +6,8 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-09
+
 ### Added
 
 - **Fork**, a plain button next to Reopen and an item in a session's right-click menu: it starts a new
@@ -17,6 +19,8 @@ All notable changes to clai-reopen are listed here. The format follows
 
 - Tooltips of buttons low in a window (the bottom bar's) open above the button, inside the window, instead
   of below the window's edge, where a maximized window's tooltips were cut off.
+- A result line longer than the room beside the selection count ("Opened 3 sessions · 1 failed · ...", in
+  some languages) ends in … with the whole line in its tooltip; it used to run over the count.
 
 ## [0.4.0] - 2026-12-09
 
@@ -165,7 +169,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.0...v0.3.1
