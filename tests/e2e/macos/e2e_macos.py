@@ -109,6 +109,20 @@ def screenshot(name):
     print(f"     screenshot {path.name}: {'ok' if r.returncode == 0 and path.exists() else r.stderr.strip()}")
 
 
+def stop(proc, what):
+    """Ends a window this test started: SIGTERM, then SIGKILL if it hasn't gone in 30 s (a busy runner once
+    took longer than 10 s, and the test died there instead of reporting)."""
+    if proc.poll() is not None:
+        return
+    proc.terminate()
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        print(f"     {what} still running 30 s after SIGTERM: killing it")
+        proc.kill()
+        proc.wait(timeout=30)
+
+
 def pgrep(pattern):
     r = subprocess.run(["pgrep", "-f", pattern], capture_output=True, text=True)
     return [int(x) for x in r.stdout.split() if x.isdigit() and int(x) != os.getpid()]
@@ -300,12 +314,10 @@ def main() -> int:
             try:
                 rc = second.wait(timeout=30)  # a window of its own would keep it running
             except subprocess.TimeoutExpired:
-                second.terminate()
-                second.wait(timeout=10)
+                stop(second, "the second launch")
                 rc = None
             check("a second launch hands over to the open window", rc == 0 and gui.poll() is None, f"exit {rc}")
-        gui.terminate()
-        gui.wait(timeout=10)
+        stop(gui, f"the {theme} window")
 
     # 6. reopen in Terminal.app -----------------------------------------------------------------------
     r = app("open", *ids.values(), env=env_restart, timeout=600)
