@@ -54,7 +54,8 @@ the machine went down and reopens them for you.
   Starting the app again brings the open window forward instead of opening a second one.
 - **Speaks your language.** The window comes in English, Chinese (simplified), Spanish, Portuguese
   (Brazil), Russian, Japanese, German, French, Korean and Indonesian. It follows the system's display
-  language; **Settings → General → Language** changes it at once. The command line stays in English.
+  language; **Settings → General → Language** changes it at once. The command line and the Windows
+  installer stay in English.
 - **Keeps your sessions reopenable.** Claude Code deletes sessions after 30 days unless told
   otherwise. clai-reopen offers to keep them for 100 years, once, in the window; Settings has the same.
 - **Updates itself.** It checks GitHub at start and every 6 hours, and offers a new version in the window
@@ -84,7 +85,7 @@ the machine went down and reopens them for you.
 On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
 or later.
 
-The file names carry the version, for example `clai-reopen-0.3.2-windows-x64.zip`. The links open the
+The file names carry the version, for example `clai-reopen-0.4.0-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
 release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
@@ -100,19 +101,19 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 <summary><b>Verify a download</b></summary>
 
 Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
-(here for 0.3.2):
+(here for 0.4.0):
 
 ```sh
-sha256sum -c clai-reopen-0.3.2-SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c clai-reopen-0.3.2-SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-0.3.2-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
+sha256sum -c clai-reopen-0.4.0-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.4.0-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.4.0-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-0.3.2-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.4.0-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 

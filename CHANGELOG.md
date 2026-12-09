@@ -6,6 +6,8 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-09
+
 ### Added
 
 - The window speaks ten languages: English, Chinese (simplified), Spanish, Portuguese (Brazil), Russian,
@@ -13,7 +15,7 @@ All notable changes to clai-reopen are listed here. The format follows
   language Windows shows, on macOS the preferred languages, on Linux `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`
   or `LANG`), and English for any other. **Settings → General → Language** chooses another; the window
   changes as soon as you save. The tray menu, notifications, dialogs and the update and retention messages
-  follow it. The command line stays in English.
+  follow it. The command line and the Windows installer stay in English.
 
 ### Fixed
 
@@ -151,7 +153,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.2.0...v0.3.0
