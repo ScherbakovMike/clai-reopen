@@ -31,6 +31,11 @@ def session_bus(monkeypatch):
         p.wait(5)
 
 
+# D-Bus round trips are quick, but a busy CI runner can stall one for seconds: wait long enough that only
+# a real failure fails (a passing test doesn't wait any longer)
+WAIT = 10
+
+
 class Panel:
     """What a desktop's tray host does: own the watcher name and accept registrations."""
 
@@ -66,7 +71,7 @@ def test_icon_registers_with_the_panel_and_gdbus_reads_it(session_bus):
     t = _tray(events)
     try:
         assert t.visible
-        assert panel.items.get(timeout=2) == t.name
+        assert panel.items.get(timeout=WAIT) == t.name
         props = gdbus("call", "--session", "--dest", t.name, "--object-path", "/StatusNotifierItem", "--method",
                       "org.freedesktop.DBus.Properties.GetAll", "org.kde.StatusNotifierItem")
         assert "'Title': <'clai-reopen'>" in props and "'Status': <'Active'>" in props
@@ -88,23 +93,23 @@ def test_click_and_menu_send_events(session_bus):
     item = ["call", "--session", "--dest", t.name, "--object-path"]
     try:
         gdbus(*item, "/StatusNotifierItem", "--method", "org.kde.StatusNotifierItem.Activate", "10", "10")
-        assert events.get(timeout=2) == tray_mod.OPEN
+        assert events.get(timeout=WAIT) == tray_mod.OPEN
         layout = gdbus(*item, "/MenuBar", "--method", "com.canonical.dbusmenu.GetLayout", "--", "0", "-1", "[]")
         assert "'Open clai-reopen'" in layout and "'separator'" in layout and "'Quit clai-reopen'" in layout
         assert "'children-display': <'submenu'>" in layout
         assert gdbus(*item, "/MenuBar", "--method", "com.canonical.dbusmenu.AboutToShow", "0").strip() == "(false,)"
         gdbus(*item, "/MenuBar", "--method", "com.canonical.dbusmenu.Event", "3", "clicked", "<int32 0>", "0")
-        assert events.get(timeout=2) == tray_mod.QUIT
+        assert events.get(timeout=WAIT) == tray_mod.QUIT
         gdbus(*item, "/MenuBar", "--method", "com.canonical.dbusmenu.Event", "1", "hovered", "<int32 0>", "0")
         gdbus(*item, "/MenuBar", "--method", "com.canonical.dbusmenu.EventGroup",
               "[(1, 'clicked', <int32 0>, uint32 0)]")
-        assert events.get(timeout=2) == tray_mod.OPEN
+        assert events.get(timeout=WAIT) == tray_mod.OPEN
         assert events.empty()  # hovering does nothing
         r = subprocess.run(["gdbus", *item, "/StatusNotifierItem", "--method", "org.kde.StatusNotifierItem.Nope"],
                            capture_output=True, text=True, timeout=15)
         assert r.returncode != 0 and "UnknownMethod" in r.stderr  # an error reply, and the icon lives on
         gdbus(*item, "/StatusNotifierItem", "--method", "org.kde.StatusNotifierItem.SecondaryActivate", "0", "0")
-        assert events.get(timeout=2) == tray_mod.OPEN
+        assert events.get(timeout=WAIT) == tray_mod.OPEN
     finally:
         t.stop()
 
@@ -114,8 +119,8 @@ def test_icon_appears_when_the_panel_starts_later(session_bus):
     try:
         assert not t.visible  # no panel yet: the window must not hide into a tray nobody shows
         panel = Panel()
-        assert panel.items.get(timeout=3) == t.name
-        for _ in range(100):
+        assert panel.items.get(timeout=WAIT) == t.name
+        for _ in range(int(WAIT / 0.02)):
             if t.visible:
                 break
             time.sleep(0.02)
@@ -168,7 +173,7 @@ def test_a_click_on_the_notification_opens_the_window(session_bus):
     t = _tray(events)
     try:
         t.notify("clai-reopen 9.0.0 is available", "Click to see what's new and install it.")
-        body = server.calls.get(timeout=3)
+        body = server.calls.get(timeout=WAIT)
         assert body[3] == "clai-reopen 9.0.0 is available" and body[5][0] == "default"
         for _ in range(100):  # the reply (our id) arrives on the reader thread
             if 7 in t._notes:
@@ -176,7 +181,7 @@ def test_a_click_on_the_notification_opens_the_window(session_bus):
             time.sleep(0.02)
         server.click(99)  # someone else's notification: not ours
         server.click(7)
-        assert events.get(timeout=3) == tray_mod.OPEN
+        assert events.get(timeout=WAIT) == tray_mod.OPEN
         assert events.empty()
     finally:
         t.stop()
@@ -194,6 +199,6 @@ def test_the_menu_offers_an_update_once_one_is_found(session_bus):
         assert "Update to 9.0.0" not in before and "'Update to 9.0.0…'" in after
         assert after.split(",")[0] != before.split(",")[0]  # a new layout revision: panels fetch it again
         gdbus(*item, "com.canonical.dbusmenu.Event", "2", "clicked", "<int32 0>", "0")
-        assert events.get(timeout=2) == tray_mod.UPDATE
+        assert events.get(timeout=WAIT) == tray_mod.UPDATE
     finally:
         t.stop()
