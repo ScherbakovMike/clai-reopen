@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 
-try:
-    import tomllib  # Python 3.11+
-except ImportError:  # pragma: no cover - 3.10
-    tomllib = None  # type: ignore[assignment]
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - Python 3.10 has no TOML parser: edits aren't double-checked there
+    tomllib = None
 
 
 class TomlEditError(Exception):

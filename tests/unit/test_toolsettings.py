@@ -215,15 +215,20 @@ def test_agy_parse_clean():
 
 
 def test_agy_clean_argv(env, monkeypatch):
+    real_platform = sys.platform
     monkeypatch.setattr(ts.sys, "platform", "win32")
     assert ts.agy_clean_argv(env, "/home/u/.local/bin/agy", 90, True) == [
         "wsl.exe", "-d", "Test", "-u", "u", "-e", "/home/u/.local/bin/agy", "conversations", "clean",
         "--older-than", "90d", "--dry-run"]
     assert ts.agy_clean_argv(env, "agy", 30, False)[5:9] == ["-e", "/bin/bash", "-lc", 'exec agy "$@"']
     assert ts.agy_clean_argv(env, "agy", 30, False)[-1] == "--yes"
-    local = Env(env_id="win:H", kind="windows", label="Windows", claude_dir=env.claude_dir, home=env.home)
-    assert ts.agy_clean_argv(local, r"C:\agy\agy.exe", 7, True) == [r"C:\agy\agy.exe", "conversations", "clean",
-                                                                     "--older-than", "7d", "--dry-run"]
+    monkeypatch.setattr(ts.sys, "platform", real_platform)  # shutil.which and paths need the real one
+    from clai_reopen.sources.local import local_env
+
+    exe = sys.executable  # any absolute path is run as given
+    assert ts.agy_clean_argv(local_env(), exe, 7, True) == [exe, "conversations", "clean", "--older-than", "7d",
+                                                            "--dry-run"]
+    local = local_env()
     with pytest.raises(ValueError):
         ts.agy_clean_argv(local, "agy", 0, True)
 
@@ -350,7 +355,8 @@ def test_settings_antigravity_asks_before_deleting(root, two_envs, monkeypatch):
     from tkinter import messagebox
 
     env, _env2 = two_envs
-    monkeypatch.setattr(ts.sys, "platform", "win32")
+    # run from Windows, a WSL distro is runnable; stubbed so the rest of the app keeps the real platform
+    monkeypatch.setattr(ts, "agy_runnable", lambda e: True)
     runs = []
 
     def clean(e, cmd, days, dry_run, run=subprocess.run):
