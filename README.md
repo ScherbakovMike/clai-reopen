@@ -85,7 +85,7 @@ the machine went down and reopens them for you.
 On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
 or later.
 
-The file names carry the version, for example `clai-reopen-0.5.0-windows-x64.zip`. The links open the
+The file names carry the version, for example `clai-reopen-0.5.1-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
 release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
@@ -101,19 +101,19 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 <summary><b>Verify a download</b></summary>
 
 Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
-(here for 0.5.0):
+(here for 0.5.1):
 
 ```sh
-sha256sum -c clai-reopen-0.5.0-SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c clai-reopen-0.5.0-SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-0.5.0-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
+sha256sum -c clai-reopen-0.5.1-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.5.1-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.5.1-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-0.5.0-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.5.1-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 
@@ -242,7 +242,7 @@ hook, is in **[How it works](docs/how-it-works.md)**. Every setting is described
 Everything stays on your machine. The one network request is the check for a new version (at start
 and every 6 hours): it asks GitHub's API for clai-reopen's latest release and sends nothing about you
 or your sessions (only the app's version, in the User-Agent). Turn it off with **Check for new versions**
-in Settings → General.
+in Settings → About.
 Updates are downloaded only from this repository's releases and installed only if they match the SHA-256
 GitHub publishes for them.
 
@@ -308,7 +308,7 @@ on macOS. Inside WSL there is no sign-in, so turn startup on in the Windows app:
 <summary><b>How do I update?</b></summary>
 
 clai-reopen checks GitHub when it starts (unless it did in the last hour) and every 6 hours; **Check now**
-in Settings → General checks at once. When there is a new version, the window says so, the tray
+in Settings → About checks at once. When there is a new version, the window says so, the tray
 icon's menu gets **Update to …**, and while the window is hidden a notification appears once (on macOS
 only the menu item and the window). **Install** downloads it, checks its SHA-256, and installs it the
 way this copy was installed:

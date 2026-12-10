@@ -237,20 +237,6 @@ class SettingsDialog(tk.Toplevel):
                                else _("Show an icon in the system tray"), bool(self.cfg.get("tray", True)),
                                tray_hint(tray_missing))
         self.c_tray.pack(anchor="w", fill="x", pady=(px(12), 0))
-        self.c_update = CheckRow(page, theme, _("Check for new versions"), bool(self.cfg.get("update_check", True)),
-                                 _("Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing "
-                                   "about you."))
-        self.c_update.pack(anchor="w", fill="x", pady=(px(12), 0))
-        urow = tk.Frame(page, bg=c["window"])
-        urow.pack(anchor="w", fill="x", pady=(px(4), 0), padx=(px(32), 0))
-        self.check_btn = RoundButton(urow, theme, _("Check now"), self.check_now, kind="link", font=f["small_bold"],
-                                     height=24)
-        self.check_btn.pack(side="left")
-        self.check_label = tk.Label(urow, text="", font=f["small"], fg=c["muted"], bg=c["window"], justify="left",
-                                    wraplength=px(380))
-        self.check_label.pack(side="left", padx=px(10))
-        if self.demo or self.checker is None:
-            self.check_btn.configure_button(enabled=False)
 
         # Language and Theme, their labels in one column
         grid = tk.Frame(page, bg=c["window"])
@@ -394,8 +380,24 @@ class SettingsDialog(tk.Toplevel):
                      fg=c["muted"], bg=c["window"]).pack(anchor="w")
 
     def _page_about(self, page: tk.Frame, scans, tray_missing: bool):
-        tk.Frame(page, bg=self.t.c["window"], height=self.t.px(6)).pack()
+        theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
+        tk.Frame(page, bg=c["window"], height=px(6)).pack()
         self._about(page)
+        # New versions: next to the version number they compare against
+        self.c_update = CheckRow(page, theme, _("Check for new versions"), bool(self.cfg.get("update_check", True)),
+                                 _("Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing "
+                                   "about you."))
+        self.c_update.pack(anchor="w", fill="x", pady=(px(18), 0))
+        urow = tk.Frame(page, bg=c["window"])
+        urow.pack(anchor="w", fill="x", pady=(px(4), 0), padx=(px(32), 0))
+        self.check_btn = RoundButton(urow, theme, _("Check now"), self.check_now, kind="link", font=f["small_bold"],
+                                     height=24)
+        self.check_btn.pack(side="left")
+        self.check_label = tk.Label(urow, text="", font=f["small"], fg=c["muted"], bg=c["window"], justify="left",
+                                    wraplength=px(380))
+        self.check_label.pack(side="left", padx=px(10))
+        if self.demo or self.checker is None:
+            self.check_btn.configure_button(enabled=False)
 
     def _fit_to_screen(self, holder: tk.Frame, inner: tk.Frame, foot: tk.Frame):
         """Size the scrolling body to its content, but no taller than the screen allows (small or highly

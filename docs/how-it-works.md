@@ -89,10 +89,11 @@ itself, and an older one is refused. The program does the rest, run by the insta
 
 ## Updates
 
-Once a day (when **Check for new versions** is on) clai-reopen asks GitHub's API for the latest release,
+At start (unless it asked in the last hour) and every 6 hours, when **Check for new versions** is on
+(Settings → About), clai-reopen asks GitHub's API for the latest release,
 with the answer's ETag, so an unchanged answer costs nothing. A newer version is offered in the window,
-in the tray icon's menu and, while the window is hidden, once in a notification. Settings → **Check now**
-asks at once.
+in the tray icon's menu and, while the window is hidden, once in a notification. Settings → About →
+**Check now** asks at once.
 
 Installing it:
 

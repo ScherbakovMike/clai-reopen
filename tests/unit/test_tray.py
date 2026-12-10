@@ -751,6 +751,11 @@ def test_settings_check_now(root, dirs):
     a, _ = _app(root)
     found = []
     d = SettingsDialog(root, a.t, [], checker=lambda force: _release(), on_update=found.append)
+    about = d.pages[[name for name, _build in d.PAGES].index("About")]
+    for w in (d.c_update, d.check_btn, d.check_label):  # on the About tab, next to the version
+        while w.master is not None and w.master is not about:
+            w = w.master
+        assert w.master is about
     d.check_now()
     _wait(root, lambda: "9.0.0" in d.check_label.cget("text"))
     assert found and found[0].version == "9.0.0"
