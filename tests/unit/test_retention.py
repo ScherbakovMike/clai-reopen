@@ -15,7 +15,7 @@ from clai_reopen.model import Env
 @pytest.fixture
 def env(tmp_path, monkeypatch):
     """A WSL-like environment whose "/" is tmp_path/root, so its managed settings are test files too."""
-    monkeypatch.setattr(retention, "_policy_values", lambda: [])  # never this PC's registry policy
+    monkeypatch.setattr(retention, "_policy_values", lambda *a: [])  # never this PC's registry policy
     root = tmp_path / "root"
     claude = root / "home" / "u" / ".claude"
     claude.mkdir(parents=True)
@@ -89,7 +89,8 @@ def test_windows_policy_counts_as_managed(env, monkeypatch, tmp_path):
     monkeypatch.setitem(retention.MANAGED_DIRS, "windows", str(tmp_path / "Program Files" / "ClaudeCode"))
     assert retention.status(win).source == "default"
     monkeypatch.setattr(retention, "_policy_values",
-                        lambda: [(r"HKLM\SOFTWARE\Policies\ClaudeCode\Settings", 7)])
+                        lambda key="cleanupPeriodDays": [(r"HKLM\SOFTWARE\Policies\ClaudeCode\Settings", 7)]
+                        if key == "cleanupPeriodDays" else [])
     st = retention.status(win)
     assert (st.days, st.source) == (7, "managed") and "HKLM" in st.detail
 
@@ -220,12 +221,12 @@ def test_settings_shows_each_environment_and_saves_the_switch(root, env, monkeyp
     monkeypatch.setattr(messagebox, "showinfo", lambda *a, **kw: None)
     a = _app(root, env)
     d = SettingsDialog(root, a.t, [EnvScan(env=env, epoch_ms=0, prev_epoch_end_ms=0)])
-    lbl, btn = d.retention_rows[env.env_id]
-    assert lbl.cget("text") == "30 days (Claude Code's default)" and btn.winfo_manager() == "pack"
-    d._keep_sessions(env)
-    assert lbl.cget("text") == "100 years" and not btn.winfo_manager()  # nothing left to change
+    claude = d.panels[0]
+    assert claude.tool == "claude" and claude.keep.text == "30 days (default)"
+    claude.keep._chosen(retention.KEEP_DAYS)
     assert d.c_retention_ask.value
     d.c_retention_ask.toggle()
     d.save()
     assert config.load()["retention_ask"] is False
+    assert retention.status(env).days == retention.KEEP_DAYS  # written to the environment's settings.json
     a.quit()

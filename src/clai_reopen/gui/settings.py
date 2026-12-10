@@ -19,13 +19,12 @@ from clai_reopen import (
     __version__,
     autostart,
     config,
-    hook,
     i18n,
     paths,
-    retention,
 )
 from clai_reopen.gui.theme import Theme, title_bar
-from clai_reopen.gui.widgets import LinkLabel, RoundButton, Segmented, has_focus, icon, round_rect
+from clai_reopen.gui.toolpages import AgyPanel, ClaudePanel, CodexPanel
+from clai_reopen.gui.widgets import CheckRow, LinkLabel, RoundButton, Segmented
 from clai_reopen.i18n import N_, _
 from clai_reopen.model import EnvScan
 
@@ -100,55 +99,9 @@ def parse_lookback(text: str) -> float | None:
     return int(v) if v.is_integer() else v
 
 
-class CheckRow(tk.Frame):
-    """A checkbox drawn like the ones in the session list, with a label and an optional hint.
-    Keyboard: Tab to it, Space to toggle."""
-
-    def __init__(self, master, theme: Theme, text: str, value: bool, hint: str = ""):
-        c = theme.c
-        super().__init__(master, bg=c["window"], cursor="hand2")
-        self.t, self.value = theme, value
-        self.box = tk.Canvas(self, width=theme.px(24), height=theme.px(24), bg=c["window"], highlightthickness=0,
-                             takefocus=1)
-        self.box.grid(row=0, column=0, sticky="n")
-        tk.Label(self, text=text, font=theme.fonts["body"], fg=c["text"], bg=c["window"], anchor="w").grid(
-            row=0, column=1, sticky="w", padx=(theme.px(8), 0))
-        if hint:
-            tk.Label(self, text=hint, font=theme.fonts["small"], fg=c["muted"], bg=c["window"], anchor="w",
-                     justify="left", wraplength=theme.px(470)).grid(row=1, column=1, sticky="w", padx=(theme.px(8), 0))
-        for w in (self, self.box, *self.winfo_children()):
-            w.bind("<Button-1>", self._click)
-        self.box.bind("<space>", self._key)
-        self.box.bind("<FocusIn>", lambda e: self.draw())
-        self.box.bind("<FocusOut>", lambda e: self.draw())
-        self.draw()
-
-    def _click(self, _e=None):
-        self.box.focus_set()
-        self.toggle()
-
-    def _key(self, _e=None) -> str:
-        self.toggle()
-        return "break"
-
-    def toggle(self):
-        self.value = not self.value
-        self.draw()
-
-    def draw(self):
-        cv, t = self.box, self.t
-        cv.delete("all")
-        o, s = t.px(3), t.px(18)
-        on = self.value
-        if has_focus(cv):
-            round_rect(cv, 1, 1, o + s + t.px(2), o + s + t.px(2), t.px(6), fill="", outline=t.c["accent"], width=2)
-        round_rect(cv, o, o, o + s, o + s, t.px(4), fill=t.c["accent"] if on else t.c["window"],
-                   outline=t.c["accent"] if on else t.c["check_border"], width=max(1, t.px(1.3)))
-        if on:
-            icon(cv, "check", o + t.px(1), o + t.px(1), s - t.px(2), t.c["on_accent"], width=t.px(2.2))
-
-
 class SettingsDialog(tk.Toplevel):
+    c_retention_ask: CheckRow  # made by the Claude Code tab
+
     def __init__(self, master, theme: Theme, scans: list[EnvScan], on_saved=None, demo: bool = False,
                  tray_missing: bool = False, checker=None, on_update=None):
         super().__init__(master)
@@ -191,6 +144,7 @@ class SettingsDialog(tk.Toplevel):
         body = tk.Frame(inner, bg=c["window"])
         body.pack(fill="both", expand=True, padx=px(28), pady=(px(8), px(20)))
         # every page in the same cell: the dialog keeps the size of the largest, so switching doesn't jump
+        self.panels: list = []  # the per-tool tabs (gui.toolpages)
         self.pages: list[tk.Frame] = []
         for _name, build in self.PAGES:
             page = tk.Frame(body, bg=c["window"])
@@ -217,7 +171,7 @@ class SettingsDialog(tk.Toplevel):
 
     # i18n: Settings tabs ("Claude Code" is the product's name)
     PAGES = [(N_("General"), "_page_general"), (N_("Reopening"), "_page_reopening"), ("Claude Code", "_page_claude"),
-             (N_("About"), "_page_about")]
+             ("Codex", "_page_codex"), ("Antigravity", "_page_agy"), (N_("About"), "_page_about")]
 
     def show_page(self, index: int):
         self.pages[index].tkraise()
@@ -335,49 +289,14 @@ class SettingsDialog(tk.Toplevel):
                  wraplength=px(500)).pack(anchor="w", pady=(px(2), px(8)))
 
     def _page_claude(self, page: tk.Frame, scans, tray_missing: bool):
-        """Claude Code's settings.json in each environment: how long it keeps sessions, and the hook."""
-        theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
-        self._heading(page, _("Keep sessions"), _("Claude Code deletes old sessions (cleanupPeriodDays, 30 days "
-                                                  "unless set). Deleted sessions can't be reopened."), 6)
-        self.c_retention_ask = CheckRow(page, theme, _("Ask when clai-reopen starts"),
-                                        bool(self.cfg.get("retention_ask", True)))
-        self.c_retention_ask.pack(anchor="w", fill="x", pady=(0, px(6)))
-        self.retention_rows = {}
-        envs = [] if self.demo else retention.envs_with_claude([s.env for s in scans])
-        for env in envs:
-            rr = tk.Frame(page, bg=c["window"])
-            rr.pack(fill="x", pady=px(3))
-            tk.Label(rr, text=env.label, font=f["body_bold"], fg=c["text"], bg=c["window"]).pack(side="left")
-            lbl = tk.Label(rr, text="", font=f["small"], bg=c["window"])
-            lbl.pack(side="left", padx=px(10))
-            btn = RoundButton(rr, theme, _("Keep {duration}").format(duration=retention.describe(retention.KEEP_DAYS)),
-                              lambda e=env: self._keep_sessions(e), height=30, font=f["small"], min_width=84)
-            self.retention_rows[env.env_id] = (lbl, btn)
-            self._show_retention(env)
-        if not envs and not self.demo:
-            tk.Label(page, text=_("Environments with Claude Code appear here once the first scan has finished."),
-                     font=f["small"], fg=c["muted"], bg=c["window"]).pack(anchor="w")
+        """Claude Code's settings.json in each environment: keeping sessions, compaction, the hook."""
+        self.panels.append(ClaudePanel(self, page, scans, self.demo))
 
-        self._heading(page, _("Tracking hook"),
-                      _("Optional. A small hook in Claude's settings records when sessions start and end, so a "
-                        "session you closed yourself is never offered. Detection works without it."), 20)
-        self.hook_rows = {}
-        for s in scans:
-            hr = tk.Frame(page, bg=c["window"])
-            hr.pack(fill="x", pady=px(3))
-            tk.Label(hr, text=s.env.label, font=f["body_bold"], fg=c["text"], bg=c["window"]).pack(side="left")
-            installed = (not self.demo) and hook.is_installed(hook.settings_path_for(s.env))
-            lbl = tk.Label(hr, text="", font=f["small"], bg=c["window"])
-            lbl.pack(side="left", padx=px(10))
-            btn = RoundButton(hr, theme, "", lambda e=s.env: self._hook(e), height=30, font=f["small"], min_width=84)
-            btn.pack(side="right")
-            if self.demo:
-                btn.configure_button(enabled=False)
-            self.hook_rows[s.env.env_id] = (lbl, btn)
-            self._show_hook(s.env.env_id, installed)
-        if not scans:
-            tk.Label(page, text=_("Environments appear here once the first scan has finished."), font=f["small"],
-                     fg=c["muted"], bg=c["window"]).pack(anchor="w")
+    def _page_codex(self, page: tk.Frame, scans, tray_missing: bool):
+        self.panels.append(CodexPanel(self, page, scans, self.demo))
+
+    def _page_agy(self, page: tk.Frame, scans, tray_missing: bool):
+        self.panels.append(AgyPanel(self, page, scans, self.demo))
 
     def _page_about(self, page: tk.Frame, scans, tray_missing: bool):
         theme, c, px, f = self.t, self.t.c, self.t.px, self.t.fonts
@@ -488,48 +407,6 @@ class SettingsDialog(tk.Toplevel):
                                                                                                padx=px(8))
                 LinkLabel(row, t, label, url).pack(side="left")
 
-    def _show_retention(self, env):
-        lbl, btn = self.retention_rows[env.env_id]
-        st = retention.status(env)
-        ok = st.days >= retention.KEEP_DAYS or st.source == "unreadable"  # unreadable: Claude doesn't clean up
-        lbl.configure(text=st.text(), fg=self.t.c["success"] if ok and st.source != "unreadable"
-                      else self.t.c["muted"])
-        if st.too_short:
-            btn.pack(side="right")
-        else:
-            btn.pack_forget()
-
-    def _keep_sessions(self, env):
-        if self.demo:
-            return
-        try:
-            msg = retention.keep(env)
-        except (hook.HookError, OSError) as exc:
-            messagebox.showerror("clai-reopen", str(exc), parent=self)
-            return
-        self._show_retention(env)
-        messagebox.showinfo("clai-reopen", msg + "\n\n" + _("Claude Code reads it the next time it starts."), parent=self)
-
-    def _show_hook(self, env_id: str, installed: bool):
-        lbl, btn = self.hook_rows[env_id]
-        # i18n: the state of the tracking hook in one environment
-        lbl.configure(text=_("installed") if installed else _("not installed"),
-                      fg=self.t.c["success"] if installed else self.t.c["muted"])
-        btn.configure_button(text=_("Remove") if installed else _("Install"))
-
-    def _hook(self, env):
-        if self.demo:
-            return
-        p = hook.settings_path_for(env)
-        installed = hook.is_installed(p)
-        try:
-            msg = hook.uninstall(p) if installed else hook.install(p, windows=env.kind == "windows")
-        except (hook.HookError, OSError) as exc:
-            messagebox.showerror("clai-reopen", str(exc), parent=self)
-            return
-        self._show_hook(env.env_id, hook.is_installed(p))
-        messagebox.showinfo("clai-reopen", msg + "\n\n" + _("It applies to sessions started from now on."), parent=self)
-
     def save(self):
         lookback = parse_lookback(self.v_lookback.get())
         if lookback is None:
@@ -572,6 +449,10 @@ class SettingsDialog(tk.Toplevel):
                 autostart.disable()
         except OSError as exc:
             messagebox.showerror("clai-reopen", _("Startup at sign-in: {error}").format(error=exc), parent=self)
+        problems = [msg for panel in self.panels for msg in panel.save()]  # each CLI's own settings files
+        if problems:
+            messagebox.showerror("clai-reopen", _("Some settings were not changed:") + "\n\n" + "\n\n".join(problems),
+                                 parent=self)
         if notice:
             messagebox.showinfo("clai-reopen", notice, parent=self)
         self.destroy()

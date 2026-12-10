@@ -50,8 +50,10 @@
     "Select all": "全选",
     "select|None": "全不选",
     "Reopen": "重新打开",
+    "Fork": "分叉",
     "Don't offer again": "不再提示",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen 现在会在你登录时启动（可在设置中关闭）。",
+    "What's new": "更新内容",
     "Skip this version": "跳过此版本",
     "Later": "稍后",
     "Downloading…": "正在下载…",
@@ -65,6 +67,7 @@
     "Look for sessions again (F5)": "重新查找会话（F5）",
     "Before restart": "重启前",
     "All sessions": "全部会话",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "基于所选会话的对话开始一个新会话，原会话保持不变。仅适用于 Claude Code 和 Codex。",
     "Hide the selected sessions from this list": "从此列表中隐藏所选会话",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "这样每次重启后，它都会提议重新打开之前打开的会话。仅对你的账户生效，无需管理员权限。",
     "Install": "安装",
@@ -84,7 +87,6 @@
     "{time} before restart": "重启前 {time}",
     "Not now": "暂不",
     "Turn on": "开启",
-    "What's new": "更新内容",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub ({size} MB) and checked against its published checksum.": "安装 clai-reopen {version}？\n\n将从 GitHub 下载（{size} MB），并根据其发布的校验和进行验证。",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub and checked against its published checksum.": "安装 clai-reopen {version}？\n\n将从 GitHub 下载，并根据其发布的校验和进行验证。",
     "Starting the installer…": "正在启动安装程序…",
@@ -96,10 +98,20 @@
     "Still running in the menu bar: click the icon to open the window again. Quit is in its menu.": "仍在菜单栏中运行：点击图标可重新打开窗口。可在其菜单中退出。",
     "Still running in the system tray: click the icon to open the window again. Quit is in its menu.": "仍在系统托盘中运行：点击图标可重新打开窗口。可在其菜单中退出。",
     "Couldn't read {place}: {error}": "无法读取 {place}：{error}",
-    "the last {n} day": ["最近 {n} 天"],
+    "the last {n} day": [
+      "最近 {n} 天"
+    ],
     "Don't offer": "不再提示",
-    "Opening {n} session…": ["正在打开 {n} 个会话…"],
-    "{n} session won't be offered again.": ["将不再提示这 {n} 个会话。"],
+    "Opening {n} session…": [
+      "正在打开 {n} 个会话…"
+    ],
+    "Forking {n} session…": [
+      "正在分叉 {n} 个会话…"
+    ],
+    "{n} session won't be offered again.": [
+      "将不再提示这 {n} 个会话。"
+    ],
+    "Fork this session": "分叉此会话",
     "Settings": "设置",
     "Start clai-reopen when you sign in?": "登录时启动 clai-reopen？",
     "clai-reopen {version} is available": "clai-reopen {version} 已发布",
@@ -108,28 +120,47 @@
     "Installing the package (your system may ask for your password)…": "正在安装软件包（系统可能会要求输入密码）…",
     "Installing…": "正在安装…",
     "If the installer was cancelled, click Install to try again.": "如果安装程序已取消，请点击“安装”重试。",
-    "{n} agent": ["{n} 个智能体"],
-    "{n} place": ["{n} 个环境"],
-    "{n} status": ["{n} 种状态"],
+    "{n} agent": [
+      "{n} 个智能体"
+    ],
+    "{n} place": [
+      "{n} 个环境"
+    ],
+    "{n} status": [
+      "{n} 种状态"
+    ],
     "Show all": "显示全部",
     "Claude Code now keeps sessions for {duration}.": "Claude Code 现在会将会话保留 {duration}。",
     "Couldn't change how long Claude Code keeps sessions:": "无法更改 Claude Code 的会话保留时长：",
     "{agent} was in the middle of a task": "{agent} 当时正在执行任务",
     "resumes with: {command}": "恢复命令：{command}",
     "{n} to reopen": "{n} 个待重新打开",
-    "{n} match": ["{n} 个匹配项"],
+    "{n} match": [
+      "{n} 个匹配项"
+    ],
     "No matches": "无匹配项",
     "Every session that was open before the restart is running again, or none were open. You can still reopen any session from the full list.": "重启前打开的会话都已重新运行，或者当时没有打开的会话。你仍可以从完整列表中重新打开任意会话。",
-    "Restarted {when} · {n} session was open": ["{when} 重启 · 当时有 {n} 个会话打开"],
-    "Showing {shown} of {n} session from {period}": ["显示{period}内 {n} 个会话中的 {shown} 个"],
-    "{n} session in {period} · {running} running now": ["{period}内共 {n} 个会话 · {running} 个正在运行"],
+    "Restarted {when} · {n} session was open": [
+      "{when} 重启 · 当时有 {n} 个会话打开"
+    ],
+    "Showing {shown} of {n} session from {period}": [
+      "显示{period}内 {n} 个会话中的 {shown} 个"
+    ],
+    "{n} session in {period} · {running} running now": [
+      "{period}内共 {n} 个会话 · {running} 个正在运行"
+    ],
     "Reopen {n}": "重新打开 {n} 个",
-    "Reopen {n} session": ["重新打开 {n} 个会话"],
+    "Reopen {n} session": [
+      "重新打开 {n} 个会话"
+    ],
     "{n} failed": "{n} 个失败",
     "skipped {n} already running": "跳过 {n} 个已在运行的会话",
     "skipped {n} already reopened": "跳过 {n} 个已重新打开的会话",
     "held back {n}": "暂缓 {n} 个",
-    "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": ["{places} 中有 {n} 个会话未打开：目前无法检查相应环境，会话可能已在那里运行。会话仍保持选中状态，请稍后再点击“重新打开”。"],
+    "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
+      "{places} 中有 {n} 个会话未打开：目前无法检查相应环境，会话可能已在那里运行。会话仍保持选中状态，请稍后再点击“重新打开”。"
+    ],
+    "skipped {n}: {tool} can't fork": "跳过 {n} 个：{tool} 不支持分叉",
     "Resume command copied.": "已复制恢复命令。",
     "Folder path copied.": "已复制文件夹路径。",
     "Session ID copied.": "已复制会话 ID。",
@@ -139,24 +170,51 @@
     "Downloading… {percent}%": "正在下载… {percent}%",
     "Could not save the settings: {error}": "无法保存设置：{error}",
     "{n} already running": "{n} 个已在运行",
-    "{who} restarted {when}. {n} session from {agents} was open in {places}.": ["{who}于{when} 重启。当时 {places} 中有 {n} 个来自 {agents} 的会话处于打开状态。"],
+    "{who} restarted {when}. {n} session from {agents} was open in {places}.": [
+      "{who}于{when} 重启。当时 {places} 中有 {n} 个来自 {agents} 的会话处于打开状态。"
+    ],
     "No sessions found yet.": "尚未找到会话。",
     "Nothing selected": "未选择",
     "Nothing selected · double-click a session to reopen it": "未选择 · 双击会话即可重新打开",
-    "Open {n} session at once? Each one opens in its own terminal tab.": ["要同时打开 {n} 个会话吗？每个会话都会在单独的终端标签页中打开。"],
+    "Open {n} session at once? Each one opens in its own terminal tab.": [
+      "要同时打开 {n} 个会话吗？每个会话都会在单独的终端标签页中打开。"
+    ],
     "Opening failed.": "打开失败。",
-    "Demo mode: {n} session would open": ["演示模式：将打开 {n} 个会话"],
-    "Opened {n} session": ["已打开 {n} 个会话"],
+    "Demo mode: {n} session would open": [
+      "演示模式：将打开 {n} 个会话"
+    ],
+    "Opened {n} session": [
+      "已打开 {n} 个会话"
+    ],
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "要同时分叉 {n} 个会话吗？每个新会话都会在单独的终端标签页中打开。"
+    ],
+    "Forking failed.": "分叉失败。",
+    "Demo mode: {n} session would be forked": [
+      "演示模式：将分叉 {n} 个会话"
+    ],
+    "Forked {n} session": [
+      "已分叉 {n} 个会话"
+    ],
     "Hiding the sessions failed.": "隐藏会话失败。",
+    "Fork this session ({tool} can't fork)": "分叉此会话（{tool} 不支持）",
     "Update to {version}…": "更新到 {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code 会在 {duration}后删除会话",
-    "{n} session": ["{n} 个会话"],
-    "{n} session is hidden by the search or the filters.": ["有 {n} 个会话被搜索或筛选条件隐藏。"],
-    "{who} restarted {when}. This session was open in {places}.": ["{who}于{when} 重启。以下会话当时在 {places} 中处于打开状态。"],
+    "{n} session": [
+      "{n} 个会话"
+    ],
+    "{n} session is hidden by the search or the filters.": [
+      "有 {n} 个会话被搜索或筛选条件隐藏。"
+    ],
+    "{who} restarted {when}. This session was open in {places}.": [
+      "{who}于{when} 重启。以下会话当时在 {places} 中处于打开状态。"
+    ],
+    "list separator|, ": "、",
     "{n} of {total} selected": "已选择 {n} 个，共 {total} 个",
     "{n} of {total}": "{n}/{total}",
     "{n} selected": "已选择 {n} 个",
     "Could not open the sessions:": "无法打开会话：",
+    "Could not fork the sessions:": "无法分叉会话：",
     "Could not save the change:": "无法保存更改：",
     "Something went wrong while listing the sessions (details in the log).": "列出会话时出错（详见日志）。",
     "The scan failed: {error}": "扫描失败：{error}",
@@ -183,15 +241,10 @@
     "Start clai-reopen when I sign in": "登录时启动 clai-reopen",
     "Keep watching in the background": "在后台持续监视",
     "Notes which sessions are open once a minute. Recommended.": "每分钟记录一次哪些会话处于打开状态。建议开启。",
+    "Keep the terminal tab open after the session ends": "会话结束后保持终端标签页打开",
     "Check for new versions": "检查新版本",
     "Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing about you.": "启动时及每隔 6 小时向 GitHub 查询一次，有新版本时会提示你。不会发送任何关于你的信息。",
     "Check now": "立即检查",
-    "Keep the terminal tab open after the session ends": "会话结束后保持终端标签页打开",
-    "Keep sessions": "保留会话",
-    "Claude Code deletes old sessions (cleanupPeriodDays, 30 days unless set). Deleted sessions can't be reopened.": "Claude Code 会删除旧会话（cleanupPeriodDays，未设置时为 30 天）。已删除的会话无法重新打开。",
-    "Ask when clai-reopen starts": "clai-reopen 启动时询问",
-    "Tracking hook": "跟踪钩子",
-    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "可选。在 Claude 的设置中添加一个小钩子，用于记录会话的开始和结束时间，这样你自己关闭的会话就不会再被提议重新打开。不安装也能正常检测。",
     "Automatic": "自动",
     "Console window": "控制台窗口",
     "clai-reopen settings (demo: not saved)": "clai-reopen 设置（演示：不会保存）",
@@ -199,17 +252,12 @@
     "Show an icon in the menu bar": "在菜单栏中显示图标",
     "Show an icon in the system tray": "在系统托盘中显示图标",
     "Checking…": "正在检查…",
-    "Claude Code reads it the next time it starts.": "Claude Code 下次启动时会读取此设置。",
-    "It applies to sessions started from now on.": "此更改适用于此后启动的会话。",
     "Demo mode: settings are not saved.": "演示模式：设置不会保存。",
     "Save": "保存",
     "Cancel": "取消",
     "Website": "网站",
     "Source code on GitHub": "GitHub 上的源代码",
     "Report a problem": "报告问题",
-    "installed": "已安装",
-    "not installed": "未安装",
-    "Remove": "移除",
     "Language": "语言",
     "Theme": "主题",
     "The theme applies the next time the window opens.": "主题将在下次打开窗口时生效。",
@@ -219,13 +267,68 @@
     "Made by": "作者",
     "Enter a number of hours from {min} to {max}.": "请输入 {min} 到 {max} 之间的小时数。",
     "clai-reopen starts when you sign in, from your next sign-in on.": "从下次登录开始，clai-reopen 会在你登录时启动。",
-    "Environments with Claude Code appear here once the first scan has finished.": "首次扫描完成后，装有 Claude Code 的环境会显示在这里。",
-    "Environments appear here once the first scan has finished.": "首次扫描完成后，环境会显示在这里。",
+    "Some settings were not changed:": "部分设置未能更改：",
     "Couldn't check: {error}": "无法检查：{error}",
     "free and open source (MIT license)": "免费开源（MIT 许可证）",
     "Startup at sign-in: {error}": "登录时启动：{error}",
     "You have the latest version ({version}).": "已是最新版本（{version}）。",
     "Version {version} is available: it's offered at the top of the window.": "新版本 {version} 已发布：请在窗口顶部查看。",
+    "set by your organization": "由你的组织设置",
+    "Antigravity keeps every conversation until you delete it.": "Antigravity 会一直保留所有对话，直到你将其删除。",
+    "{count} tokens": "{count} token",
+    "Ask when clai-reopen starts": "clai-reopen 启动时询问",
+    "When clai-reopen starts, offer to keep sessions for 100 years if Claude Code would delete them sooner.": "clai-reopen 启动时，如果 Claude Code 删除会话的期限短于 100 年，则提议改为保留 100 年。",
+    "Compaction": "对话压缩",
+    "Compacting replaces the older part of a long conversation with a summary, so the session can go on.": "压缩会把长对话中较早的部分替换为摘要，让会话得以继续。",
+    "Compact automatically": "自动压缩",
+    "When the conversation reaches the size below.": "对话达到下方设定的大小时进行压缩。",
+    "Compact at": "压缩阈值",
+    "Compact when idle": "空闲时压缩",
+    "After about an hour without a message, a conversation of 200K tokens or more is compacted, so your next message doesn't send it all again. Claude Code sets the hour, and it needs the 1-hour prompt cache.": "约一小时没有新消息后，200K token 及以上的对话会被压缩，这样下一条消息就不必再发送全部内容。这个时长由 Claude Code 决定，且需要 1 小时的提示词缓存。",
+    "Prompt cache": "提示词缓存",
+    "Automatic is 1 hour with a Claude subscription and 5 minutes with an API key. With an API key, the 1-hour cache costs more to write.": "“自动”在使用 Claude 订阅时为 1 小时，使用 API 密钥时为 5 分钟。使用 API 密钥时，1 小时缓存的写入费用更高。",
+    "Tracking hook": "跟踪钩子",
+    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "可选。在 Claude 的设置中添加一个小钩子，用于记录会话的开始和结束时间，这样你自己关闭的会话就不会再被提议重新打开。不安装也能正常检测。",
+    "Keep sessions": "保留会话",
+    "Codex keeps sessions until you delete them (codex delete) or archive them (codex archive), so there's nothing to set.": "Codex 会一直保留会话，直到你将其删除（codex delete）或归档（codex archive），因此无需设置。",
+    "Codex compacts a conversation by its size only, never because the session is idle.": "Codex 只根据对话大小进行压缩，不会因为会话空闲而压缩。",
+    "Automatic is 90% of the model's context. Codex never waits longer than that.": "“自动”为模型上下文的 90%。Codex 不会等到超过这个值。",
+    "Compact after a reply": "回复后压缩",
+    "When a reply leaves the context at least this full, Codex compacts it before your next message.": "如果一次回复后上下文占用达到此比例，Codex 会在你发送下一条消息前进行压缩。",
+    "Keep conversations": "保留对话",
+    "Delete…": "删除…",
+    "Delete conversations not used in": "删除以下时长内未使用的对话",
+    "Antigravity compacts a conversation when it nears the model's context limit, and /compact does it at once. There's no setting for it.": "Antigravity 会在对话接近模型上下文上限时进行压缩，也可用 /compact 立即压缩。没有相关设置。",
+    "Claude Code deletes sessions older than this. Deleted sessions can't be reopened.": "Claude Code 会删除早于此期限的会话。已删除的会话无法重新打开。",
+    "Keep for": "保留时长",
+    "Environments with Claude Code appear here once the first scan has finished.": "首次扫描完成后，装有 Claude Code 的环境会显示在这里。",
+    "It applies to sessions started from now on.": "此更改适用于此后启动的会话。",
+    "Environments with Codex appear here once the first scan has finished.": "首次扫描完成后，装有 Codex 的环境会显示在这里。",
+    "Environments with Antigravity appear here once the first scan has finished.": "首次扫描完成后，装有 Antigravity 的环境会显示在这里。",
+    "5 minutes": "5 分钟",
+    "1 hour": "1 小时",
+    "installed": "已安装",
+    "not installed": "未安装",
+    "Remove": "移除",
+    "Your Codex profile “{name}” sets its own value, and that one applies.": "你的 Codex 配置文件“{name}”单独设置了此值，以该值为准。",
+    "Delete {n} conversation not used in {duration} ({size}) in {env}?": [
+      "要删除 {env} 中 {duration}内未使用的 {n} 个对话（{size}）吗？"
+    ],
+    "Deleting…": "正在删除…",
+    "Off": "关闭",
+    "Uses Antigravity's own cleanup (agy conversations clean). Conversations open in Antigravity are skipped. Deleted conversations can't be reopened.": "使用 Antigravity 自带的清理功能（agy conversations clean）。在 Antigravity 中打开的对话会被跳过。已删除的对话无法重新打开。",
+    "{n} conversation is kept here.": [
+      "此环境中保留了 {n} 个对话。"
+    ],
+    "Deleted conversations can't be reopened.": "已删除的对话无法重新打开。",
+    "Environment": "环境",
+    "{duration} (default)": "{duration}（默认）",
+    "/autocompact set {value} for {model}, which applies to it.": "/autocompact 为 {model} 设置了 {value}，该模型以此为准。",
+    "Run clai-reopen in {env} to delete its conversations.": "要删除 {env} 中的对话，请在该环境中运行 clai-reopen。",
+    "Deleted {n} conversation.": [
+      "已删除 {n} 个对话。"
+    ],
+    "Nothing to delete: every conversation was used in the last {duration}.": "没有可删除的对话：所有对话在最近 {duration}内都使用过。",
     "note: disableAllHooks is true in this file, so hooks will not run": "注意：此文件中 disableAllHooks 为 true，因此钩子不会运行",
     "installed in {path} (backup: {file})": "已安装到 {path}（备份：{file}）",
     "installed in {path}": "已安装到 {path}",
@@ -237,7 +340,6 @@
     "cannot read {path}: {error}": "无法读取 {path}：{error}",
     "{path} is not valid JSON; not touching it ({error})": "{path} 不是有效的 JSON；未作改动（{error}）",
     "{path}: hooks.{event} is not a list; not touching it": "{path}：hooks.{event} 不是列表；未作改动",
-    "list separator|, ": "、",
     "month|Jan": "1月",
     "month|Feb": "2月",
     "month|Mar": "3月",
@@ -253,15 +355,25 @@
     "{day} {month} {year}": "{year}年{month}{day}日",
     "{items} and {last}": "{items}和{last}",
     "{day} {month}": "{month}{day}日",
+    "Fork: {title}": "分叉：{title}",
     "settings.json can't be read": "无法读取 settings.json",
-    "{n} day": ["{n} 天"],
+    "{n} day": [
+      "{n} 天"
+    ],
     "Claude Code now keeps sessions for {duration} ({path})": "Claude Code 现在会将会话保留 {duration}（{path}）",
-    "{n} year": ["{n} 年"],
+    "{n} year": [
+      "{n} 年"
+    ],
     "Claude Code now keeps sessions for {duration} ({path}); backup: {file}": "Claude Code 现在会将会话保留 {duration}（{path}）；备份：{file}",
     "{duration} (Claude Code's default)": "{duration}（Claude Code 默认值）",
     "{duration}, set by your organization": "{duration}，由你的组织设置",
     "not a valid number of days ({value})": "不是有效的天数（{value}）",
     "Windows (host)": "Windows（主机）",
+    "clai-reopen can't run Antigravity in {env} from here.": "clai-reopen 无法从这里运行 {env} 中的 Antigravity。",
+    "Antigravity stopped with an error: {error}": "Antigravity 因出错而停止：{error}",
+    "{path} was not changed: {error}": "未能修改 {path}：{error}",
+    "Couldn't run Antigravity: {error}": "无法运行 Antigravity：{error}",
+    "Antigravity's answer wasn't understood: {output}": "无法解析 Antigravity 的输出：{output}",
     "Open {app}": "打开 {app}",
     "Quit {app}": "退出 {app}",
     "Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`), or download the new version from the release page.": "请按你的安装方式更新：`pipx upgrade clai-reopen`（或 `uv tool upgrade clai-reopen`），或从发布页面下载新版本。",
@@ -304,18 +416,6 @@
     "{file} contains an unexpected entry: {path}": "{file} 包含意外的条目：{path}",
     "{n}s": "{n} 秒",
     "{n} min": "{n} 分钟",
-    "{n} h": "{n} 小时",
-    "Fork": "分叉",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "基于所选会话的对话开始一个新会话，原会话保持不变。仅适用于 Claude Code 和 Codex。",
-    "Forking {n} session…": ["正在分叉 {n} 个会话…"],
-    "Fork this session": "分叉此会话",
-    "skipped {n}: {tool} can't fork": "跳过 {n} 个：{tool} 不支持分叉",
-    "Fork {n} session at once? Each fork opens in its own terminal tab.": ["要同时分叉 {n} 个会话吗？每个新会话都会在单独的终端标签页中打开。"],
-    "Forking failed.": "分叉失败。",
-    "Demo mode: {n} session would be forked": ["演示模式：将分叉 {n} 个会话"],
-    "Forked {n} session": ["已分叉 {n} 个会话"],
-    "Fork this session ({tool} can't fork)": "分叉此会话（{tool} 不支持）",
-    "Could not fork the sessions:": "无法分叉会话：",
-    "Fork: {title}": "分叉：{title}"
+    "{n} h": "{n} 小时"
   }
 }

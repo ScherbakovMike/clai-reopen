@@ -26,7 +26,7 @@ body:
     attributes:
       label: clai-reopen version
       description: "`clai-reopen --version`"
-      placeholder: clai-reopen 0.5.1
+      placeholder: clai-reopen 0.6.0
     validations:
       required: true
   - type: dropdown

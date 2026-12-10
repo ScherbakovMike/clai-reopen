@@ -104,6 +104,11 @@ def _strip_ours(data: dict) -> bool:
 def write_settings(path: Path, data: dict) -> Path | None:
     """Back up, then atomically replace. A symlinked settings.json (dotfiles) is written through: the
     link stays and its target changes. The file keeps its permission bits."""
+    return write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def write_text(path: Path, text: str) -> Path | None:
+    """write_settings for any text file (Codex's config.toml too). Returns the backup, if there was a file."""
     backup = None
     if path.exists():
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -112,7 +117,7 @@ def write_settings(path: Path, data: dict) -> Path | None:
     target = path.resolve() if path.is_symlink() else path
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f"{target.name}.clai-reopen.tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.write_bytes(text.encode("utf-8"))  # bytes: the text keeps its own line endings
     try:
         if target.exists():
             shutil.copymode(target, tmp)

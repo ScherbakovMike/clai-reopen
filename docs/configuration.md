@@ -106,9 +106,20 @@ Environment variables:
 - `CLAI_REOPEN_FAKE_EPOCH_MS` is for tests only: it pretends the machine restarted at that time.
 - `CLAI_REOPEN_UPDATE_API` is for tests only: the address asked instead of GitHub's latest-release API.
 
-Claude Code's own `settings.json` (in each environment's `~/.claude`) is changed only when you ask:
-installing the tracking hook, or **Keep 100 years**, which sets `cleanupPeriodDays`. Each change first
-saves a copy next to it, `settings.json.clai-reopen-<date>.bak`.
+The CLIs' own files are changed only when you ask, and each change first saves a copy next to the
+file (`settings.json.clai-reopen-<date>.bak`, `config.toml.clai-reopen-<date>.bak`):
+
+- Claude Code's `settings.json` (in each environment's `~/.claude`): installing the tracking hook,
+  **Keep 100 years**, and Settings → Claude Code, which sets `cleanupPeriodDays`, `autoCompactEnabled`,
+  `autoCompactWindow`, `idleCompaction` and `promptCacheTtl`. A value set back to Claude Code's
+  default is removed from the file. Values from an organization's managed settings are shown and left
+  alone.
+- Codex's `config.toml` (`~/.codex`, or `CODEX_HOME`): Settings → Codex sets the top-level
+  `model_auto_compact_token_limit` and `model_post_turn_compact_threshold_percent`, changing only those
+  lines; comments and tables stay as they were. A Codex profile that sets its own value wins, and
+  Settings says so.
+- Antigravity: Settings → Antigravity → **Delete…** runs `agy conversations clean --older-than <N>d`,
+  first with `--dry-run` to say how many it would delete, then, if you agree, with `--yes`.
 
 ## Uninstalling completely
 

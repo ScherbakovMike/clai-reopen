@@ -58,12 +58,15 @@ the machine went down and reopens them for you.
   installer stay in English.
 - **Keeps your sessions reopenable.** Claude Code deletes sessions after 30 days unless told
   otherwise. clai-reopen offers to keep them for 100 years, once, in the window; Settings has the same.
+- **Each CLI's session settings in one place.** Settings has a tab for Claude Code, Codex and
+  Antigravity, for Windows and each WSL distro: how long sessions are kept, when a long conversation is
+  compacted (Claude Code also when it sits idle), and a cleanup of old Antigravity conversations.
 - **Updates itself.** It checks GitHub at start and every 6 hours, and offers a new version in the window
   and the tray.
   One click downloads it, checks its SHA-256 and installs it the way you installed clai-reopen.
 - **Careful by default.**
-  - It changes the CLIs' settings only when you ask: the tracking hook, and how long Claude Code keeps
-    sessions.
+  - It changes the CLIs' settings only when you ask: the tracking hook, how long Claude Code keeps
+    sessions, and when Claude Code and Codex compact a conversation. Each file is backed up first.
   - It never opens a second copy of a session that is still running.
   - Its only network request is the check for a new version, which you can turn off. No telemetry.
 - **Lightweight.** It uses only the Python standard library, and the downloads are standalone
@@ -85,7 +88,7 @@ the machine went down and reopens them for you.
 On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
 or later.
 
-The file names carry the version, for example `clai-reopen-0.5.1-windows-x64.zip`. The links open the
+The file names carry the version, for example `clai-reopen-0.6.0-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
 release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
@@ -101,19 +104,19 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 <summary><b>Verify a download</b></summary>
 
 Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
-(here for 0.5.1):
+(here for 0.6.0):
 
 ```sh
-sha256sum -c clai-reopen-0.5.1-SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c clai-reopen-0.5.1-SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-0.5.1-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
+sha256sum -c clai-reopen-0.6.0-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.6.0-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.6.0-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-0.5.1-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.6.0-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 
@@ -339,9 +342,32 @@ deleted session can't be reopened. **Keep 100 years** sets `cleanupPeriodDays` t
 environment's `~/.claude/settings.json`, after a backup next to it, and changes nothing else. (`0` does
 not mean "never": Claude Code rejects it.)
 
-Settings → Claude Code shows the value for Windows and each WSL distro, and has the question's switch.
+Settings → Claude Code shows the value for Windows and each WSL distro (pick one under
+**Environment**), lets you choose another, and has the question's switch.
 A value your organization sets in Claude Code's managed settings comes first; clai-reopen shows it and
 leaves it alone. `clai-reopen retention` shows the same from a terminal.
+
+</details>
+
+<details>
+<summary><b>Which of the CLIs' own settings can it change?</b></summary>
+
+Only session settings, each in its own tab of Settings, for one environment at a time. Nothing is
+written until you click **Save**, and each file is backed up next to itself first.
+
+| Tab | Setting | Where it's stored |
+|---|---|---|
+| Claude Code | **Keep for**: how long sessions are kept | `cleanupPeriodDays` in `~/.claude/settings.json` |
+| | **Compact automatically**, and **Compact at** a size | `autoCompactEnabled`, `autoCompactWindow` |
+| | **Compact when idle**: after about an hour without a message, a conversation of 200K tokens or more is compacted, so the next message doesn't resend it all | `idleCompaction` |
+| | **Prompt cache**: automatic, 5 minutes or 1 hour. Idle compaction needs the 1-hour cache | `promptCacheTtl` |
+| Codex | **Compact at** a size (automatic is 90% of the context) | `model_auto_compact_token_limit` in `~/.codex/config.toml` |
+| | **Compact after a reply** once the context is this full | `model_post_turn_compact_threshold_percent` |
+| Antigravity | **Delete conversations not used in** 30 days to a year, after a question | runs `agy conversations clean` |
+
+Claude Code's idle time itself can't be set: Claude Code waits about an hour. Codex never deletes
+sessions and never compacts because a session is idle. Antigravity keeps every conversation until
+you delete it, and has no setting for its compaction.
 
 </details>
 

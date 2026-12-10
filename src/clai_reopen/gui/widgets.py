@@ -486,3 +486,117 @@ class LinkLabel(tk.Label):
 
         webbrowser.open(self.url)
         return "break"
+
+
+class CheckRow(tk.Frame):
+    """A checkbox drawn like the ones in the session list, with a label and an optional hint.
+    Keyboard: Tab to it, Space to toggle. set_enabled(False) greys it out and ignores clicks."""
+
+    def __init__(self, master, theme: Theme, text: str, value: bool, hint: str = "",
+                 on_change: Callable[[bool], None] | None = None):
+        c = theme.c
+        super().__init__(master, bg=c["window"], cursor="hand2")
+        self.t, self.value, self.on_change, self.enabled = theme, value, on_change, True
+        self.box = tk.Canvas(self, width=theme.px(24), height=theme.px(24), bg=c["window"], highlightthickness=0,
+                             takefocus=1)
+        self.box.grid(row=0, column=0, sticky="n")
+        self.label = tk.Label(self, text=text, font=theme.fonts["body"], fg=c["text"], bg=c["window"], anchor="w")
+        self.label.grid(row=0, column=1, sticky="w", padx=(theme.px(8), 0))
+        self.hint = None
+        if hint:
+            self.hint = tk.Label(self, text=hint, font=theme.fonts["small"], fg=c["muted"], bg=c["window"],
+                                 anchor="w", justify="left", wraplength=theme.px(470))
+            self.hint.grid(row=1, column=1, sticky="w", padx=(theme.px(8), 0))
+        for w in (self, self.box, *self.winfo_children()):
+            w.bind("<Button-1>", self._click)
+        self.box.bind("<space>", self._key)
+        self.box.bind("<FocusIn>", lambda e: self.draw())
+        self.box.bind("<FocusOut>", lambda e: self.draw())
+        self.draw()
+
+    def _click(self, _e=None):
+        if not self.enabled:
+            return
+        self.box.focus_set()
+        self.toggle()
+
+    def _key(self, _e=None) -> str:
+        if self.enabled:
+            self.toggle()
+        return "break"
+
+    def toggle(self):
+        self.value = not self.value
+        self.draw()
+        if self.on_change:
+            self.on_change(self.value)
+
+    def set_value(self, value: bool):
+        self.value = bool(value)
+        self.draw()
+
+    def set_enabled(self, enabled: bool):
+        self.enabled = enabled
+        c = self.t.c
+        self.label.configure(fg=c["text"] if enabled else c["faint"])
+        for w in (self, self.box, self.label, *([self.hint] if self.hint else [])):
+            w.configure(cursor="hand2" if enabled else "arrow")
+        self.box.configure(takefocus=1 if enabled else 0)
+        self.draw()
+
+    def draw(self):
+        cv, t = self.box, self.t
+        cv.delete("all")
+        o, s = t.px(3), t.px(18)
+        on = self.value
+        accent = t.c["accent"] if self.enabled else t.c["faint"]
+        if has_focus(cv) and self.enabled:
+            round_rect(cv, 1, 1, o + s + t.px(2), o + s + t.px(2), t.px(6), fill="", outline=t.c["accent"], width=2)
+        round_rect(cv, o, o, o + s, o + s, t.px(4), fill=accent if on else t.c["window"],
+                   outline=accent if on else t.c["check_border"], width=max(1, t.px(1.3)))
+        if on:
+            icon(cv, "check", o + t.px(1), o + t.px(1), s - t.px(2), t.c["on_accent"], width=t.px(2.2))
+
+
+class ChoiceButton(RoundButton):
+    """A dropdown: the chosen label on a button, the choices in a menu under it. `.value` is the chosen
+    value (any hashable, None too)."""
+
+    def __init__(self, master, theme: Theme, choices: list[tuple[object, str]], value: object,
+                 on_change: Callable[[object], None] | None = None, height: int = 34,
+                 font: tkfont.Font | None = None, min_width: int = 0):
+        self.choices, self.value, self.on_change = list(choices), value, on_change
+        self._var: tk.StringVar | None = None
+        super().__init__(master, theme, self._label(value), self._open, dropdown=True, height=height,
+                         font=font or theme.fonts["body"], min_width=min_width)
+
+    def _label(self, value: object) -> str:
+        for v, label in self.choices:
+            if v == value:
+                return label
+        return str(value)
+
+    def set_value(self, value: object, choices: list[tuple[object, str]] | None = None):
+        if choices is not None:
+            self.choices = list(choices)
+        self.value = value
+        self.configure_button(text=self._label(value))
+
+    def _open(self):
+        c = self.t.c
+        menu = tk.Menu(self, tearoff=0, font=self.t.fonts["body"], bg=c["window"], fg=c["text"],
+                       activebackground=c["row_focus"], activeforeground=c["text"], selectcolor=c["accent"])
+        self._var = tk.StringVar(master=self, value="")
+        for i, (v, label) in enumerate(self.choices):
+            if v == self.value:
+                self._var.set(str(i))
+            menu.add_radiobutton(label=label, value=str(i), variable=self._var, command=lambda v=v: self._chosen(v))
+        try:
+            menu.tk_popup(self.winfo_rootx(), self.winfo_rooty() + self.winfo_height() + self.t.px(4))
+        finally:
+            menu.grab_release()
+
+    def _chosen(self, value: object):
+        self.set_value(value)
+        if self.on_change:
+            self.on_change(value)

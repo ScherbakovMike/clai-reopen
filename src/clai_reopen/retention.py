@@ -78,12 +78,12 @@ def _days(value) -> int | None:
     return value if isinstance(value, int) and value >= 1 else None
 
 
-def _from_json(text: str):
+def _from_json(text: str, key: str = KEY):
     try:
         data = json.loads(text)
     except ValueError:
         return None
-    return data.get(KEY) if isinstance(data, dict) else None
+    return data.get(key) if isinstance(data, dict) else None
 
 
 def managed_files(env: Env) -> list[Path]:
@@ -100,9 +100,9 @@ def managed_files(env: Env) -> list[Path]:
     return out
 
 
-def _policy_values() -> list[tuple[str, object]]:
-    """cleanupPeriodDays from Windows policy (HKLM, then HKCU SOFTWARE\\Policies\\ClaudeCode): any string
-    value of that key holding settings JSON."""
+def _policy_values(setting: str = KEY) -> list[tuple[str, object]]:
+    """A setting from Windows policy (HKLM, then HKCU SOFTWARE\\Policies\\ClaudeCode): any string value of
+    that key holding settings JSON."""
     if sys.platform != "win32":
         return []
     import winreg
@@ -122,16 +122,17 @@ def _policy_values() -> list[tuple[str, object]]:
                     break
                 i += 1
                 if isinstance(data, str):
-                    v = _from_json(data)
+                    v = _from_json(data, setting)
                     if v is not None:
                         out.append((f"{name}\\{POLICY_KEY}\\{vname}", v))
     return out
 
 
-def managed(env: Env) -> tuple[object, str] | None:
-    """(value, where) when an organization's managed settings set cleanupPeriodDays."""
+def managed(env: Env, key: str = KEY) -> tuple[object, str] | None:
+    """(value, where) when an organization's managed settings set the key (cleanupPeriodDays unless
+    another is given)."""
     if env.kind == "windows" and sys.platform == "win32":
-        found = _policy_values()
+        found = _policy_values(key)
         if found:
             where, v = found[0]
             return v, where
@@ -141,7 +142,7 @@ def managed(env: Env) -> tuple[object, str] | None:
             text = f.read_text(encoding="utf-8-sig")
         except OSError:
             continue
-        v = _from_json(text)
+        v = _from_json(text, key)
         if v is not None:  # drop-ins come later and win
             value, where = v, str(f)
     return (value, where) if value is not None else None

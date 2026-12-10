@@ -6,6 +6,23 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-10
+
+### Added
+
+- Settings has a tab for each CLI's session settings, for Windows and each WSL distro (pick one under
+  **Environment**):
+  - **Claude Code**: how long sessions are kept (a choice from 30 days to 100 years instead of one
+    button), automatic compaction and the size it starts at, compaction when a conversation sits idle,
+    and the prompt cache (automatic, 5 minutes or 1 hour), which idle compaction depends on.
+  - **Codex**: the size it compacts at, and compaction after a reply once the context is this full.
+    Codex keeps sessions until you delete them, so there's no keep time.
+  - **Antigravity**: how many conversations it keeps, and **Delete…** for ones not used in 30 days to a
+    year. It runs Antigravity's own cleanup and asks first, with the number and size.
+
+  Nothing is written until **Save**; each file is backed up first, and values an organization sets
+  are left alone.
+
 ## [0.5.1] - 2026-12-10
 
 ### Changed
@@ -176,7 +193,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.3.2...v0.4.0

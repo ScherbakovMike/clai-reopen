@@ -50,8 +50,10 @@
     "Select all": "모두 선택",
     "select|None": "선택 해제",
     "Reopen": "다시 열기",
+    "Fork": "포크",
     "Don't offer again": "다시 제안 안 함",
     "clai-reopen now starts when you sign in (Settings turns it off).": "이제 로그인하면 clai-reopen이 시작됩니다(설정에서 끌 수 있음).",
+    "What's new": "새로운 기능",
     "Skip this version": "이 버전 건너뛰기",
     "Later": "나중에",
     "Downloading…": "다운로드 중…",
@@ -65,6 +67,7 @@
     "Look for sessions again (F5)": "세션 다시 찾기(F5)",
     "Before restart": "재시작 전",
     "All sessions": "모든 세션",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "선택한 세션의 대화를 이어받는 새 세션을 시작합니다. 원래 세션은 그대로 유지됩니다. Claude Code와 Codex만 지원합니다.",
     "Hide the selected sessions from this list": "선택한 세션을 이 목록에서 숨깁니다",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "그러면 재시작할 때마다 열려 있던 세션을 다시 열도록 제안합니다. 현재 계정에만 적용되며 관리자 권한은 필요 없습니다.",
     "Install": "설치",
@@ -84,7 +87,6 @@
     "{time} before restart": "재시작 {time} 전",
     "Not now": "지금 안 함",
     "Turn on": "켜기",
-    "What's new": "새로운 기능",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub ({size} MB) and checked against its published checksum.": "clai-reopen {version} 버전을 설치할까요?\n\nGitHub에서 다운로드({size} MB)한 후 게시된 체크섬과 대조하여 확인합니다.",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub and checked against its published checksum.": "clai-reopen {version} 버전을 설치할까요?\n\nGitHub에서 다운로드한 후 게시된 체크섬과 대조하여 확인합니다.",
     "Starting the installer…": "설치 프로그램을 시작하는 중…",
@@ -96,10 +98,20 @@
     "Still running in the menu bar: click the icon to open the window again. Quit is in its menu.": "메뉴 막대에서 계속 실행 중입니다. 아이콘을 클릭하면 창이 다시 열립니다. 종료는 아이콘 메뉴에 있습니다.",
     "Still running in the system tray: click the icon to open the window again. Quit is in its menu.": "시스템 트레이에서 계속 실행 중입니다. 아이콘을 클릭하면 창이 다시 열립니다. 종료는 아이콘 메뉴에 있습니다.",
     "Couldn't read {place}: {error}": "{place} 읽기 실패: {error}",
-    "the last {n} day": ["최근 {n}일"],
+    "the last {n} day": [
+      "최근 {n}일"
+    ],
     "Don't offer": "제안 안 함",
-    "Opening {n} session…": ["세션 {n}개를 여는 중…"],
-    "{n} session won't be offered again.": ["세션 {n}개를 더 이상 제안하지 않습니다."],
+    "Opening {n} session…": [
+      "세션 {n}개를 여는 중…"
+    ],
+    "Forking {n} session…": [
+      "세션 {n}개를 포크하는 중…"
+    ],
+    "{n} session won't be offered again.": [
+      "세션 {n}개를 더 이상 제안하지 않습니다."
+    ],
+    "Fork this session": "이 세션 포크",
     "Settings": "설정",
     "Start clai-reopen when you sign in?": "로그인할 때 clai-reopen을 시작할까요?",
     "clai-reopen {version} is available": "clai-reopen {version} 버전을 사용할 수 있습니다",
@@ -108,28 +120,47 @@
     "Installing the package (your system may ask for your password)…": "패키지 설치 중(시스템에서 비밀번호를 물을 수 있음)…",
     "Installing…": "설치 중…",
     "If the installer was cancelled, click Install to try again.": "설치 프로그램이 취소되었다면 설치를 클릭하여 다시 시도하세요.",
-    "{n} agent": ["에이전트 {n}개"],
-    "{n} place": ["환경 {n}개"],
-    "{n} status": ["상태 {n}개"],
+    "{n} agent": [
+      "에이전트 {n}개"
+    ],
+    "{n} place": [
+      "환경 {n}개"
+    ],
+    "{n} status": [
+      "상태 {n}개"
+    ],
     "Show all": "모두 표시",
     "Claude Code now keeps sessions for {duration}.": "이제 Claude Code가 세션을 {duration} 동안 보관합니다.",
     "Couldn't change how long Claude Code keeps sessions:": "Claude Code의 세션 보관 기간을 변경하지 못했습니다:",
     "{agent} was in the middle of a task": "{agent}에서 작업이 진행 중이었음",
     "resumes with: {command}": "재개 명령: {command}",
     "{n} to reopen": "다시 열 세션 {n}개",
-    "{n} match": ["{n}개 일치"],
+    "{n} match": [
+      "{n}개 일치"
+    ],
     "No matches": "일치하는 항목 없음",
     "Every session that was open before the restart is running again, or none were open. You can still reopen any session from the full list.": "재시작 전에 열려 있던 세션이 모두 다시 실행 중이거나, 열려 있던 세션이 없습니다. 전체 목록에서 어떤 세션이든 다시 열 수 있습니다.",
-    "Restarted {when} · {n} session was open": ["{when} 재시작 · 열려 있던 세션 {n}개"],
-    "Showing {shown} of {n} session from {period}": ["{period} 동안의 세션 {n}개 중 {shown}개 표시"],
-    "{n} session in {period} · {running} running now": ["{period} 동안 세션 {n}개 · 지금 {running}개 실행 중"],
+    "Restarted {when} · {n} session was open": [
+      "{when} 재시작 · 열려 있던 세션 {n}개"
+    ],
+    "Showing {shown} of {n} session from {period}": [
+      "{period} 동안의 세션 {n}개 중 {shown}개 표시"
+    ],
+    "{n} session in {period} · {running} running now": [
+      "{period} 동안 세션 {n}개 · 지금 {running}개 실행 중"
+    ],
     "Reopen {n}": "{n}개 다시 열기",
-    "Reopen {n} session": ["세션 {n}개 다시 열기"],
+    "Reopen {n} session": [
+      "세션 {n}개 다시 열기"
+    ],
     "{n} failed": "{n}개 실패",
     "skipped {n} already running": "이미 실행 중인 {n}개 건너뜀",
     "skipped {n} already reopened": "이미 다시 열린 {n}개 건너뜀",
     "held back {n}": "{n}개 보류",
-    "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": ["{places}의 세션 {n}개를 열지 않았습니다. 지금은 해당 환경을 확인할 수 없어 세션이 이미 그곳에서 실행 중일 수 있습니다. 선택된 상태로 남아 있으니 잠시 후 다시 열기를 한 번 더 시도하세요."],
+    "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
+      "{places}의 세션 {n}개를 열지 않았습니다. 지금은 해당 환경을 확인할 수 없어 세션이 이미 그곳에서 실행 중일 수 있습니다. 선택된 상태로 남아 있으니 잠시 후 다시 열기를 한 번 더 시도하세요."
+    ],
+    "skipped {n}: {tool} can't fork": "{n}개 건너뜀: {tool}은(는) 포크할 수 없음",
     "Resume command copied.": "재개 명령을 복사했습니다.",
     "Folder path copied.": "폴더 경로를 복사했습니다.",
     "Session ID copied.": "세션 ID를 복사했습니다.",
@@ -139,24 +170,51 @@
     "Downloading… {percent}%": "다운로드 중… {percent}%",
     "Could not save the settings: {error}": "설정을 저장하지 못했습니다: {error}",
     "{n} already running": "{n}개는 이미 실행 중",
-    "{who} restarted {when}. {n} session from {agents} was open in {places}.": ["{when} {who} 재시작 전에 {places}에서 {agents} 세션 {n}개가 열려 있었습니다."],
+    "{who} restarted {when}. {n} session from {agents} was open in {places}.": [
+      "{when} {who} 재시작 전에 {places}에서 {agents} 세션 {n}개가 열려 있었습니다."
+    ],
     "No sessions found yet.": "아직 찾은 세션이 없습니다.",
     "Nothing selected": "선택 항목 없음",
     "Nothing selected · double-click a session to reopen it": "선택 항목 없음 · 세션을 두 번 클릭하면 다시 열립니다",
-    "Open {n} session at once? Each one opens in its own terminal tab.": ["세션 {n}개를 한 번에 열까요? 각 세션은 별도의 터미널 탭에서 열립니다."],
+    "Open {n} session at once? Each one opens in its own terminal tab.": [
+      "세션 {n}개를 한 번에 열까요? 각 세션은 별도의 터미널 탭에서 열립니다."
+    ],
     "Opening failed.": "열지 못했습니다.",
-    "Demo mode: {n} session would open": ["데모 모드: 실제로는 세션 {n}개가 열림"],
-    "Opened {n} session": ["세션 {n}개 열림"],
+    "Demo mode: {n} session would open": [
+      "데모 모드: 실제로는 세션 {n}개가 열림"
+    ],
+    "Opened {n} session": [
+      "세션 {n}개 열림"
+    ],
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "세션 {n}개를 한 번에 포크할까요? 새 세션은 각각 별도의 터미널 탭에서 열립니다."
+    ],
+    "Forking failed.": "포크하지 못했습니다.",
+    "Demo mode: {n} session would be forked": [
+      "데모 모드: 실제로는 세션 {n}개가 포크됨"
+    ],
+    "Forked {n} session": [
+      "세션 {n}개 포크됨"
+    ],
     "Hiding the sessions failed.": "세션을 숨기지 못했습니다.",
+    "Fork this session ({tool} can't fork)": "이 세션 포크 ({tool}은(는) 지원 안 함)",
     "Update to {version}…": "{version} 버전으로 업데이트…",
     "Claude Code deletes sessions after {duration}": "Claude Code는 {duration}이 지난 세션을 삭제합니다",
-    "{n} session": ["세션 {n}개"],
-    "{n} session is hidden by the search or the filters.": ["세션 {n}개가 검색 또는 필터로 인해 숨겨져 있습니다."],
-    "{who} restarted {when}. This session was open in {places}.": ["{when} {who} 재시작 전에 {places}에서 아래 세션이 열려 있었습니다."],
+    "{n} session": [
+      "세션 {n}개"
+    ],
+    "{n} session is hidden by the search or the filters.": [
+      "세션 {n}개가 검색 또는 필터로 인해 숨겨져 있습니다."
+    ],
+    "{who} restarted {when}. This session was open in {places}.": [
+      "{when} {who} 재시작 전에 {places}에서 아래 세션이 열려 있었습니다."
+    ],
+    "list separator|, ": ", ",
     "{n} of {total} selected": "{total}개 중 {n}개 선택됨",
     "{n} of {total}": "{n}/{total}",
     "{n} selected": "{n}개 선택됨",
     "Could not open the sessions:": "세션을 열 수 없습니다:",
+    "Could not fork the sessions:": "세션을 포크할 수 없습니다:",
     "Could not save the change:": "변경 사항을 저장할 수 없습니다:",
     "Something went wrong while listing the sessions (details in the log).": "세션 목록을 만드는 중 문제가 발생했습니다(자세한 내용은 로그 참조).",
     "The scan failed: {error}": "스캔하지 못했습니다: {error}",
@@ -183,15 +241,10 @@
     "Start clai-reopen when I sign in": "로그인할 때 clai-reopen 시작",
     "Keep watching in the background": "백그라운드에서 계속 모니터링",
     "Notes which sessions are open once a minute. Recommended.": "1분마다 열려 있는 세션을 기록합니다(권장).",
+    "Keep the terminal tab open after the session ends": "세션이 끝난 후에도 터미널 탭 열어 두기",
     "Check for new versions": "새 버전 확인",
     "Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing about you.": "시작할 때와 6시간마다 GitHub에 확인하고 새 버전이 있으면 알려 줍니다. 사용자에 관한 정보는 보내지 않습니다.",
     "Check now": "지금 확인",
-    "Keep the terminal tab open after the session ends": "세션이 끝난 후에도 터미널 탭 열어 두기",
-    "Keep sessions": "세션 보관",
-    "Claude Code deletes old sessions (cleanupPeriodDays, 30 days unless set). Deleted sessions can't be reopened.": "Claude Code는 오래된 세션을 삭제합니다(cleanupPeriodDays, 설정하지 않으면 30일). 삭제된 세션은 다시 열 수 없습니다.",
-    "Ask when clai-reopen starts": "clai-reopen 시작 시 묻기",
-    "Tracking hook": "추적 훅",
-    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "선택 사항입니다. Claude 설정에 추가하는 작은 훅이 세션의 시작과 종료를 기록하므로, 직접 닫은 세션은 제안되지 않습니다. 이 훅이 없어도 감지는 작동합니다.",
     "Automatic": "자동",
     "Console window": "콘솔 창",
     "clai-reopen settings (demo: not saved)": "clai-reopen 설정(데모: 저장 안 됨)",
@@ -199,17 +252,12 @@
     "Show an icon in the menu bar": "메뉴 막대에 아이콘 표시",
     "Show an icon in the system tray": "시스템 트레이에 아이콘 표시",
     "Checking…": "확인 중…",
-    "Claude Code reads it the next time it starts.": "Claude Code를 다음에 시작할 때 적용됩니다.",
-    "It applies to sessions started from now on.": "지금부터 시작하는 세션에 적용됩니다.",
     "Demo mode: settings are not saved.": "데모 모드: 설정이 저장되지 않습니다.",
     "Save": "저장",
     "Cancel": "취소",
     "Website": "웹사이트",
     "Source code on GitHub": "GitHub의 소스 코드",
     "Report a problem": "문제 보고",
-    "installed": "설치됨",
-    "not installed": "설치 안 됨",
-    "Remove": "제거",
     "Language": "언어",
     "Theme": "테마",
     "The theme applies the next time the window opens.": "테마는 다음에 창을 열 때 적용됩니다.",
@@ -219,13 +267,68 @@
     "Made by": "제작:",
     "Enter a number of hours from {min} to {max}.": "{min}~{max} 사이의 시간을 숫자로 입력하세요.",
     "clai-reopen starts when you sign in, from your next sign-in on.": "다음 로그인부터 로그인할 때 clai-reopen이 시작됩니다.",
-    "Environments with Claude Code appear here once the first scan has finished.": "첫 스캔이 끝나면 Claude Code가 있는 환경이 여기에 표시됩니다.",
-    "Environments appear here once the first scan has finished.": "첫 스캔이 끝나면 환경이 여기에 표시됩니다.",
+    "Some settings were not changed:": "일부 설정을 변경하지 못했습니다:",
     "Couldn't check: {error}": "확인하지 못했습니다: {error}",
     "free and open source (MIT license)": "무료 오픈 소스(MIT 라이선스)",
     "Startup at sign-in: {error}": "로그인 시 자동 시작: {error}",
     "You have the latest version ({version}).": "최신 버전({version})을 사용 중입니다.",
     "Version {version} is available: it's offered at the top of the window.": "{version} 버전을 사용할 수 있습니다. 창 위쪽에서 설치할 수 있습니다.",
+    "set by your organization": "조직에서 설정됨",
+    "Antigravity keeps every conversation until you delete it.": "Antigravity는 삭제하기 전까지 모든 대화를 보관합니다.",
+    "{count} tokens": "{count} 토큰",
+    "Ask when clai-reopen starts": "clai-reopen 시작 시 묻기",
+    "When clai-reopen starts, offer to keep sessions for 100 years if Claude Code would delete them sooner.": "clai-reopen이 시작될 때, Claude Code가 세션을 100년보다 일찍 삭제하도록 설정되어 있으면 100년 동안 보관하도록 제안합니다.",
+    "Compaction": "대화 압축",
+    "Compacting replaces the older part of a long conversation with a summary, so the session can go on.": "압축은 긴 대화의 앞부분을 요약으로 바꿔 세션을 계속 이어갈 수 있게 합니다.",
+    "Compact automatically": "자동으로 압축",
+    "When the conversation reaches the size below.": "대화가 아래 크기에 도달하면 압축합니다.",
+    "Compact at": "압축할 크기",
+    "Compact when idle": "유휴 시 압축",
+    "After about an hour without a message, a conversation of 200K tokens or more is compacted, so your next message doesn't send it all again. Claude Code sets the hour, and it needs the 1-hour prompt cache.": "메시지 없이 약 1시간이 지나면 200K 토큰 이상인 대화를 압축하여, 다음 메시지에서 대화 전체를 다시 보내지 않게 합니다. 이 시간은 Claude Code가 정하며, 1시간 프롬프트 캐시가 필요합니다.",
+    "Prompt cache": "프롬프트 캐시",
+    "Automatic is 1 hour with a Claude subscription and 5 minutes with an API key. With an API key, the 1-hour cache costs more to write.": "자동으로 두면 Claude 구독에서는 1시간, API 키에서는 5분입니다. API 키를 사용하면 1시간 캐시는 쓰기 비용이 더 듭니다.",
+    "Tracking hook": "추적 훅",
+    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "선택 사항입니다. Claude 설정에 추가하는 작은 훅이 세션의 시작과 종료를 기록하므로, 직접 닫은 세션은 제안되지 않습니다. 이 훅이 없어도 감지는 작동합니다.",
+    "Keep sessions": "세션 보관",
+    "Codex keeps sessions until you delete them (codex delete) or archive them (codex archive), so there's nothing to set.": "Codex는 세션을 삭제(codex delete)하거나 아카이브(codex archive)할 때까지 보관하므로 설정할 항목이 없습니다.",
+    "Codex compacts a conversation by its size only, never because the session is idle.": "Codex는 대화 크기만을 기준으로 압축하며, 세션이 유휴 상태라는 이유로 압축하지는 않습니다.",
+    "Automatic is 90% of the model's context. Codex never waits longer than that.": "자동으로 두면 모델 컨텍스트의 90%입니다. Codex는 그 이상 기다리지 않습니다.",
+    "Compact after a reply": "응답 후 압축",
+    "When a reply leaves the context at least this full, Codex compacts it before your next message.": "응답 후 컨텍스트가 이 비율 이상 차 있으면 Codex가 다음 메시지 전에 압축합니다.",
+    "Keep conversations": "대화 보관",
+    "Delete…": "삭제…",
+    "Delete conversations not used in": "다음 기간 동안 사용하지 않은 대화 삭제",
+    "Antigravity compacts a conversation when it nears the model's context limit, and /compact does it at once. There's no setting for it.": "Antigravity는 대화가 모델의 컨텍스트 한도에 가까워지면 압축하며, /compact로 즉시 압축할 수도 있습니다. 이에 대한 설정은 없습니다.",
+    "Claude Code deletes sessions older than this. Deleted sessions can't be reopened.": "Claude Code는 이 기간보다 오래된 세션을 삭제합니다. 삭제된 세션은 다시 열 수 없습니다.",
+    "Keep for": "보관 기간",
+    "Environments with Claude Code appear here once the first scan has finished.": "첫 스캔이 끝나면 Claude Code가 있는 환경이 여기에 표시됩니다.",
+    "It applies to sessions started from now on.": "지금부터 시작하는 세션에 적용됩니다.",
+    "Environments with Codex appear here once the first scan has finished.": "첫 스캔이 끝나면 Codex가 있는 환경이 여기에 표시됩니다.",
+    "Environments with Antigravity appear here once the first scan has finished.": "첫 스캔이 끝나면 Antigravity가 있는 환경이 여기에 표시됩니다.",
+    "5 minutes": "5분",
+    "1 hour": "1시간",
+    "installed": "설치됨",
+    "not installed": "설치 안 됨",
+    "Remove": "제거",
+    "Your Codex profile “{name}” sets its own value, and that one applies.": "Codex 프로필 ‘{name}’에 별도의 값이 설정되어 있어 그 값이 적용됩니다.",
+    "Delete {n} conversation not used in {duration} ({size}) in {env}?": [
+      "{env}에서 {duration} 동안 사용하지 않은 대화 {n}개({size})를 삭제할까요?"
+    ],
+    "Deleting…": "삭제 중…",
+    "Off": "사용 안 함",
+    "Uses Antigravity's own cleanup (agy conversations clean). Conversations open in Antigravity are skipped. Deleted conversations can't be reopened.": "Antigravity 자체 정리 기능(agy conversations clean)을 사용합니다. Antigravity에서 열려 있는 대화는 건너뜁니다. 삭제된 대화는 다시 열 수 없습니다.",
+    "{n} conversation is kept here.": [
+      "이 환경에 대화 {n}개가 보관되어 있습니다."
+    ],
+    "Deleted conversations can't be reopened.": "삭제된 대화는 다시 열 수 없습니다.",
+    "Environment": "환경",
+    "{duration} (default)": "{duration}(기본값)",
+    "/autocompact set {value} for {model}, which applies to it.": "/autocompact에서 {model}에 설정한 값({value})이 해당 모델에 적용됩니다.",
+    "Run clai-reopen in {env} to delete its conversations.": "{env}의 대화를 삭제하려면 해당 환경에서 clai-reopen을 실행하세요.",
+    "Deleted {n} conversation.": [
+      "대화 {n}개를 삭제했습니다."
+    ],
+    "Nothing to delete: every conversation was used in the last {duration}.": "삭제할 대화가 없습니다. 모든 대화가 최근 {duration} 이내에 사용되었습니다.",
     "note: disableAllHooks is true in this file, so hooks will not run": "참고: 이 파일에서 disableAllHooks가 true이므로 훅이 실행되지 않습니다",
     "installed in {path} (backup: {file})": "{path}에 설치됨(백업: {file})",
     "installed in {path}": "{path}에 설치됨",
@@ -237,7 +340,6 @@
     "cannot read {path}: {error}": "{path} 읽기 실패: {error}",
     "{path} is not valid JSON; not touching it ({error})": "{path}: 올바른 JSON이 아니므로 변경하지 않습니다({error})",
     "{path}: hooks.{event} is not a list; not touching it": "{path}: hooks.{event} 값이 목록이 아니므로 변경하지 않습니다",
-    "list separator|, ": ", ",
     "month|Jan": "1월",
     "month|Feb": "2월",
     "month|Mar": "3월",
@@ -253,15 +355,25 @@
     "{day} {month} {year}": "{year}년 {month} {day}일",
     "{items} and {last}": "{items} 및 {last}",
     "{day} {month}": "{month} {day}일",
+    "Fork: {title}": "포크: {title}",
     "settings.json can't be read": "settings.json을 읽을 수 없음",
-    "{n} day": ["{n}일"],
+    "{n} day": [
+      "{n}일"
+    ],
     "Claude Code now keeps sessions for {duration} ({path})": "이제 Claude Code가 세션을 {duration} 동안 보관합니다({path})",
-    "{n} year": ["{n}년"],
+    "{n} year": [
+      "{n}년"
+    ],
     "Claude Code now keeps sessions for {duration} ({path}); backup: {file}": "이제 Claude Code가 세션을 {duration} 동안 보관합니다({path}). 백업: {file}",
     "{duration} (Claude Code's default)": "{duration}(Claude Code 기본값)",
     "{duration}, set by your organization": "{duration}(조직에서 설정)",
     "not a valid number of days ({value})": "올바른 일수가 아님({value})",
     "Windows (host)": "Windows(호스트)",
+    "clai-reopen can't run Antigravity in {env} from here.": "clai-reopen은 여기에서 {env}의 Antigravity를 실행할 수 없습니다.",
+    "Antigravity stopped with an error: {error}": "Antigravity가 오류로 중단되었습니다: {error}",
+    "{path} was not changed: {error}": "{path} 파일을 변경하지 못했습니다: {error}",
+    "Couldn't run Antigravity: {error}": "Antigravity를 실행하지 못했습니다: {error}",
+    "Antigravity's answer wasn't understood: {output}": "Antigravity의 응답을 해석하지 못했습니다: {output}",
     "Open {app}": "{app} 열기",
     "Quit {app}": "{app} 종료",
     "Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`), or download the new version from the release page.": "설치한 방법으로 업데이트하세요: `pipx upgrade clai-reopen`(또는 `uv tool upgrade clai-reopen`). 또는 릴리스 페이지에서 새 버전을 다운로드하세요.",
@@ -304,18 +416,6 @@
     "{file} contains an unexpected entry: {path}": "{file}에 예상하지 못한 항목이 있습니다: {path}",
     "{n}s": "{n}초",
     "{n} min": "{n}분",
-    "{n} h": "{n}시간",
-    "Fork": "포크",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "선택한 세션의 대화를 이어받는 새 세션을 시작합니다. 원래 세션은 그대로 유지됩니다. Claude Code와 Codex만 지원합니다.",
-    "Forking {n} session…": ["세션 {n}개를 포크하는 중…"],
-    "Fork this session": "이 세션 포크",
-    "skipped {n}: {tool} can't fork": "{n}개 건너뜀: {tool}은(는) 포크할 수 없음",
-    "Fork {n} session at once? Each fork opens in its own terminal tab.": ["세션 {n}개를 한 번에 포크할까요? 새 세션은 각각 별도의 터미널 탭에서 열립니다."],
-    "Forking failed.": "포크하지 못했습니다.",
-    "Demo mode: {n} session would be forked": ["데모 모드: 실제로는 세션 {n}개가 포크됨"],
-    "Forked {n} session": ["세션 {n}개 포크됨"],
-    "Fork this session ({tool} can't fork)": "이 세션 포크 ({tool}은(는) 지원 안 함)",
-    "Could not fork the sessions:": "세션을 포크할 수 없습니다:",
-    "Fork: {title}": "포크: {title}"
+    "{n} h": "{n}시간"
   }
 }

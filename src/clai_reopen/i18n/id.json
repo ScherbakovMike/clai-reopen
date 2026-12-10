@@ -50,8 +50,10 @@
     "Select all": "Pilih semua",
     "select|None": "Tidak ada",
     "Reopen": "Buka ulang",
+    "Fork": "Cabangkan",
     "Don't offer again": "Jangan tawarkan lagi",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen kini dijalankan saat Anda masuk (matikan di Pengaturan).",
+    "What's new": "Apa yang baru",
     "Skip this version": "Lewati versi ini",
     "Later": "Nanti",
     "Downloading…": "Mengunduh…",
@@ -65,6 +67,7 @@
     "Look for sessions again (F5)": "Cari sesi lagi (F5)",
     "Before restart": "Sebelum mulai ulang",
     "All sessions": "Semua sesi",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Mulai sesi baru yang melanjutkan percakapan sesi yang dipilih. Sesi aslinya tetap seperti semula. Hanya Claude Code dan Codex.",
     "Hide the selected sessions from this list": "Sembunyikan sesi yang dipilih dari daftar ini",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "Lalu setiap kali komputer dimulai ulang, clai-reopen menawarkan untuk membuka ulang sesi yang sebelumnya terbuka. Hanya untuk akun Anda: tidak perlu hak admin.",
     "Install": "Instal",
@@ -84,7 +87,6 @@
     "{time} before restart": "{time} sebelum mulai ulang",
     "Not now": "Tidak sekarang",
     "Turn on": "Aktifkan",
-    "What's new": "Apa yang baru",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub ({size} MB) and checked against its published checksum.": "Instal clai-reopen {version}?\n\nVersi ini diunduh dari GitHub ({size} MB) dan dicocokkan dengan checksum yang dipublikasikan.",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub and checked against its published checksum.": "Instal clai-reopen {version}?\n\nVersi ini diunduh dari GitHub dan dicocokkan dengan checksum yang dipublikasikan.",
     "Starting the installer…": "Memulai penginstal…",
@@ -103,9 +105,13 @@
     "Opening {n} session…": [
       "Membuka {n} sesi…"
     ],
+    "Forking {n} session…": [
+      "Mencabangkan {n} sesi…"
+    ],
     "{n} session won't be offered again.": [
       "{n} sesi tidak akan ditawarkan lagi."
     ],
+    "Fork this session": "Cabangkan sesi ini",
     "Settings": "Pengaturan",
     "Start clai-reopen when you sign in?": "Jalankan clai-reopen saat Anda masuk?",
     "clai-reopen {version} is available": "clai-reopen {version} tersedia",
@@ -154,6 +160,7 @@
     "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
       "{n} sesi di {places} tidak dibuka: lingkungan tersebut tidak dapat diperiksa saat ini, jadi sesi mungkin sudah berjalan di sana. Sesi tetap dipilih; tunggu sebentar, lalu klik Buka ulang lagi."
     ],
+    "skipped {n}: {tool} can't fork": "{n} dilewati karena {tool} tidak bisa mencabangkan",
     "Resume command copied.": "Perintah untuk melanjutkan disalin.",
     "Folder path copied.": "Jalur folder disalin.",
     "Session ID copied.": "ID sesi disalin.",
@@ -179,7 +186,18 @@
     "Opened {n} session": [
       "{n} sesi dibuka"
     ],
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "Cabangkan {n} sesi sekaligus? Masing-masing sesi baru terbuka di tab terminalnya sendiri."
+    ],
+    "Forking failed.": "Gagal mencabangkan.",
+    "Demo mode: {n} session would be forked": [
+      "Mode demo: {n} sesi akan dicabangkan"
+    ],
+    "Forked {n} session": [
+      "{n} sesi dicabangkan"
+    ],
     "Hiding the sessions failed.": "Gagal menyembunyikan sesi.",
+    "Fork this session ({tool} can't fork)": "Cabangkan sesi ini ({tool} tidak mendukung)",
     "Update to {version}…": "Perbarui ke {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code menghapus sesi setelah {duration}",
     "{n} session": [
@@ -191,10 +209,12 @@
     "{who} restarted {when}. This session was open in {places}.": [
       "{who} dimulai ulang {when}. Saat itu sesi berikut sedang terbuka di {places}."
     ],
+    "list separator|, ": ", ",
     "{n} of {total} selected": "{n} dari {total} dipilih",
     "{n} of {total}": "{n} dari {total}",
     "{n} selected": "{n} dipilih",
     "Could not open the sessions:": "Tidak dapat membuka sesi:",
+    "Could not fork the sessions:": "Tidak dapat mencabangkan sesi:",
     "Could not save the change:": "Tidak dapat menyimpan perubahan:",
     "Something went wrong while listing the sessions (details in the log).": "Terjadi kesalahan saat menampilkan daftar sesi (detail ada di log).",
     "The scan failed: {error}": "Pemindaian gagal: {error}",
@@ -221,15 +241,10 @@
     "Start clai-reopen when I sign in": "Jalankan clai-reopen saat saya masuk",
     "Keep watching in the background": "Terus memantau di latar belakang",
     "Notes which sessions are open once a minute. Recommended.": "Mencatat sesi yang terbuka setiap menit. Disarankan.",
+    "Keep the terminal tab open after the session ends": "Biarkan tab terminal terbuka setelah sesi berakhir",
     "Check for new versions": "Periksa versi baru",
     "Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing about you.": "Memeriksa GitHub saat mulai dan setiap 6 jam, lalu menawarkan versi baru. Tidak mengirim data apa pun tentang Anda.",
     "Check now": "Periksa sekarang",
-    "Keep the terminal tab open after the session ends": "Biarkan tab terminal terbuka setelah sesi berakhir",
-    "Keep sessions": "Penyimpanan sesi",
-    "Claude Code deletes old sessions (cleanupPeriodDays, 30 days unless set). Deleted sessions can't be reopened.": "Claude Code menghapus sesi lama (cleanupPeriodDays, 30 hari jika tidak diatur). Sesi yang dihapus tidak dapat dibuka ulang.",
-    "Ask when clai-reopen starts": "Tanyakan saat clai-reopen dimulai",
-    "Tracking hook": "Hook pelacak",
-    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "Opsional. Sebuah hook kecil di pengaturan Claude mencatat kapan sesi dimulai dan berakhir, sehingga sesi yang Anda tutup sendiri tidak pernah ditawarkan. Deteksi tetap berfungsi tanpanya.",
     "Automatic": "Otomatis",
     "Console window": "Jendela konsol",
     "clai-reopen settings (demo: not saved)": "Pengaturan clai-reopen (demo: tidak disimpan)",
@@ -237,17 +252,12 @@
     "Show an icon in the menu bar": "Tampilkan ikon di bar menu",
     "Show an icon in the system tray": "Tampilkan ikon di baki sistem",
     "Checking…": "Memeriksa…",
-    "Claude Code reads it the next time it starts.": "Claude Code membacanya saat dijalankan berikutnya.",
-    "It applies to sessions started from now on.": "Perubahan ini berlaku untuk sesi yang dimulai setelah ini.",
     "Demo mode: settings are not saved.": "Mode demo: pengaturan tidak disimpan.",
     "Save": "Simpan",
     "Cancel": "Batal",
     "Website": "Situs web",
     "Source code on GitHub": "Kode sumber di GitHub",
     "Report a problem": "Laporkan masalah",
-    "installed": "terinstal",
-    "not installed": "tidak terinstal",
-    "Remove": "Hapus",
     "Language": "Bahasa",
     "Theme": "Tema",
     "The theme applies the next time the window opens.": "Tema diterapkan saat jendela dibuka berikutnya.",
@@ -257,13 +267,68 @@
     "Made by": "Dibuat oleh",
     "Enter a number of hours from {min} to {max}.": "Masukkan jumlah jam dari {min} hingga {max}.",
     "clai-reopen starts when you sign in, from your next sign-in on.": "clai-reopen akan dijalankan saat Anda masuk, mulai dari saat masuk berikutnya.",
-    "Environments with Claude Code appear here once the first scan has finished.": "Lingkungan dengan Claude Code akan muncul di sini setelah pemindaian pertama selesai.",
-    "Environments appear here once the first scan has finished.": "Lingkungan akan muncul di sini setelah pemindaian pertama selesai.",
+    "Some settings were not changed:": "Beberapa pengaturan tidak berhasil diubah:",
     "Couldn't check: {error}": "Tidak dapat memeriksa: {error}",
     "free and open source (MIT license)": "gratis dan sumber terbuka (lisensi MIT)",
     "Startup at sign-in: {error}": "Mulai otomatis saat masuk: {error}",
     "You have the latest version ({version}).": "Anda menggunakan versi terbaru ({version}).",
     "Version {version} is available: it's offered at the top of the window.": "Versi {version} tersedia: tawarannya ada di bagian atas jendela.",
+    "set by your organization": "diatur oleh organisasi Anda",
+    "Antigravity keeps every conversation until you delete it.": "Antigravity menyimpan setiap percakapan sampai Anda menghapusnya.",
+    "{count} tokens": "{count} token",
+    "Ask when clai-reopen starts": "Tanyakan saat clai-reopen dimulai",
+    "When clai-reopen starts, offer to keep sessions for 100 years if Claude Code would delete them sooner.": "Saat clai-reopen dimulai, tawarkan untuk menyimpan sesi selama 100 tahun jika Claude Code akan menghapusnya lebih cepat.",
+    "Compaction": "Pemadatan",
+    "Compacting replaces the older part of a long conversation with a summary, so the session can go on.": "Pemadatan mengganti bagian lama dari percakapan yang panjang dengan ringkasan, sehingga sesi dapat dilanjutkan.",
+    "Compact automatically": "Padatkan otomatis",
+    "When the conversation reaches the size below.": "Saat percakapan mencapai ukuran di bawah ini.",
+    "Compact at": "Batas pemadatan",
+    "Compact when idle": "Padatkan saat tidak aktif",
+    "After about an hour without a message, a conversation of 200K tokens or more is compacted, so your next message doesn't send it all again. Claude Code sets the hour, and it needs the 1-hour prompt cache.": "Setelah sekitar satu jam tanpa pesan, percakapan berukuran 200K token atau lebih akan dipadatkan, sehingga pesan berikutnya tidak perlu mengirim ulang semuanya. Durasi satu jam ini ditentukan oleh Claude Code, dan fitur ini memerlukan cache prompt 1 jam.",
+    "Prompt cache": "Cache prompt",
+    "Automatic is 1 hour with a Claude subscription and 5 minutes with an API key. With an API key, the 1-hour cache costs more to write.": "Otomatis berarti 1 jam dengan langganan Claude dan 5 menit dengan kunci API. Dengan kunci API, menulis ke cache 1 jam lebih mahal.",
+    "Tracking hook": "Hook pelacak",
+    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "Opsional. Sebuah hook kecil di pengaturan Claude mencatat kapan sesi dimulai dan berakhir, sehingga sesi yang Anda tutup sendiri tidak pernah ditawarkan. Deteksi tetap berfungsi tanpanya.",
+    "Keep sessions": "Penyimpanan sesi",
+    "Codex keeps sessions until you delete them (codex delete) or archive them (codex archive), so there's nothing to set.": "Codex menyimpan sesi sampai Anda menghapusnya (codex delete) atau mengarsipkannya (codex archive), jadi tidak ada yang perlu diatur.",
+    "Codex compacts a conversation by its size only, never because the session is idle.": "Codex memadatkan percakapan hanya berdasarkan ukurannya, tidak pernah karena sesi sedang tidak aktif.",
+    "Automatic is 90% of the model's context. Codex never waits longer than that.": "Otomatis berarti 90% dari konteks model. Codex tidak pernah menunggu lebih lama dari itu.",
+    "Compact after a reply": "Padatkan setelah balasan",
+    "When a reply leaves the context at least this full, Codex compacts it before your next message.": "Jika setelah balasan konteks terisi setidaknya sebanyak ini, Codex memadatkannya sebelum pesan Anda berikutnya.",
+    "Keep conversations": "Penyimpanan percakapan",
+    "Delete…": "Hapus…",
+    "Delete conversations not used in": "Hapus percakapan yang tidak digunakan selama",
+    "Antigravity compacts a conversation when it nears the model's context limit, and /compact does it at once. There's no setting for it.": "Antigravity memadatkan percakapan saat mendekati batas konteks model, dan /compact langsung melakukannya. Tidak ada pengaturan untuk ini.",
+    "Claude Code deletes sessions older than this. Deleted sessions can't be reopened.": "Claude Code menghapus sesi yang lebih lama dari ini. Sesi yang dihapus tidak dapat dibuka ulang.",
+    "Keep for": "Simpan selama",
+    "Environments with Claude Code appear here once the first scan has finished.": "Lingkungan dengan Claude Code akan muncul di sini setelah pemindaian pertama selesai.",
+    "It applies to sessions started from now on.": "Perubahan ini berlaku untuk sesi yang dimulai setelah ini.",
+    "Environments with Codex appear here once the first scan has finished.": "Lingkungan dengan Codex akan muncul di sini setelah pemindaian pertama selesai.",
+    "Environments with Antigravity appear here once the first scan has finished.": "Lingkungan dengan Antigravity akan muncul di sini setelah pemindaian pertama selesai.",
+    "5 minutes": "5 menit",
+    "1 hour": "1 jam",
+    "installed": "terinstal",
+    "not installed": "tidak terinstal",
+    "Remove": "Hapus",
+    "Your Codex profile “{name}” sets its own value, and that one applies.": "Profil Codex Anda “{name}” menetapkan nilainya sendiri, dan nilai itulah yang berlaku.",
+    "Delete {n} conversation not used in {duration} ({size}) in {env}?": [
+      "Hapus {n} percakapan ({size}) yang tidak digunakan selama {duration} di {env}?"
+    ],
+    "Deleting…": "Menghapus…",
+    "Off": "Nonaktif",
+    "Uses Antigravity's own cleanup (agy conversations clean). Conversations open in Antigravity are skipped. Deleted conversations can't be reopened.": "Menggunakan pembersihan bawaan Antigravity (agy conversations clean). Percakapan yang sedang terbuka di Antigravity dilewati. Percakapan yang dihapus tidak dapat dibuka ulang.",
+    "{n} conversation is kept here.": [
+      "{n} percakapan tersimpan di lingkungan ini."
+    ],
+    "Deleted conversations can't be reopened.": "Percakapan yang dihapus tidak dapat dibuka ulang.",
+    "Environment": "Lingkungan",
+    "{duration} (default)": "{duration} (bawaan)",
+    "/autocompact set {value} for {model}, which applies to it.": "/autocompact menetapkan {value} untuk {model}, dan nilai itulah yang berlaku.",
+    "Run clai-reopen in {env} to delete its conversations.": "Jalankan clai-reopen di {env} untuk menghapus percakapan di sana.",
+    "Deleted {n} conversation.": [
+      "{n} percakapan dihapus."
+    ],
+    "Nothing to delete: every conversation was used in the last {duration}.": "Tidak ada yang perlu dihapus: semua percakapan digunakan dalam {duration} terakhir.",
     "note: disableAllHooks is true in this file, so hooks will not run": "catatan: disableAllHooks bernilai true di file ini, jadi hook tidak akan berjalan",
     "installed in {path} (backup: {file})": "diinstal di {path} (cadangan: {file})",
     "installed in {path}": "diinstal di {path}",
@@ -275,7 +340,6 @@
     "cannot read {path}: {error}": "tidak dapat membaca {path}: {error}",
     "{path} is not valid JSON; not touching it ({error})": "{path} bukan JSON yang valid; file tidak diubah ({error})",
     "{path}: hooks.{event} is not a list; not touching it": "{path}: hooks.{event} bukan daftar; file tidak diubah",
-    "list separator|, ": ", ",
     "month|Jan": "Jan",
     "month|Feb": "Feb",
     "month|Mar": "Mar",
@@ -291,6 +355,7 @@
     "{day} {month} {year}": "{day} {month} {year}",
     "{items} and {last}": "{items} dan {last}",
     "{day} {month}": "{day} {month}",
+    "Fork: {title}": "Cabang: {title}",
     "settings.json can't be read": "settings.json tidak dapat dibaca",
     "{n} day": [
       "{n} hari"
@@ -304,6 +369,11 @@
     "{duration}, set by your organization": "{duration}, diatur oleh organisasi Anda",
     "not a valid number of days ({value})": "bukan jumlah hari yang valid ({value})",
     "Windows (host)": "Windows (host)",
+    "clai-reopen can't run Antigravity in {env} from here.": "clai-reopen tidak dapat menjalankan Antigravity di {env} dari sini.",
+    "Antigravity stopped with an error: {error}": "Antigravity berhenti dengan kesalahan: {error}",
+    "{path} was not changed: {error}": "{path} tidak diubah: {error}",
+    "Couldn't run Antigravity: {error}": "Tidak dapat menjalankan Antigravity: {error}",
+    "Antigravity's answer wasn't understood: {output}": "Jawaban Antigravity tidak dapat dipahami: {output}",
     "Open {app}": "Buka {app}",
     "Quit {app}": "Keluar dari {app}",
     "Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`), or download the new version from the release page.": "Perbarui dengan cara yang sama seperti saat Anda menginstalnya: `pipx upgrade clai-reopen` (atau `uv tool upgrade clai-reopen`), atau unduh versi baru dari halaman rilis.",
@@ -346,26 +416,6 @@
     "{file} contains an unexpected entry: {path}": "{file} berisi entri yang tidak terduga: {path}",
     "{n}s": "{n} dtk",
     "{n} min": "{n} mnt",
-    "{n} h": "{n} jam",
-    "Fork": "Cabangkan",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Mulai sesi baru yang melanjutkan percakapan sesi yang dipilih. Sesi aslinya tetap seperti semula. Hanya Claude Code dan Codex.",
-    "Forking {n} session…": [
-      "Mencabangkan {n} sesi…"
-    ],
-    "Fork this session": "Cabangkan sesi ini",
-    "skipped {n}: {tool} can't fork": "{n} dilewati karena {tool} tidak bisa mencabangkan",
-    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
-      "Cabangkan {n} sesi sekaligus? Masing-masing sesi baru terbuka di tab terminalnya sendiri."
-    ],
-    "Forking failed.": "Gagal mencabangkan.",
-    "Demo mode: {n} session would be forked": [
-      "Mode demo: {n} sesi akan dicabangkan"
-    ],
-    "Forked {n} session": [
-      "{n} sesi dicabangkan"
-    ],
-    "Fork this session ({tool} can't fork)": "Cabangkan sesi ini ({tool} tidak mendukung)",
-    "Could not fork the sessions:": "Tidak dapat mencabangkan sesi:",
-    "Fork: {title}": "Cabang: {title}"
+    "{n} h": "{n} jam"
   }
 }

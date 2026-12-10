@@ -131,6 +131,25 @@ Claude Code → **Ask when clai-reopen starts**). **Keep 100 years** sets `clean
 user's file. Project settings (`.claude/settings.json` inside a project) can set their own value for
 that project; clai-reopen doesn't look at those.
 
+## Each CLI's session settings
+
+Settings has a tab per CLI, for one environment at a time (Windows, each WSL distro). Changes are
+written when Settings is saved; values that are the CLI's default are removed instead of written.
+
+- **Claude Code** (`settings.json`): `cleanupPeriodDays`, `autoCompactEnabled`, `autoCompactWindow`
+  (100K tokens or more), `idleCompaction` and `promptCacheTtl` (`5m` or `1h`). Idle compaction runs
+  about an hour after the last message, for a conversation of 200K tokens or more, and only with the
+  1-hour prompt cache (the default with a Claude subscription; with an API key it is 5 minutes unless
+  set). The hour can't be changed. `/autocompact` stores a window per model under `modelSettings`,
+  which wins for that model; the tab says when there is one.
+- **Codex** (`config.toml`): `model_auto_compact_token_limit` (unset: 90% of the context) and
+  `model_post_turn_compact_threshold_percent`. Codex keeps sessions until `codex delete` or
+  `codex archive`, and has no idle compaction.
+- **Antigravity**: no settings for either. It keeps every conversation (since agy 1.5.15) and compacts
+  near the model's context limit. The tab counts the conversations and can run
+  `agy conversations clean --older-than <N>d`, which goes by each conversation's last change and skips
+  ones open in Antigravity.
+
 ## The restart point (epoch)
 
 "Before the restart" means before the start of the current epoch:

@@ -50,8 +50,10 @@
     "Select all": "すべて選択",
     "select|None": "選択解除",
     "Reopen": "再度開く",
+    "Fork": "フォーク",
     "Don't offer again": "今後は提案しない",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen はサインイン時に起動するようになりました（[設定] でオフにできます）。",
+    "What's new": "更新内容",
     "Skip this version": "このバージョンをスキップ",
     "Later": "後で",
     "Downloading…": "ダウンロード中…",
@@ -65,6 +67,7 @@
     "Look for sessions again (F5)": "セッションを再検索 (F5)",
     "Before restart": "再起動前",
     "All sessions": "すべてのセッション",
+    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "選択したセッションの会話を引き継いだ新しいセッションを開始します。元のセッションはそのまま残ります。Claude Code と Codex のみ。",
     "Hide the selected sessions from this list": "選択したセッションをこの一覧から非表示にします",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "再起動のたびに、開いていたセッションを再度開くよう提案します。お使いのアカウントだけの設定で、管理者権限は不要です。",
     "Install": "インストール",
@@ -84,7 +87,6 @@
     "{time} before restart": "再起動の {time}前",
     "Not now": "今はしない",
     "Turn on": "オンにする",
-    "What's new": "更新内容",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub ({size} MB) and checked against its published checksum.": "clai-reopen {version} をインストールしますか？\n\nGitHub からダウンロードし（{size} MB）、公開されているチェックサムで検証します。",
     "Install clai-reopen {version}?\n\nIt is downloaded from GitHub and checked against its published checksum.": "clai-reopen {version} をインストールしますか？\n\nGitHub からダウンロードし、公開されているチェックサムで検証します。",
     "Starting the installer…": "インストーラーを起動中…",
@@ -103,9 +105,13 @@
     "Opening {n} session…": [
       "{n} 件のセッションを開いています…"
     ],
+    "Forking {n} session…": [
+      "{n} 件のセッションをフォークしています…"
+    ],
     "{n} session won't be offered again.": [
       "{n} 件のセッションは今後提案されません。"
     ],
+    "Fork this session": "このセッションをフォーク",
     "Settings": "設定",
     "Start clai-reopen when you sign in?": "サインイン時に clai-reopen を起動しますか？",
     "clai-reopen {version} is available": "clai-reopen {version} が利用可能です",
@@ -154,6 +160,7 @@
     "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
       "{places} の {n} 件のセッションは開きませんでした。この環境を今は確認できず、セッションが既にそこで実行中の可能性があるためです。選択はそのまま残ります。しばらくしてからもう一度 [再度開く] をお試しください。"
     ],
+    "skipped {n}: {tool} can't fork": "{n} 件をスキップ: {tool} はフォークできません",
     "Resume command copied.": "再開コマンドをコピーしました。",
     "Folder path copied.": "フォルダーのパスをコピーしました。",
     "Session ID copied.": "セッション ID をコピーしました。",
@@ -179,7 +186,18 @@
     "Opened {n} session": [
       "{n} 件のセッションを開きました"
     ],
+    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
+      "{n} 件のセッションを一度にフォークしますか？それぞれ別のターミナルタブで開きます。"
+    ],
+    "Forking failed.": "フォークできませんでした。",
+    "Demo mode: {n} session would be forked": [
+      "デモモード: {n} 件のセッションがフォークされます"
+    ],
+    "Forked {n} session": [
+      "{n} 件のセッションをフォークしました"
+    ],
     "Hiding the sessions failed.": "セッションを非表示にできませんでした。",
+    "Fork this session ({tool} can't fork)": "このセッションをフォーク ({tool} は非対応)",
     "Update to {version}…": "{version} に更新…",
     "Claude Code deletes sessions after {duration}": "Claude Code は {duration}が経過したセッションを削除します",
     "{n} session": [
@@ -191,10 +209,12 @@
     "{who} restarted {when}. This session was open in {places}.": [
       "{who} は{when} に再起動しました。以下のセッションが {places} で開いていました。"
     ],
+    "list separator|, ": "、",
     "{n} of {total} selected": "{total} 件中 {n} 件を選択",
     "{n} of {total}": "{n}/{total}",
     "{n} selected": "{n} 件を選択",
     "Could not open the sessions:": "セッションを開けませんでした:",
+    "Could not fork the sessions:": "セッションをフォークできませんでした:",
     "Could not save the change:": "変更を保存できませんでした:",
     "Something went wrong while listing the sessions (details in the log).": "セッションの一覧作成中に問題が発生しました（詳細はログを参照）。",
     "The scan failed: {error}": "スキャンに失敗しました: {error}",
@@ -221,15 +241,10 @@
     "Start clai-reopen when I sign in": "サインイン時に clai-reopen を起動",
     "Keep watching in the background": "バックグラウンドで監視を続ける",
     "Notes which sessions are open once a minute. Recommended.": "開いているセッションを 1 分ごとに記録します。推奨設定です。",
+    "Keep the terminal tab open after the session ends": "セッション終了後もターミナルタブを開いたままにする",
     "Check for new versions": "新しいバージョンを確認",
     "Asks GitHub at start and every 6 hours, and offers a new version. Sends nothing about you.": "起動時と 6 時間ごとに GitHub に問い合わせ、新しいバージョンがあれば提案します。あなたに関する情報は一切送信しません。",
     "Check now": "今すぐ確認",
-    "Keep the terminal tab open after the session ends": "セッション終了後もターミナルタブを開いたままにする",
-    "Keep sessions": "セッションの保持",
-    "Claude Code deletes old sessions (cleanupPeriodDays, 30 days unless set). Deleted sessions can't be reopened.": "Claude Code は古いセッションを削除します（cleanupPeriodDays、未設定時は 30 日）。削除されたセッションは再度開けません。",
-    "Ask when clai-reopen starts": "clai-reopen の起動時に確認する",
-    "Tracking hook": "追跡フック",
-    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "任意です。Claude の設定に追加する小さなフックがセッションの開始と終了を記録するため、自分で閉じたセッションが提案されることはありません。フックがなくても検出は機能します。",
     "Automatic": "自動",
     "Console window": "コンソールウィンドウ",
     "clai-reopen settings (demo: not saved)": "clai-reopen の設定（デモ: 保存されません）",
@@ -237,17 +252,12 @@
     "Show an icon in the menu bar": "メニューバーにアイコンを表示",
     "Show an icon in the system tray": "システムトレイにアイコンを表示",
     "Checking…": "確認中…",
-    "Claude Code reads it the next time it starts.": "Claude Code の次回起動時に反映されます。",
-    "It applies to sessions started from now on.": "今後開始するセッションから適用されます。",
     "Demo mode: settings are not saved.": "デモモード: 設定は保存されません。",
     "Save": "保存",
     "Cancel": "キャンセル",
     "Website": "Web サイト",
     "Source code on GitHub": "GitHub のソースコード",
     "Report a problem": "問題を報告",
-    "installed": "インストール済み",
-    "not installed": "未インストール",
-    "Remove": "削除",
     "Language": "言語",
     "Theme": "テーマ",
     "The theme applies the next time the window opens.": "テーマは次にウィンドウを開いたときに適用されます。",
@@ -257,13 +267,68 @@
     "Made by": "作成者:",
     "Enter a number of hours from {min} to {max}.": "{min} から {max} までの時間数を入力してください。",
     "clai-reopen starts when you sign in, from your next sign-in on.": "次回のサインインから、clai-reopen はサインイン時に起動します。",
-    "Environments with Claude Code appear here once the first scan has finished.": "最初のスキャンが完了すると、Claude Code のある環境がここに表示されます。",
-    "Environments appear here once the first scan has finished.": "最初のスキャンが完了すると、環境がここに表示されます。",
+    "Some settings were not changed:": "一部の設定を変更できませんでした:",
     "Couldn't check: {error}": "確認できませんでした: {error}",
     "free and open source (MIT license)": "無料のオープンソース（MIT ライセンス）",
     "Startup at sign-in: {error}": "サインイン時の自動起動: {error}",
     "You have the latest version ({version}).": "最新バージョン（{version}）を使用しています。",
     "Version {version} is available: it's offered at the top of the window.": "バージョン {version} が利用可能です。ウィンドウ上部に表示されています。",
+    "set by your organization": "組織による設定",
+    "Antigravity keeps every conversation until you delete it.": "Antigravity は、削除するまですべての会話を保持します。",
+    "{count} tokens": "{count} トークン",
+    "Ask when clai-reopen starts": "clai-reopen の起動時に確認する",
+    "When clai-reopen starts, offer to keep sessions for 100 years if Claude Code would delete them sooner.": "clai-reopen の起動時に、Claude Code がセッションを 100 年より早く削除する設定になっていれば、100 年間保持するよう提案します。",
+    "Compaction": "会話の圧縮",
+    "Compacting replaces the older part of a long conversation with a summary, so the session can go on.": "圧縮では、長い会話の古い部分を要約に置き換えて、セッションを続けられるようにします。",
+    "Compact automatically": "自動で圧縮する",
+    "When the conversation reaches the size below.": "会話が下のサイズに達したときに圧縮します。",
+    "Compact at": "圧縮するサイズ",
+    "Compact when idle": "アイドル時に圧縮する",
+    "After about an hour without a message, a conversation of 200K tokens or more is compacted, so your next message doesn't send it all again. Claude Code sets the hour, and it needs the 1-hour prompt cache.": "メッセージがないまま約 1 時間たつと、200K トークン以上の会話を圧縮し、次のメッセージで会話全体を送り直さずに済むようにします。この時間は Claude Code が決めており、1 時間のプロンプトキャッシュが必要です。",
+    "Prompt cache": "プロンプトキャッシュ",
+    "Automatic is 1 hour with a Claude subscription and 5 minutes with an API key. With an API key, the 1-hour cache costs more to write.": "[自動] は、Claude のサブスクリプションでは 1 時間、API キーでは 5 分です。API キーの場合、1 時間のキャッシュは書き込み料金が高くなります。",
+    "Tracking hook": "追跡フック",
+    "Optional. A small hook in Claude's settings records when sessions start and end, so a session you closed yourself is never offered. Detection works without it.": "任意です。Claude の設定に追加する小さなフックがセッションの開始と終了を記録するため、自分で閉じたセッションが提案されることはありません。フックがなくても検出は機能します。",
+    "Keep sessions": "セッションの保持",
+    "Codex keeps sessions until you delete them (codex delete) or archive them (codex archive), so there's nothing to set.": "Codex は削除（codex delete）またはアーカイブ（codex archive）するまでセッションを保持するため、設定する項目はありません。",
+    "Codex compacts a conversation by its size only, never because the session is idle.": "Codex は会話のサイズだけを基準に圧縮し、セッションがアイドル状態になっても圧縮しません。",
+    "Automatic is 90% of the model's context. Codex never waits longer than that.": "[自動] はモデルのコンテキストの 90% です。Codex がそれ以上待つことはありません。",
+    "Compact after a reply": "応答後の圧縮",
+    "When a reply leaves the context at least this full, Codex compacts it before your next message.": "応答後にコンテキストの使用率がこの値以上になっていれば、Codex は次のメッセージの前に圧縮します。",
+    "Keep conversations": "会話の保持",
+    "Delete…": "削除…",
+    "Delete conversations not used in": "次の期間使われていない会話を削除",
+    "Antigravity compacts a conversation when it nears the model's context limit, and /compact does it at once. There's no setting for it.": "Antigravity は、会話がモデルのコンテキスト上限に近づくと圧縮します。/compact ですぐに圧縮することもできます。これに関する設定はありません。",
+    "Claude Code deletes sessions older than this. Deleted sessions can't be reopened.": "Claude Code はこれより古いセッションを削除します。削除されたセッションは再度開けません。",
+    "Keep for": "保持期間",
+    "Environments with Claude Code appear here once the first scan has finished.": "最初のスキャンが完了すると、Claude Code のある環境がここに表示されます。",
+    "It applies to sessions started from now on.": "今後開始するセッションから適用されます。",
+    "Environments with Codex appear here once the first scan has finished.": "最初のスキャンが完了すると、Codex のある環境がここに表示されます。",
+    "Environments with Antigravity appear here once the first scan has finished.": "最初のスキャンが完了すると、Antigravity のある環境がここに表示されます。",
+    "5 minutes": "5 分",
+    "1 hour": "1 時間",
+    "installed": "インストール済み",
+    "not installed": "未インストール",
+    "Remove": "削除",
+    "Your Codex profile “{name}” sets its own value, and that one applies.": "Codex のプロファイル「{name}」で独自の値が設定されているため、そちらが適用されます。",
+    "Delete {n} conversation not used in {duration} ({size}) in {env}?": [
+      "{env} で {duration}以上使われていない会話 {n} 件（{size}）を削除しますか？"
+    ],
+    "Deleting…": "削除中…",
+    "Off": "オフ",
+    "Uses Antigravity's own cleanup (agy conversations clean). Conversations open in Antigravity are skipped. Deleted conversations can't be reopened.": "Antigravity 自体のクリーンアップ機能（agy conversations clean）を使います。Antigravity で開いている会話はスキップされます。削除された会話は再度開けません。",
+    "{n} conversation is kept here.": [
+      "この環境には {n} 件の会話が保持されています。"
+    ],
+    "Deleted conversations can't be reopened.": "削除された会話は再度開けません。",
+    "Environment": "環境",
+    "{duration} (default)": "{duration}（既定値）",
+    "/autocompact set {value} for {model}, which applies to it.": "/autocompact で {model} に {value} が設定されているため、このモデルにはそちらが適用されます。",
+    "Run clai-reopen in {env} to delete its conversations.": "{env} の会話を削除するには、その環境で clai-reopen を実行してください。",
+    "Deleted {n} conversation.": [
+      "{n} 件の会話を削除しました。"
+    ],
+    "Nothing to delete: every conversation was used in the last {duration}.": "削除する会話はありません。すべての会話が過去 {duration}以内に使われています。",
     "note: disableAllHooks is true in this file, so hooks will not run": "注意: このファイルでは disableAllHooks が true のため、フックは実行されません",
     "installed in {path} (backup: {file})": "{path} にインストールしました（バックアップ: {file}）",
     "installed in {path}": "{path} にインストールしました",
@@ -275,7 +340,6 @@
     "cannot read {path}: {error}": "{path} を読み取れません: {error}",
     "{path} is not valid JSON; not touching it ({error})": "{path} は有効な JSON ではないため、変更しません（{error}）",
     "{path}: hooks.{event} is not a list; not touching it": "{path}: hooks.{event} がリストではないため、変更しません",
-    "list separator|, ": "、",
     "month|Jan": "1月",
     "month|Feb": "2月",
     "month|Mar": "3月",
@@ -291,6 +355,7 @@
     "{day} {month} {year}": "{year}年{month}{day}日",
     "{items} and {last}": "{items}、{last}",
     "{day} {month}": "{month}{day}日",
+    "Fork: {title}": "フォーク: {title}",
     "settings.json can't be read": "settings.json を読み取れません",
     "{n} day": [
       "{n} 日"
@@ -304,6 +369,11 @@
     "{duration}, set by your organization": "{duration}（組織による設定）",
     "not a valid number of days ({value})": "有効な日数ではありません（{value}）",
     "Windows (host)": "Windows（ホスト）",
+    "clai-reopen can't run Antigravity in {env} from here.": "clai-reopen はここから {env} の Antigravity を実行できません。",
+    "Antigravity stopped with an error: {error}": "Antigravity がエラーで停止しました: {error}",
+    "{path} was not changed: {error}": "{path} を変更できませんでした: {error}",
+    "Couldn't run Antigravity: {error}": "Antigravity を実行できませんでした: {error}",
+    "Antigravity's answer wasn't understood: {output}": "Antigravity の応答を解釈できませんでした: {output}",
     "Open {app}": "{app} を開く",
     "Quit {app}": "{app} を終了",
     "Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`), or download the new version from the release page.": "インストールしたときと同じ方法で更新してください: `pipx upgrade clai-reopen`（または `uv tool upgrade clai-reopen`）。または、リリースページから新しいバージョンをダウンロードしてください。",
@@ -346,26 +416,6 @@
     "{file} contains an unexpected entry: {path}": "{file} に想定外のエントリが含まれています: {path}",
     "{n}s": "{n} 秒",
     "{n} min": "{n} 分",
-    "{n} h": "{n} 時間",
-    "Fork": "フォーク",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "選択したセッションの会話を引き継いだ新しいセッションを開始します。元のセッションはそのまま残ります。Claude Code と Codex のみ。",
-    "Forking {n} session…": [
-      "{n} 件のセッションをフォークしています…"
-    ],
-    "Fork this session": "このセッションをフォーク",
-    "skipped {n}: {tool} can't fork": "{n} 件をスキップ: {tool} はフォークできません",
-    "Fork {n} session at once? Each fork opens in its own terminal tab.": [
-      "{n} 件のセッションを一度にフォークしますか？それぞれ別のターミナルタブで開きます。"
-    ],
-    "Forking failed.": "フォークできませんでした。",
-    "Demo mode: {n} session would be forked": [
-      "デモモード: {n} 件のセッションがフォークされます"
-    ],
-    "Forked {n} session": [
-      "{n} 件のセッションをフォークしました"
-    ],
-    "Fork this session ({tool} can't fork)": "このセッションをフォーク ({tool} は非対応)",
-    "Could not fork the sessions:": "セッションをフォークできませんでした:",
-    "Fork: {title}": "フォーク: {title}"
+    "{n} h": "{n} 時間"
   }
 }
