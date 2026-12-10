@@ -334,3 +334,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run pages.yml --ref main
+
+  # PyPI (`pipx install clai-reopen`): the sdist and wheel, after the GitHub release is out, so a PyPI
+  # problem never holds the release back. Trusted publishing: no token; pypi.org trusts this workflow
+  # for the project, and only from the "pypi" environment.
+  pypi:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/clai-reopen/
+    permissions:
+      contents: read
+      id-token: write  # trusted publishing, and the uploads' attestations
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: build the sdist and the wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+          python -m twine check --strict dist/*
+          v=$(python -c "import re; print(re.search(r'__version__ = \"([^\"]+)\"', open('src/clai_reopen/__init__.py').read())[1])")
+          test "v$v" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME but version $v"; exit 1; }
+          ls -la dist
+      - uses: pypa/gh-action-pypi-publish@release/v1

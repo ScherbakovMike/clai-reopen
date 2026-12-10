@@ -1,12 +1,11 @@
 [build-system]
-requires = ["hatchling>=1.21"]
+requires = ["hatchling>=1.21", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "clai-reopen"
-dynamic = ["version"]  # from src/clai_reopen/__init__.py
+dynamic = ["version", "readme"]  # version from src/clai_reopen/__init__.py, readme: see fancy-pypi-readme
 description = "Restore the AI coding CLI sessions (Claude Code, OpenAI Codex, Google Antigravity) that were open before a restart, on Windows, WSL, Linux and macOS."
-readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [{ name = "Mikhail Shcherbakov", email = "scherbakov.mike@gmail.com" }]
@@ -36,7 +35,8 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/ScherbakovMike/clai-reopen"
+Homepage = "https://scherbakovmike.github.io/clai-reopen/"
+Source = "https://github.com/ScherbakovMike/clai-reopen"
 Download = "https://github.com/ScherbakovMike/clai-reopen/releases/latest"
 Changelog = "https://github.com/ScherbakovMike/clai-reopen/blob/main/CHANGELOG.md"
 Issues = "https://github.com/ScherbakovMike/clai-reopen/issues"
@@ -56,6 +56,26 @@ path = "src/clai_reopen/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/clai_reopen"]
+
+# The sdist lists what it holds: hatch only honours .gitignore, so anything else in the folder (private
+# notes excluded through .git/info/exclude, build output) would be published otherwise.
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests/unit", "README.md", "LICENSE", "CHANGELOG.md"]
+
+# PyPI shows the README without the repository around it: point its relative links and images at GitHub.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(src|srcset)="(?!https?://|#)([^"]+)"'
+replacement = '\1="https://raw.githubusercontent.com/ScherbakovMike/clai-reopen/main/\2"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#|mailto:)([^)]+)\)'
+replacement = '](https://github.com/ScherbakovMike/clai-reopen/blob/main/\1)'
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
