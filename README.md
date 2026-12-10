@@ -18,22 +18,24 @@ tab, in its original folder, with one click.
 
 **Download:** [the latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest) for Windows, macOS (Apple silicon or Intel) and Linux
 
-[Quick start](#quick-start) · [Command line](#command-line) · [How it works](docs/how-it-works.md) ·
-[Configuration](docs/configuration.md) · [FAQ](#faq)
+[Website](https://scherbakovmike.github.io/clai-reopen/) · [Quick start](#quick-start) ·
+[Command line](#command-line) · [How it works](docs/how-it-works.md) · [Configuration](docs/configuration.md) ·
+[FAQ](#faq)
 
 </div>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">
-  <img alt="The clai-reopen window after a restart: Claude Code, Codex and Antigravity sessions grouped under Windows and WSL Ubuntu, each marked was working, was open, probably open, recently active or running now, with the interrupted ones pre-selected and a Reopen 5 sessions button" src="docs/images/screenshot-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-dark.gif">
+  <img alt="The clai-reopen window after a restart: six Claude Code, Codex and Antigravity sessions from Windows and WSL Ubuntu, five of them checked. One is unchecked, Reopen is clicked, and the four others are marked Reopened." src="docs/images/demo-light.gif" width="960">
 </picture>
 
 ## Why
 
-If you keep many AI CLI sessions open at once, a restart (Windows Update, a crash, a flat battery)
-closes every terminal, and with them your memory of which sessions were open and where. Each CLI can
-resume a session, but only if you know its id. clai-reopen works out which sessions were open when
-the machine went down and reopens them for you.
+If you keep a lot of Claude Code or Codex sessions open at once, a restart (Windows Update, a crash, a
+flat battery) closes every terminal, and with them your memory of which sessions were open and where.
+`claude --resume` and `codex resume` bring a session back, but only one at a time, and only if you
+remember which project to run them in. clai-reopen works out which sessions were open when the machine
+went down and reopens all of them for you.
 
 ## Features
 
@@ -254,6 +256,16 @@ prompt) to show them in the window, and never writes prompt text to its log. Its
 titles and timestamps. See [what it stores and where](docs/configuration.md#files-and-environment-variables).
 
 ## FAQ
+
+<details>
+<summary><b>How do I get all my Claude Code sessions back after a restart?</b></summary>
+
+By hand: in each project folder, run `claude --resume` and pick the session from the list
+(`codex resume` for Codex, `agy --conversation <id>` for Antigravity). With clai-reopen: open it, or let
+it start at sign-in, keep the sessions you want checked and click **Reopen**. Each one opens in its own
+terminal tab, in its own folder, in the right WSL distro if it ran there.
+
+</details>
 
 <details>
 <summary><b>A session I expected is missing</b></summary>

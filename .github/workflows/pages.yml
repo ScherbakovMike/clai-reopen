@@ -1,0 +1,64 @@
+name: Website
+
+# The project page on GitHub Pages (site/). It links straight to the release files, so it is rebuilt
+# for the latest release: on changes to the page, and by the release job in ci.yml after each release
+# (a release made with the workflow token can't start another workflow by itself; a dispatch can).
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - docs/images/**
+      - packaging/icons/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" \
+            --jq '"tag=\(.tag_name)", "date=\(.published_at[:10])"' >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+      - name: build the page
+        run: python3 site/build.py _site --tag "${{ steps.release.outputs.tag }}" --date "${{ steps.release.outputs.date }}"
+      - name: every download link points at a file of that release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          have=$(gh release view "${{ steps.release.outputs.tag }}" --json assets --jq '.assets[].name')
+          grep -o 'releases/download/[^"]*' _site/index.html | sed 's#.*/##' | sort -u | while read -r f; do
+            echo "$have" | grep -qx "$f" || { echo "no release file $f"; exit 1; }
+          done
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

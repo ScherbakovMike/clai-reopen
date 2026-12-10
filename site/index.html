@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clai-reopen: reopen your Claude Code and Codex sessions after a restart</title>
+<meta name="description" content="Free, open-source app for Windows, WSL, Linux and macOS. After a restart it lists the Claude Code, Codex and Antigravity CLI sessions that were open and reopens them in terminal tabs, each in its own folder.">
+<link rel="canonical" href="{{BASE}}">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16181d" media="(prefers-color-scheme: dark)">
+{{VERIFICATION}}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="clai-reopen">
+<meta property="og:title" content="clai-reopen: reopen your Claude Code and Codex sessions after a restart">
+<meta property="og:description" content="After a restart it lists the AI coding CLI sessions that were open and reopens them in terminal tabs. Windows, WSL, Linux, macOS. Free and open source.">
+<meta property="og:url" content="{{BASE}}">
+<meta property="og:image" content="{{BASE}}social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "clai-reopen",
+  "description": "Reopens the Claude Code, OpenAI Codex and Google Antigravity CLI sessions that were open before a restart, on Windows, WSL, Linux and macOS.",
+  "url": "{{BASE}}",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 10, Windows 11, Linux, macOS",
+  "softwareVersion": "{{VERSION}}",
+  "datePublished": "{{RELEASE_DATE}}",
+  "license": "https://opensource.org/licenses/MIT",
+  "downloadUrl": "https://github.com/ScherbakovMike/clai-reopen/releases/latest",
+  "codeRepository": "https://github.com/ScherbakovMike/clai-reopen",
+  "image": "{{BASE}}social-preview.png",
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+  "author": {"@type": "Person", "name": "Mikhail Shcherbakov", "url": "https://mikescherbakov.com"}
+}
+</script>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1c1f26; --muted: #5b6270; --line: #dfe2e7;
+  --accent: #2459d6; --accent-text: #ffffff; --code: #eef0f3; --chip: #eef2fb;
+  font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #16181d; --panel: #1e2128; --text: #e8eaee; --muted: #a2a9b6; --line: #333844;
+          --accent: #5b8cff; --accent-text: #0e1220; --code: #262a33; --chip: #252c3d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.55; font-size: 17px; }
+a { color: var(--accent); }
+code { font-family: Consolas, "SF Mono", Menlo, monospace; font-size: .9em; background: var(--code);
+       padding: .1em .35em; border-radius: 4px; overflow-wrap: anywhere; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+header { border-bottom: 1px solid var(--line); background: var(--panel); }
+header .wrap { display: flex; align-items: center; gap: 24px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text);
+         text-decoration: none; font-size: 18px; }
+.brand img { width: 28px; height: 28px; }
+nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+.hero { padding: 56px 0 28px; text-align: center; }
+h1 { font-size: clamp(30px, 4.4vw, 46px); line-height: 1.15; margin: 0 auto 18px; max-width: 820px;
+     letter-spacing: -0.01em; }
+.lead { font-size: 19px; color: var(--muted); max-width: 760px; margin: 0 auto 28px; }
+.buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.btn { display: inline-block; padding: 12px 20px; border-radius: 8px; font-weight: 600; text-decoration: none;
+       border: 1px solid var(--line); color: var(--text); background: var(--panel); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.small { font-size: 14px; color: var(--muted); margin-top: 14px; }
+.demo { margin: 36px auto 0; max-width: 960px; }
+.demo img { width: 100%; height: auto; display: block; border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, .12); }
+section { padding: 44px 0; }
+h2 { font-size: 28px; margin: 0 0 18px; }
+h3 { font-size: 19px; margin: 0 0 6px; }
+.story { max-width: 760px; }
+.story p { margin: 0 0 14px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 20px; }
+.steps .card::before { counter-increment: step; content: counter(step); display: inline-grid;
+       place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--chip);
+       color: var(--accent); font-weight: 700; margin-bottom: 10px; }
+.card p { margin: 0; color: var(--muted); font-size: 16px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line);
+        border-radius: 10px; overflow: hidden; font-size: 16px; }
+th, td { text-align: left; padding: 11px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; }
+tr:last-child td { border-bottom: 0; }
+.downloads { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.downloads .card ul { list-style: none; padding: 0; margin: 10px 0 0; }
+.downloads .card li { margin: 8px 0; }
+.downloads .card.mine { border-color: var(--accent); }
+.note { font-size: 14px; color: var(--muted); margin-top: 10px; }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px;
+          margin-bottom: 10px; }
+summary { cursor: pointer; font-weight: 600; }
+details p { margin: 10px 0 0; color: var(--muted); }
+footer { border-top: 1px solid var(--line); padding: 28px 0 40px; font-size: 14px; color: var(--muted); }
+footer p { margin: 4px 0; }
+@media (max-width: 820px) {
+  .steps, .downloads { grid-template-columns: 1fr; }
+  nav { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="28" height="28">clai-reopen</a>
+    <nav>
+      <a href="#how">How it works</a>
+      <a href="#download">Download</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/ScherbakovMike/clai-reopen">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<div class="hero wrap">
+  <h1>Get your Claude Code and Codex sessions back after a restart</h1>
+  <p class="lead">clai-reopen finds the AI coding sessions that were open when your PC went down and
+    reopens each one in its own terminal tab, in the folder it was running in. It works with
+    Claude Code, OpenAI Codex and Google Antigravity, on Windows, in WSL, on Linux and on macOS.</p>
+  <div class="buttons">
+    <a class="btn primary" id="get" href="#download">Download</a>
+    <a class="btn" href="https://github.com/ScherbakovMike/clai-reopen">Source on GitHub</a>
+  </div>
+  <p class="small">Free and open source (MIT) · version {{VERSION}} · no account, no telemetry</p>
+  <div class="demo">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="demo-dark.gif">
+      <img src="demo-light.gif" width="960" height="791"
+           alt="The clai-reopen window after a restart: six sessions from Windows and WSL Ubuntu, five of them checked. One is unchecked, Reopen is clicked, and four sessions are marked Reopened.">
+    </picture>
+  </div>
+</div>
+
+<section class="wrap story" id="why">
+  <h2>Why it exists</h2>
+  <p>I usually have ten or more Claude Code sessions open at once, some on Windows and some in WSL.
+    Then Windows Update restarts the PC overnight, and in the morning all those terminals are gone.
+    Each session can be resumed with <code>claude --resume</code>, but only if you remember which
+    project it was in and pick the right one from the list. Doing that ten times is no fun, and I
+    always forgot one or two.</p>
+  <p>clai-reopen does that bookkeeping. It looks at what the CLIs leave behind on disk (and, if you
+    let it start at sign-in, its own snapshots) to tell the sessions that were still open from the
+    ones you had closed, and reopens the ones you pick.</p>
+  <p class="small">Mikhail Shcherbakov, author</p>
+</section>
+
+<section class="wrap" id="how">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div class="card">
+      <h3>Install it once</h3>
+      <p>Turn on <b>Start at sign-in</b> if you like. It then sits in the tray and keeps notes on
+        which sessions are open. It doesn't need admin rights.</p>
+    </div>
+    <div class="card">
+      <h3>Restart happens</h3>
+      <p>After the next sign-in a window lists the sessions that were open, grouped by Windows and
+        each WSL distro, with a reason for each: was working, was open, probably open.</p>
+    </div>
+    <div class="card">
+      <h3>Click Reopen</h3>
+      <p>Windows Terminal gets a tab per session. WSL sessions open in their distro as the right user.
+        On Linux and macOS your terminal is used, or tmux when there is no display.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap" id="supports">
+  <h2>What it works with</h2>
+  <table>
+    <tr><th>CLI</th><th>How a session comes back</th></tr>
+    <tr><td>Claude Code</td><td><code>claude --resume &lt;id&gt;</code> in the session's folder</td></tr>
+    <tr><td>OpenAI Codex</td><td><code>codex resume &lt;id&gt;</code></td></tr>
+    <tr><td>Google Antigravity</td><td><code>agy --conversation &lt;id&gt;</code></td></tr>
+  </table>
+  <p class="note">Also in the window: a list of all recent sessions with search and filters,
+    <b>Fork</b> (a new session that continues an old conversation), and the window in ten languages.
+    The <a href="https://github.com/ScherbakovMike/clai-reopen#readme">README</a> has the details and
+    the command line.</p>
+</section>
+
+<section class="wrap" id="download">
+  <h2>Download</h2>
+  <div class="downloads">
+    <div class="card" data-os="windows">
+      <h3>Windows 10 and 11</h3>
+      <ul>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-windows-x64.msi">Installer (.msi)</a>, for your user only, updates itself</li>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-windows-x64.zip">Portable (.zip)</a></li>
+      </ul>
+      <p class="note">Not code-signed yet, so SmartScreen asks once: More info → Run anyway.</p>
+    </div>
+    <div class="card" data-os="mac">
+      <h3>macOS</h3>
+      <ul>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-macos-arm64.zip">Apple silicon (.zip)</a></li>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-macos-x64.zip">Intel (.zip)</a></li>
+      </ul>
+      <p class="note">Not notarized yet. The first time: Control-click the app and choose Open, or on macOS 15
+        and later, try to open it, then click Open Anyway in System Settings → Privacy &amp; Security.</p>
+    </div>
+    <div class="card" data-os="linux">
+      <h3>Linux</h3>
+      <ul>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-linux-x64.deb">Debian, Ubuntu (.deb)</a></li>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-linux-x64.rpm">Fedora, openSUSE (.rpm)</a></li>
+        <li><a href="{{DL}}/clai-reopen-{{VERSION}}-linux-x64.tar.gz">Any distro (.tar.gz)</a></li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">Version {{VERSION}}, released {{RELEASE_DATE}}.
+    <a href="{{DL}}/clai-reopen-{{VERSION}}-SHA256SUMS.txt">SHA-256 checksums</a> ·
+    <a href="https://github.com/ScherbakovMike/clai-reopen/releases">all releases and notes</a> ·
+    or from source: <code>pipx install git+https://github.com/ScherbakovMike/clai-reopen</code></p>
+</section>
+
+<section class="wrap" id="faq">
+  <h2>Questions</h2>
+  <details>
+    <summary>How do I get all my Claude Code sessions back after a restart?</summary>
+    <p>By hand: in each project folder run <code>claude --resume</code> and pick the session from the
+      list (<code>codex resume</code> for Codex). With clai-reopen: open it, or let it start at sign-in,
+      leave the sessions you want checked and click Reopen.</p>
+  </details>
+  <details>
+    <summary>Does it work with WSL?</summary>
+    <p>Yes, that's the case it was built for. Run it on Windows and it finds the sessions on Windows and
+      in every WSL distro, for every user, and reopens all of them in one Windows Terminal window.</p>
+  </details>
+  <details>
+    <summary>How does it know which sessions were open, not just recent?</summary>
+    <p>Claude Code keeps a file per running session and removes it when the session ends normally. After
+      a crash or restart those files are left behind with no process, which is exactly the "was open"
+      signal. For Codex and Antigravity it checks whether their per-session lock files are still held. With
+      start at sign-in on, it also takes its own snapshots, so nothing depends on one source.</p>
+  </details>
+  <details>
+    <summary>Does it send anything anywhere?</summary>
+    <p>No telemetry. The only network request is the check for a new version on GitHub, and you can turn
+      that off in Settings. It changes a CLI's settings only when you ask it to.</p>
+  </details>
+  <details>
+    <summary>Does it need admin rights?</summary>
+    <p>No. The Windows installer installs for your user only, and start at sign-in uses your own
+      startup entry.</p>
+  </details>
+  <details>
+    <summary>Is it from Anthropic, OpenAI or Google?</summary>
+    <p>No. It's an independent open-source project and isn't affiliated with any of them.</p>
+  </details>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>clai-reopen is free software under the
+      <a href="https://github.com/ScherbakovMike/clai-reopen/blob/main/LICENSE">MIT license</a> ·
+      <a href="https://github.com/ScherbakovMike/clai-reopen">GitHub</a> ·
+      <a href="https://github.com/ScherbakovMike/clai-reopen/blob/main/CHANGELOG.md">Changelog</a> ·
+      <a href="https://github.com/ScherbakovMike/clai-reopen/issues">Report a problem</a></p>
+    <p>Made by <a href="https://mikescherbakov.com">Mikhail Shcherbakov</a>.
+      Claude Code, Codex and Antigravity are trademarks of their owners.</p>
+  </div>
+</footer>
+<script>
+// put the visitor's own system first among the downloads, and point the main button at it
+(function () {
+  var ua = (navigator.userAgent || "").toLowerCase(), os = "";
+  if (ua.indexOf("windows") >= 0) os = "windows";
+  else if (ua.indexOf("mac os") >= 0 || ua.indexOf("macintosh") >= 0) os = "mac";
+  else if (ua.indexOf("linux") >= 0 && ua.indexOf("android") < 0) os = "linux";
+  var card = os && document.querySelector('.downloads [data-os="' + os + '"]');
+  if (!card) return;
+  card.classList.add("mine");
+  card.parentNode.insertBefore(card, card.parentNode.firstChild);
+  var names = {windows: "Download for Windows", mac: "Download for macOS", linux: "Download for Linux"};
+  document.getElementById("get").textContent = names[os];
+})();
+</script>
+</body>
+</html>
