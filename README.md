@@ -90,7 +90,7 @@ went down and reopens all of them for you.
 On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
 or later.
 
-The file names carry the version, for example `clai-reopen-0.6.0-windows-x64.zip`. The links open the
+The file names carry the version, for example `clai-reopen-0.6.1-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
 release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
 
@@ -106,30 +106,34 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 <summary><b>Verify a download</b></summary>
 
 Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
-(here for 0.6.0):
+(here for 0.6.1):
 
 ```sh
-sha256sum -c clai-reopen-0.6.0-SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c clai-reopen-0.6.0-SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-0.6.0-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
+sha256sum -c clai-reopen-0.6.1-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.6.1-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.6.1-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-0.6.0-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.6.1-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 
 <details>
-<summary><b>Install from source instead</b> (Python 3.10 or newer)</summary>
+<summary><b>Install with pipx or uv instead</b> (Python 3.10 or newer)</summary>
+
+clai-reopen is [on PyPI](https://pypi.org/project/clai-reopen/):
 
 ```sh
-pipx install git+https://github.com/ScherbakovMike/clai-reopen
+pipx install clai-reopen
 # or
-uv tool install git+https://github.com/ScherbakovMike/clai-reopen
+uv tool install clai-reopen
 ```
+
+The latest code from GitHub: `pipx install git+https://github.com/ScherbakovMike/clai-reopen`.
 
 This installs `clai-reopen` and `clai-reopen-gui` (the window without a console window on Windows).
 Tkinter must be available:
@@ -334,7 +338,7 @@ way this copy was installed:
 - **`.deb`, `.rpm`:** installs the new package with apt, dnf or zypper, after asking for your password.
   Where the desktop has no password dialog (openSUSE doesn't install `pkexec`), a terminal opens and
   `sudo` asks there.
-- **pipx or source:** tells you the command: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
+- **pipx or uv:** tells you the command: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
 
 From a terminal: `clai-reopen update`, then `clai-reopen update --install`. **Skip this version** stops
 offering that version. Your settings and history are kept in every case.

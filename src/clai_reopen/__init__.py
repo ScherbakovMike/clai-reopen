@@ -1,7 +1,7 @@
 """clai-reopen: find the AI CLI sessions (Claude Code, Codex, Antigravity) that were open before a
 restart and reopen them."""
 
-__version__ = "0.6.0"
+__version__ = "0.6.1"
 APP_NAME = "clai-reopen"
 
 AUTHOR = "Mikhail Shcherbakov"

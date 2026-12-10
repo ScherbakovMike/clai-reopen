@@ -6,6 +6,15 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-10
+
+### Added
+
+- clai-reopen is on PyPI: `pipx install clai-reopen`, or `uv tool install clai-reopen`. Each release
+  is published there too.
+- A website with downloads for each system: https://scherbakovmike.github.io/clai-reopen/
+- The README opens with a short demo of a restart and Reopen.
+
 ## [0.6.0] - 2026-12-10
 
 ### Added
@@ -193,7 +202,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.4.0...v0.5.0
