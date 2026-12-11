@@ -444,6 +444,8 @@
     "{file} contains an unexpected entry: {path}": "{file} contém uma entrada inesperada: {path}",
     "{n}s": "{n} s",
     "{n} min": "{n} min",
-    "{n} h": "{n} h"
+    "{n} h": "{n} h",
+    "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "Esta cópia foi instalada pelo Scoop, então atualize com o Scoop: escolha \"Sair do clai-reopen\" no menu do ícone da área de notificação e depois execute `scoop update clai-reopen`.",
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Esta cópia foi instalada pelo Homebrew, então atualize com o Homebrew: `brew upgrade --cask clai-reopen`."
   }
 }

@@ -9,6 +9,8 @@ finish  after the files are in place: start the agent again if `close` stopped i
         unzipped download), point it at this one.
 remove  before an uninstall: stop clai-reopen like `close`, turn startup at sign-in off if it points
         at this copy, and delete downloaded updates. Settings and history stay, as with the zip.
+Scoop's manifest runs `remove` before `scoop uninstall` too. There startup at sign-in names the program
+through Scoop's `current` link while this runs from the version folder, so links are followed.
 
 Only processes whose executable is in this program's folder are touched: a copy run from elsewhere is
 left alone. The installer ignores the exit code; the log says what happened.
@@ -44,6 +46,21 @@ def _same_dir(exe: str | None, folder: Path) -> bool:
         return os.path.normcase(str(Path(exe).resolve().parent)) == os.path.normcase(str(folder.resolve()))
     except OSError:
         return False
+
+
+def _program_of(command: str) -> str:
+    """The program a Windows command line starts (the first, possibly quoted, word)."""
+    command = command.strip()
+    if command.startswith('"'):
+        end = command.find('"', 1)
+        return command[1:end] if end > 0 else command[1:]
+    return command.split(" ", 1)[0]
+
+
+def _starts_from(command: str, folder: Path) -> bool:
+    """Whether a command line runs a program in this folder, directly or through a link (Scoop's
+    `current`)."""
+    return os.path.normcase(str(folder)) in os.path.normcase(command) or _same_dir(_program_of(command), folder)
 
 
 def _windows_processes() -> list[tuple[int, str | None]]:
@@ -123,7 +140,7 @@ class Installer:
         self.close(remember_agent=False)
         _take_restart()
         current = autostart.status_command()
-        if current is not None and os.path.normcase(str(self.folder)) in os.path.normcase(current):
+        if current is not None and _starts_from(current, self.folder):
             log.info("installer: %s", autostart.disable())
         update.remove_downloads()
 

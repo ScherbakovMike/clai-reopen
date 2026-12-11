@@ -416,6 +416,8 @@
     "{file} contains an unexpected entry: {path}": "{file}에 예상하지 못한 항목이 있습니다: {path}",
     "{n}s": "{n}초",
     "{n} min": "{n}분",
-    "{n} h": "{n}시간"
+    "{n} h": "{n}시간",
+    "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "이 사본은 Scoop으로 설치되었으므로 Scoop으로 업데이트하세요: 시스템 트레이 아이콘 메뉴에서 'clai-reopen 종료'를 선택한 다음 `scoop update clai-reopen`을 실행하세요.",
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "이 사본은 Homebrew로 설치되었으므로 Homebrew로 업데이트하세요: `brew upgrade --cask clai-reopen`."
   }
 }

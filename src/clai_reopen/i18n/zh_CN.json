@@ -416,6 +416,8 @@
     "{file} contains an unexpected entry: {path}": "{file} 包含意外的条目：{path}",
     "{n}s": "{n} 秒",
     "{n} min": "{n} 分钟",
-    "{n} h": "{n} 小时"
+    "{n} h": "{n} 小时",
+    "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "此副本由 Scoop 安装，请用 Scoop 更新：在系统托盘图标的菜单中选择“退出 clai-reopen”，然后运行 `scoop update clai-reopen`。",
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "此副本由 Homebrew 安装，请用 Homebrew 更新：`brew upgrade --cask clai-reopen`。"
   }
 }

@@ -90,9 +90,22 @@ went down and reopens all of them for you.
 On Linux every download needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36, openSUSE Leap 15.6
 or later.
 
-The file names carry the version, for example `clai-reopen-0.6.1-windows-x64.zip`. The links open the
+The file names carry the version, for example `clai-reopen-0.6.2-windows-x64.zip`. The links open the
 [latest release](https://github.com/ScherbakovMike/clai-reopen/releases/latest). Every version, its
 release notes and its checksums are on the [Releases page](https://github.com/ScherbakovMike/clai-reopen/releases).
+
+Or with a package manager:
+
+```sh
+# macOS, Homebrew
+brew install --cask scherbakovmike/tap/clai-reopen
+
+# Windows, Scoop
+scoop bucket add clai-reopen https://github.com/ScherbakovMike/scoop-bucket
+scoop install clai-reopen/clai-reopen
+```
+
+The cask and the Scoop manifest are updated by themselves within a few hours of each release.
 
 
 > [!NOTE]
@@ -106,19 +119,19 @@ release notes and its checksums are on the [Releases page](https://github.com/Sc
 <summary><b>Verify a download</b></summary>
 
 Compare the archive's SHA-256 with the line for it in the release's `clai-reopen-<version>-SHA256SUMS.txt`
-(here for 0.6.1):
+(here for 0.6.2):
 
 ```sh
-sha256sum -c clai-reopen-0.6.1-SHA256SUMS.txt --ignore-missing              # Linux
-shasum -a 256 -c clai-reopen-0.6.1-SHA256SUMS.txt --ignore-missing          # macOS
-Get-FileHash .\clai-reopen-0.6.1-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
+sha256sum -c clai-reopen-0.6.2-SHA256SUMS.txt --ignore-missing              # Linux
+shasum -a 256 -c clai-reopen-0.6.2-SHA256SUMS.txt --ignore-missing          # macOS
+Get-FileHash .\clai-reopen-0.6.2-windows-x64.zip -Algorithm SHA256         # Windows (PowerShell)
 ```
 
 The archives are built by GitHub Actions from the tagged source. Releases built since the repository
 went public also carry a
 [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
 that proves which workflow run built them:
-`gh attestation verify clai-reopen-0.6.1-windows-x64.zip -R ScherbakovMike/clai-reopen`
+`gh attestation verify clai-reopen-0.6.2-windows-x64.zip -R ScherbakovMike/clai-reopen`
 
 </details>
 
@@ -339,6 +352,9 @@ way this copy was installed:
   Where the desktop has no password dialog (openSUSE doesn't install `pkexec`), a terminal opens and
   `sudo` asks there.
 - **pipx or uv:** tells you the command: `pipx upgrade clai-reopen` (or `uv tool upgrade clai-reopen`).
+- **Scoop or Homebrew:** tells you the command, so the package manager keeps track of the version:
+  `brew upgrade --cask clai-reopen`, or `scoop update clai-reopen` after quitting clai-reopen from its
+  tray icon (Scoop won't replace a program that is running).
 
 From a terminal: `clai-reopen update`, then `clai-reopen update --install`. **Skip this version** stops
 offering that version. Your settings and history are kept in every case.

@@ -521,3 +521,48 @@ def test_github_errors_say_what_happened(code, headers, says):
         msg[k] = v
     err = update._http_error(urllib.error.HTTPError("https://api.github.com", code, "Forbidden", msg, None))
     assert says in str(err)
+
+
+def test_package_manager_installs_are_left_to_it(github, monkeypatch, tmp_path):
+    """A copy installed by Scoop or as a Homebrew cask names the update command instead of replacing files."""
+    for prefix in ("scoop-", ""):  # Scoop's current names, and the older ones
+        scoop = tmp_path / prefix / "scoop" / "apps" / "clai-reopen" / "0.6.1"
+        scoop.mkdir(parents=True)
+        (scoop / f"{prefix}manifest.json").write_text("{}")
+        (scoop / f"{prefix}install.json").write_text("{}")
+        assert update._package_manager(scoop / "clai-reopen.exe") == "scoop"
+    # an unpacked zip next to an unrelated manifest.json isn't Scoop's
+    loose = tmp_path / "Downloads" / "clai-reopen"
+    loose.mkdir(parents=True)
+    (loose / "manifest.json").write_text("{}")
+    assert update._package_manager(loose / "clai-reopen.exe") is None
+
+    cask_cli = tmp_path / "opt" / "homebrew" / "Caskroom" / "clai-reopen" / "0.6.1" / "clai-reopen" / "clai-reopen"
+    assert update._package_manager(cask_cli) == "homebrew"
+    real_platform = sys.platform
+    monkeypatch.setattr(update.sys, "platform", "darwin")
+    monkeypatch.setenv("HOMEBREW_PREFIX", str(tmp_path / "brew"))
+    apps = tmp_path / "Applications"
+    monkeypatch.setattr(update.Path, "home", lambda: tmp_path)
+    assert update._package_manager(apps / "clai-reopen.app") is None  # no cask record: a copy dragged in by hand
+    (tmp_path / "brew" / "Caskroom" / "clai-reopen").mkdir(parents=True)
+    assert update._package_manager(apps / "clai-reopen.app") == "homebrew"
+    assert update._package_manager(tmp_path / "elsewhere" / "clai-reopen.app") is None
+    monkeypatch.setattr(update.sys, "platform", real_platform)  # restored by hand: other patches stay
+
+    rel = update.check(force=True, current="0.2.0")
+    for kind, command in (("scoop", "scoop update clai-reopen"), ("homebrew", "brew upgrade --cask clai-reopen")):
+        plan = update.plan_for(rel, kind)
+        assert not plan.automatic and command in plan.reason and plan.describe() == plan.reason
+        with pytest.raises(update.UpdateError, match=command.split()[0]):
+            update.install(plan, tmp_path / "unused", "9.0.0")
+
+
+def test_a_frozen_scoop_copy_reports_scoop(monkeypatch, tmp_path):
+    app = tmp_path / "scoop" / "apps" / "clai-reopen" / "0.6.1"
+    app.mkdir(parents=True)
+    for name in ("scoop-manifest.json", "scoop-install.json"):
+        (app / name).write_text("{}")
+    monkeypatch.setattr(update, "frozen", lambda: True)
+    monkeypatch.setattr(update, "program_path", lambda: app / "clai-reopen-gui.exe")
+    assert update.install_kind() == "scoop"

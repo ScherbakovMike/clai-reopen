@@ -110,6 +110,10 @@ Installing it:
    - **The `.deb` or `.rpm`**: `apt-get`, `dnf`, `zypper` or `rpm` installs the new package, through
      `pkexec` (the window) or `sudo` (a terminal).
    - **pipx, uv or source**: nothing is downloaded; the window says which command updates it.
+   - **Scoop or a Homebrew cask**: nothing is downloaded either; the window says to run
+     `scoop update clai-reopen` or `brew upgrade --cask clai-reopen`. clai-reopen recognizes Scoop by the
+     `scoop-manifest.json` and `scoop-install.json` Scoop keeps next to the programs, and a cask by Homebrew's
+     Caskroom record.
 3. clai-reopen restarts: the background watcher (hidden, or with its window open, as before) or the
    window. The next start deletes the `*.old` programs and the installed download, except an `.msi`:
    Windows Installer repairs clai-reopen from the file it installed from, so that one stays until the

@@ -416,6 +416,8 @@
     "{file} contains an unexpected entry: {path}": "{file} berisi entri yang tidak terduga: {path}",
     "{n}s": "{n} dtk",
     "{n} min": "{n} mnt",
-    "{n} h": "{n} jam"
+    "{n} h": "{n} jam",
+    "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "Salinan ini dipasang dengan Scoop, jadi perbarui dengan Scoop: pilih \"Keluar dari clai-reopen\" di menu ikon baki sistem, lalu jalankan `scoop update clai-reopen`.",
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Salinan ini dipasang dengan Homebrew, jadi perbarui dengan Homebrew: `brew upgrade --cask clai-reopen`."
   }
 }

@@ -9,6 +9,8 @@ How a copy was installed decides how it is updated (`install_kind`):
   tool, through pkexec (the desktop's password prompt) or sudo (in a terminal).
 - "portable": an unpacked zip / tar.gz, or the macOS app. The archive is unpacked next to the program,
   the program files are swapped (the old ones are kept until the next start), and clai-reopen restarts.
+- "scoop" / "homebrew": installed by Scoop or as a Homebrew cask. That package manager updates it, so it
+  says which command does; replacing the files here would leave the package manager's records behind.
 - "manual": running from Python (pipx, uv, a source checkout): it says which command updates it.
 
 Nothing is installed that doesn't match the SHA-256 GitHub publishes for it (the asset's digest, or the
@@ -350,10 +352,34 @@ def _linux_package(path: Path) -> str | None:
     return None
 
 
+def _package_manager(prog: Path) -> str | None:
+    """"scoop" or "homebrew" if that package manager installed this copy, and so updates it."""
+    folder = prog.parent
+    # Scoop: <scoop>\apps\clai-reopen\<version>\ (reached through the "current" junction), next to the
+    # record Scoop writes into every app version it installs (scoop-manifest.json and scoop-install.json;
+    # manifest.json and install.json before Scoop renamed them)
+    if folder.parent.parent.name.lower() == "apps" and any(
+            (folder / f"{prefix}manifest.json").is_file() and (folder / f"{prefix}install.json").is_file()
+            for prefix in ("scoop-", "")):
+        return "scoop"
+    # Homebrew cask: the command is a link into <prefix>/Caskroom/clai-reopen/<version>/; the app itself is
+    # moved to /Applications, and Homebrew keeps its record of the cask in the Caskroom
+    if "Caskroom" in prog.parts:
+        return "homebrew"
+    if sys.platform == "darwin" and prog.parent in (Path("/Applications"), Path.home() / "Applications"):
+        for prefix in (os.environ.get("HOMEBREW_PREFIX"), "/opt/homebrew", "/usr/local"):
+            if prefix and (Path(prefix) / "Caskroom" / APP_NAME).is_dir():
+                return "homebrew"
+    return None
+
+
 def install_kind() -> str:
     if not frozen():
         return "manual"
     prog = program_path()
+    owner = _package_manager(prog)
+    if owner:
+        return owner
     if sys.platform == "win32":
         return "msi" if _msi_installed(prog.parent) else "portable"
     if sys.platform.startswith("linux"):
@@ -373,6 +399,12 @@ def asset_name(version: str, kind: str) -> str | None:
 
 MANUAL_HINT = N_("Update it the way you installed it: `pipx upgrade clai-reopen` (or `uv tool upgrade "
                  "clai-reopen`), or download the new version from the release page.")
+PACKAGE_MANAGER_HINTS = {
+    # Scoop refuses to update a program that is running, before anything of ours could close it
+    "scoop": N_("Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray "
+                "icon's menu, then run `scoop update clai-reopen`."),
+    "homebrew": N_("Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`."),
+}
 
 
 @dataclass
@@ -402,6 +434,8 @@ def plan_for(release: Release, kind: str | None = None) -> Plan:
     kind = kind or install_kind()
     if kind == "manual":
         return Plan("manual", reason=_(MANUAL_HINT))
+    if kind in PACKAGE_MANAGER_HINTS:
+        return Plan(kind, reason=_(PACKAGE_MANAGER_HINTS[kind]))
     name = asset_name(release.version, kind)
     asset = release.asset(name) if name else None
     if asset is None:

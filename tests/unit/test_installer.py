@@ -4,6 +4,7 @@ fixed identifiers. The real install, update and uninstall run in tests/e2e/windo
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -195,6 +196,38 @@ def test_remove_turns_startup_off_only_for_this_copy(folder, monkeypatch):
                         lambda: f'"{folder / "clai-reopen-gui.exe"}" agent --autostart')
     _installer(sys_).remove()
     assert disabled == [True]
+
+
+def test_remove_follows_links_like_scoops_current(tmp_path, monkeypatch):
+    """Scoop runs `remove` from apps/clai-reopen/<version>/, while startup at sign-in names the program
+    through the apps/clai-reopen/current link: that is still this copy."""
+    version_dir = tmp_path / "apps" / "clai-reopen" / "0.6.2"
+    version_dir.mkdir(parents=True)
+    (version_dir / "clai-reopen-gui.exe").write_bytes(b"")
+    current = version_dir.parent / "current"
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(version_dir), str(current))
+    else:
+        current.symlink_to(version_dir, target_is_directory=True)
+    disabled = []
+    monkeypatch.setattr(autostart, "disable", lambda: disabled.append(True) or "disabled")
+    monkeypatch.setattr(instance, "running_window", lambda: None)
+    monkeypatch.setattr(autostart, "status_command", lambda: f'"{current / "clai-reopen-gui.exe"}" agent --autostart')
+    _installer(FakeSystem(version_dir, {})).remove()
+    assert disabled == [True]
+    # a copy of the same version somewhere else is not this one
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    (other / "clai-reopen-gui.exe").write_bytes(b"")
+    monkeypatch.setattr(autostart, "status_command", lambda: f'{other / "clai-reopen-gui.exe"} agent --autostart')
+    _installer(FakeSystem(version_dir, {})).remove()
+    assert disabled == [True]
+
+
+def test_program_of_a_command_line():
+    assert installer._program_of(r'"C:\A B\clai-reopen-gui.exe" agent --autostart') == r"C:\A B\clai-reopen-gui.exe"
+    assert installer._program_of(r"C:\A\clai-reopen-gui.exe agent --autostart") == r"C:\A\clai-reopen-gui.exe"
 
 
 def test_remove_does_not_leave_a_restart_note(folder, monkeypatch):

@@ -14,6 +14,19 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 LAUNCH_AGENT_LABEL = "io.github.clai-reopen.agent"
 
 
+def _lasting_mac_program(exe: Path) -> Path:
+    """Homebrew keeps the `clai-reopen` command in a folder named after its version
+    (Caskroom/clai-reopen/<version>/), which the next upgrade deletes; the app it moved to Applications
+    stays where it is, so start at login runs that."""
+    if "Caskroom" not in exe.parts:
+        return exe
+    for apps in (Path("/Applications"), Path.home() / "Applications"):
+        app_exe = apps / "clai-reopen.app" / "Contents" / "MacOS" / "clai-reopen"
+        if app_exe.is_file():
+            return app_exe
+    return exe
+
+
 def agent_command() -> list[str]:
     """The command line that starts the agent without a console window."""
     if getattr(sys, "frozen", False):  # PyInstaller build
@@ -21,6 +34,8 @@ def agent_command() -> list[str]:
         gui = exe.with_name("clai-reopen-gui.exe")
         if sys.platform == "win32" and gui.exists():
             exe = gui  # the windowed build: no console window at login
+        if sys.platform == "darwin":
+            exe = _lasting_mac_program(exe)
         return [str(exe), "agent", "--autostart"]
     exe = Path(sys.executable)
     if sys.platform == "win32":

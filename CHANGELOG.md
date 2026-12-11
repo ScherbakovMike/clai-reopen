@@ -6,6 +6,28 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-11
+
+### Added
+
+- Install with Homebrew on macOS (`brew install --cask scherbakovmike/tap/clai-reopen`) or with Scoop
+  on Windows (`scoop bucket add clai-reopen https://github.com/ScherbakovMike/scoop-bucket`, then
+  `scoop install clai-reopen/clai-reopen`). Both follow each release by themselves.
+
+### Changed
+
+- A copy installed with Scoop or as a Homebrew cask leaves updates to that package manager: the window
+  says to run `scoop update clai-reopen` (after quitting clai-reopen, since Scoop won't replace a
+  running program) or `brew upgrade --cask clai-reopen` instead of replacing the files itself.
+
+### Fixed
+
+- Uninstalling a Scoop copy now turns off its start at sign-in. The startup entry names the program
+  through Scoop's `current` link, and clai-reopen didn't recognize that as itself.
+- On macOS, start at login turned on from the `clai-reopen` command of a Homebrew install now runs the
+  app in Applications. Before, it ran the command from a folder named after the version, which the
+  next upgrade deletes.
+
 ## [0.6.1] - 2026-12-10
 
 ### Added
@@ -202,7 +224,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.2...HEAD
+[0.6.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.1...v0.6.0
 [0.5.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.0...v0.5.1
