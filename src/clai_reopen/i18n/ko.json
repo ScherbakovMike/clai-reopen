@@ -418,6 +418,27 @@
     "{n} min": "{n}분",
     "{n} h": "{n}시간",
     "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "이 사본은 Scoop으로 설치되었으므로 Scoop으로 업데이트하세요: 시스템 트레이 아이콘 메뉴에서 'clai-reopen 종료'를 선택한 다음 `scoop update clai-reopen`을 실행하세요.",
-    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "이 사본은 Homebrew로 설치되었으므로 Homebrew로 업데이트하세요: `brew upgrade --cask clai-reopen`."
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "이 사본은 Homebrew로 설치되었으므로 Homebrew로 업데이트하세요: `brew upgrade --cask clai-reopen`.",
+    "no permission to change {path}": "{path}을(를) 변경할 권한이 없습니다",
+    "{path}: only files on a local drive are changed this way": "{path}: 이 방법으로는 로컬 드라이브의 파일만 변경합니다",
+    "{path}: not a settings file that clai-reopen changes": "{path}: clai-reopen이 변경하는 설정 파일이 아닙니다",
+    "clai-reopen with administrator rights didn't finish (exit code {code})": "관리자 권한으로 실행한 clai-reopen이 끝나지 않았습니다(종료 코드 {code})",
+    "The administrator prompt was cancelled, so nothing was changed.": "관리자 확인이 취소되어 아무것도 변경하지 않았습니다.",
+    "Couldn't start clai-reopen with administrator rights: {error}": "관리자 권한으로 clai-reopen을 시작하지 못했습니다: {error}",
+    "nothing was changed: {error}": "아무것도 변경하지 않았습니다: {error}",
+    "{path}: its folder doesn't exist": "{path}: 폴더가 없습니다",
+    "{path}: not in the {distro} distro": "{path}: {distro} 배포판에 있지 않습니다",
+    "clai-reopen isn't allowed to change this file:": [
+      "clai-reopen에는 다음 파일을 변경할 권한이 없습니다:"
+    ],
+    "Change it with administrator rights? Windows asks you to allow that first. A backup is made before it changes.": [
+      "관리자 권한으로 변경할까요? 먼저 Windows에서 허용할지 묻습니다. 변경하기 전에 각 파일을 백업합니다."
+    ],
+    "In WSL this file belongs to another user, so clai-reopen can't change it:": [
+      "WSL에서 다음 파일은 다른 사용자의 소유이므로 clai-reopen이 변경할 수 없습니다:"
+    ],
+    "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
+      "root로 변경할까요? WSL은 이 작업에 암호를 묻지 않습니다. 파일의 소유자와 권한은 그대로 유지되며, 먼저 백업을 만듭니다."
+    ]
   }
 }

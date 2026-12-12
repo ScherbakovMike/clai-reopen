@@ -50,6 +50,7 @@ class Panel:
     def __init__(self, dlg, page: tk.Frame, scans: list[EnvScan], demo: bool):
         self.d, self.t, self.page, self.demo = dlg, dlg.t, page, demo
         self.scans = scans
+        self.denied: list[tuple[Env, hook.WriteDenied]] = []  # the last save's writes this user may not make
         self.envs = [s.env for s in scans] if demo else self.find_envs([s.env for s in scans])
         self.env: Env | None = self.envs[0] if self.envs else None
         c, px, f = self.t.c, self.t.px, self.t.fonts
@@ -269,6 +270,15 @@ class ClaudePanel(Panel):
         installed = hook.is_installed(p)
         try:
             msg = hook.uninstall(p) if installed else hook.install(p, windows=env.kind == "windows")
+        except hook.WriteDenied as exc:
+            from clai_reopen.gui.rightsui import offer_more_rights
+
+            done, problems = offer_more_rights(self.d, [(env, exc)])
+            if problems:
+                messagebox.showerror("clai-reopen", "\n\n".join(problems), parent=self.d)
+            if not done:
+                return
+            msg = (_("removed from {path}") if installed else _("installed in {path}")).format(path=p)
         except (hook.HookError, OSError) as exc:
             messagebox.showerror("clai-reopen", str(exc), parent=self.d)
             return
@@ -282,6 +292,7 @@ class ClaudePanel(Panel):
             return []
         self.store()
         problems = []
+        self.denied = []
         for env in self.envs:
             wanted = self.wanted.get(env.env_id)
             if not wanted:
@@ -294,6 +305,8 @@ class ClaudePanel(Panel):
                 continue
             try:
                 ts.claude_apply(env, changes)
+            except hook.WriteDenied as exc:
+                self.denied.append((env, exc))
             except (hook.HookError, OSError, ValueError) as exc:
                 problems.append(f"{env.label}: {exc}")
         return problems
@@ -369,6 +382,7 @@ class CodexPanel(Panel):
             return []
         self.store()
         problems = []
+        self.denied = []
         for env in self.envs:
             wanted = self.wanted.get(env.env_id)
             s = self.settings(env)
@@ -379,6 +393,8 @@ class CodexPanel(Panel):
                 continue
             try:
                 ts.codex_apply(env, changes)
+            except hook.WriteDenied as exc:
+                self.denied.append((env, exc))
             except (hook.HookError, OSError, ValueError) as exc:
                 problems.append(f"{env.label}: {exc}")
         return problems

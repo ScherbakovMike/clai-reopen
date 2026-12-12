@@ -6,6 +6,23 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-12
+
+### Added
+
+- When your account can't change `~/.claude/settings.json` or `~/.codex/config.toml`, Save offers a way
+  through instead of stopping at "access denied". On Windows it changes the file with administrator
+  rights, after Windows asks you to allow that. In WSL, for a file that belongs to another user, it
+  writes as root, keeping the file's owner and permissions. A backup is made first either way. The
+  same goes for Keep 100 years and for installing the tracking hook.
+
+### Fixed
+
+- Install in the update bar now asks GitHub again before downloading. It used to install the version
+  found at the last check, which could be a day old: a copy of 0.3.0 offered 0.6.0 when 0.6.2 was out,
+  and then had to update a second time.
+- A settings file marked read-only on Windows can be saved again, and stays read-only.
+
 ## [0.6.2] - 2026-12-11
 
 ### Added
@@ -224,7 +241,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.3...HEAD
+[0.6.3]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.5.1...v0.6.0

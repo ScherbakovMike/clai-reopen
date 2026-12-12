@@ -418,6 +418,27 @@
     "{n} min": "{n} mnt",
     "{n} h": "{n} jam",
     "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "Salinan ini dipasang dengan Scoop, jadi perbarui dengan Scoop: pilih \"Keluar dari clai-reopen\" di menu ikon baki sistem, lalu jalankan `scoop update clai-reopen`.",
-    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Salinan ini dipasang dengan Homebrew, jadi perbarui dengan Homebrew: `brew upgrade --cask clai-reopen`."
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Salinan ini dipasang dengan Homebrew, jadi perbarui dengan Homebrew: `brew upgrade --cask clai-reopen`.",
+    "no permission to change {path}": "tidak ada izin untuk mengubah {path}",
+    "{path}: only files on a local drive are changed this way": "{path}: cara ini hanya mengubah file di drive lokal",
+    "{path}: not a settings file that clai-reopen changes": "{path}: bukan file pengaturan yang diubah clai-reopen",
+    "clai-reopen with administrator rights didn't finish (exit code {code})": "clai-reopen dengan hak administrator tidak selesai (kode keluar {code})",
+    "The administrator prompt was cancelled, so nothing was changed.": "Permintaan administrator dibatalkan, jadi tidak ada yang diubah.",
+    "Couldn't start clai-reopen with administrator rights: {error}": "Tidak dapat menjalankan clai-reopen dengan hak administrator: {error}",
+    "nothing was changed: {error}": "tidak ada yang diubah: {error}",
+    "{path}: its folder doesn't exist": "{path}: foldernya tidak ada",
+    "{path}: not in the {distro} distro": "{path}: tidak ada di distro {distro}",
+    "clai-reopen isn't allowed to change this file:": [
+      "clai-reopen tidak diizinkan mengubah file berikut:"
+    ],
+    "Change it with administrator rights? Windows asks you to allow that first. A backup is made before it changes.": [
+      "Ubah dengan hak administrator? Windows akan meminta izin Anda terlebih dahulu. Setiap file dicadangkan sebelum diubah."
+    ],
+    "In WSL this file belongs to another user, so clai-reopen can't change it:": [
+      "Di WSL, file berikut milik pengguna lain, jadi clai-reopen tidak dapat mengubahnya:"
+    ],
+    "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
+      "Ubah sebagai root? WSL tidak meminta kata sandi untuk itu. Pemilik dan izin file tetap sama, dan cadangan dibuat terlebih dahulu."
+    ]
   }
 }

@@ -446,6 +446,31 @@
     "{n} min": "{n} Min.",
     "{n} h": "{n} Std.",
     "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "Diese Kopie wurde mit Scoop installiert, also aktualisieren Sie sie mit Scoop: Wählen Sie im Menü des Symbols im Infobereich „clai-reopen beenden“ und führen Sie dann `scoop update clai-reopen` aus.",
-    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Diese Kopie wurde mit Homebrew installiert, also aktualisieren Sie sie mit Homebrew: `brew upgrade --cask clai-reopen`."
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Diese Kopie wurde mit Homebrew installiert, also aktualisieren Sie sie mit Homebrew: `brew upgrade --cask clai-reopen`.",
+    "no permission to change {path}": "keine Berechtigung, {path} zu ändern",
+    "{path}: only files on a local drive are changed this way": "{path}: Auf diese Weise werden nur Dateien auf einem lokalen Laufwerk geändert",
+    "{path}: not a settings file that clai-reopen changes": "{path}: keine Einstellungsdatei, die clai-reopen ändert",
+    "clai-reopen with administrator rights didn't finish (exit code {code})": "clai-reopen mit Administratorrechten wurde nicht beendet (Exitcode {code})",
+    "The administrator prompt was cancelled, so nothing was changed.": "Die Administrator-Abfrage wurde abgebrochen, daher wurde nichts geändert.",
+    "Couldn't start clai-reopen with administrator rights: {error}": "clai-reopen konnte nicht mit Administratorrechten gestartet werden: {error}",
+    "nothing was changed: {error}": "nichts wurde geändert: {error}",
+    "{path}: its folder doesn't exist": "{path}: Der Ordner existiert nicht",
+    "{path}: not in the {distro} distro": "{path}: nicht in der Distribution {distro}",
+    "clai-reopen isn't allowed to change this file:": [
+      "clai-reopen darf diese Datei nicht ändern:",
+      "clai-reopen darf diese Dateien nicht ändern:"
+    ],
+    "Change it with administrator rights? Windows asks you to allow that first. A backup is made before it changes.": [
+      "Mit Administratorrechten ändern? Windows fragt vorher nach Ihrer Zustimmung. Vor der Änderung wird eine Sicherungskopie angelegt.",
+      "Mit Administratorrechten ändern? Windows fragt vorher nach Ihrer Zustimmung. Vor der Änderung wird von jeder Datei eine Sicherungskopie angelegt."
+    ],
+    "In WSL this file belongs to another user, so clai-reopen can't change it:": [
+      "In WSL gehört diese Datei einem anderen Benutzer, daher kann clai-reopen sie nicht ändern:",
+      "In WSL gehören diese Dateien einem anderen Benutzer, daher kann clai-reopen sie nicht ändern:"
+    ],
+    "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
+      "Als root ändern? WSL fragt dafür nicht nach einem Passwort. Besitzer und Berechtigungen der Datei bleiben erhalten, und vorher wird eine Sicherungskopie angelegt.",
+      "Als root ändern? WSL fragt dafür nicht nach einem Passwort. Besitzer und Berechtigungen der Dateien bleiben erhalten, und vorher wird von jeder eine Sicherungskopie angelegt."
+    ]
   }
 }

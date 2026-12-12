@@ -166,6 +166,30 @@ def test_the_window_asks_once_and_keep_changes_it(root, env):
     a.quit()
 
 
+def test_keep_offers_more_rights_when_settings_json_is_locked(root, env, monkeypatch):
+    from clai_reopen import hook
+    from clai_reopen.gui import rightsui
+
+    offered = []
+
+    def locked(e, days=retention.KEEP_DAYS):
+        raise hook.WriteDenied(retention.settings_path(e), '{"cleanupPeriodDays": 36500}\n', PermissionError(13, "x"))
+
+    def offer(parent, items):
+        offered.append([(e.env_id, d.path) for e, d in items])
+        return [str(items[0][1].path)], []
+
+    monkeypatch.setattr(rightsui, "offer_more_rights", offer)
+    a = _app(root, env)
+    a._retention_keep = locked
+    _wait(root, lambda: a.retention_bar is not None)
+    a.keep_sessions()
+    _wait(root, lambda: a.retention_bar is None)
+    assert offered == [[(env.env_id, retention.settings_path(env))]]
+    assert "100 years" in a.status.cget("text")  # written with more rights: said like any other change
+    a.quit()
+
+
 def test_not_now_and_dont_ask_again(root, env):
     a = _app(root, env)
     _wait(root, lambda: a.retention_bar is not None)

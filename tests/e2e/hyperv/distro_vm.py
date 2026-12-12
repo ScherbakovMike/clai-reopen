@@ -14,7 +14,9 @@ Each VM gets, from the distribution's official cloud image (its checksum is chec
   dialog. Only for these throwaway VMs.
 
 Needs: membership in "Hyper-V Administrators", qemu-img, ssh, and uv (the seed ISO is built with pycdlib).
-Disks go to tests/e2e/hyperv/out/<vm>/ (git-ignored); downloaded images to out/images/.
+Disks go to $CLAI_VM_DIR/<vm>/ (tests/e2e/hyperv/out/<vm>/, git-ignored, if it isn't set); downloaded images to
+out/images/. Set CLAI_VM_DIR when the repository sits in a folder that is synced or backed up (OneDrive, Google
+Drive, ...): those tools read a VM's disk file again each time the VM writes to it, and the VM slows to a crawl.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import secrets
 import shutil
@@ -35,6 +38,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 OUT = HERE / "out"
+VM_DIR = Path(os.environ.get("CLAI_VM_DIR") or OUT)  # the VMs' disks and seed ISOs
 KEY = OUT / "id_ed25519"
 # the VMs' host keys (they change with every new VM); not NUL, which Git Bash's ssh writes as a file
 KNOWN_HOSTS = OUT / "known_hosts"
@@ -266,7 +270,7 @@ def create(key: str) -> None:
     d = DISTROS[key]
     if ps(f"@(Get-VM -Name '{d.name}' -ErrorAction SilentlyContinue).Count") != "0":
         raise SystemExit(f"VM {d.name} already exists (Remove-VM -Name {d.name} -Force to start over)")
-    folder = OUT / d.name
+    folder = VM_DIR / d.name
     folder.mkdir(parents=True, exist_ok=True)
     vhdx, iso = disk(d, folder), seed(d, folder)
     ps(f"""

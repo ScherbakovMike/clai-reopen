@@ -6,6 +6,7 @@
     python3 guest.py status              JSON: versions, package, window, tray, startup entry, sessions
     python3 guest.py run ARGS...         start a program in the desktop session (as if from its menu)
     python3 guest.py fake-github V DIR   serve the release files of version V in DIR as a stand-in GitHub
+    python3 guest.py fake-github-next V DIR   the stand-in now has a newer release, V (its files in DIR)
     python3 guest.py quit                stop every clai-reopen of this user
     python3 guest.py minimize            minimize the clai-reopen window (the window manager's own minimize)
     python3 guest.py tray-activate PID   what a click on clai-reopen's tray icon sends (StatusNotifierItem)
@@ -208,6 +209,15 @@ def fake_github(version: str, folder: str) -> None:
     print(url_file.read_text())
 
 
+def fake_github_next(version: str, folder: str) -> None:
+    nxt = HOME / ".fake-github-url.next"
+    nxt.write_text(f"{version} {folder}")
+    end = time.time() + 10
+    while time.time() < end and nxt.exists():
+        time.sleep(0.2)
+    print("switched" if not nxt.exists() else "not switched")
+
+
 def tray_quit(pid: str) -> None:
     """Choose Quit in the tray icon's menu (its com.canonical.dbusmenu), as a click there would."""
     import re
@@ -261,6 +271,8 @@ def main() -> int:
         run(rest)
     elif cmd == "fake-github":
         fake_github(rest[0], rest[1])
+    elif cmd == "fake-github-next":
+        fake_github_next(rest[0], rest[1])
     elif cmd == "tray-labels":
         tray_labels()
     elif cmd == "quit":

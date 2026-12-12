@@ -11,6 +11,7 @@ import datetime as dt
 import json
 import os
 import shutil
+import stat
 from pathlib import Path
 
 from clai_reopen.i18n import _
@@ -35,6 +36,15 @@ POWERSHELL_CMD = (
 
 class HookError(Exception):
     pass
+
+
+class WriteDenied(HookError):
+    """This user may not change the file, or create files next to it. `text` is what was to be written, so
+    the change can still be made with more rights (see clai_reopen.rights)."""
+
+    def __init__(self, path: Path, text: str, cause: OSError):
+        super().__init__(_("no permission to change {path}").format(path=path))
+        self.path, self.text, self.cause = path, text, cause
 
 
 def hook_entries(windows: bool) -> dict[str, dict]:
@@ -107,24 +117,71 @@ def write_settings(path: Path, data: dict) -> Path | None:
     return write_text(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def write_text(path: Path, text: str) -> Path | None:
-    """write_settings for any text file (Codex's config.toml too). Returns the backup, if there was a file."""
-    backup = None
-    if path.exists():
-        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-        backup = path.with_name(f"{path.name}.clai-reopen-{stamp}.bak")
-        backup.write_bytes(path.read_bytes())
-    target = path.resolve() if path.is_symlink() else path
-    target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f"{target.name}.clai-reopen.tmp")
-    tmp.write_bytes(text.encode("utf-8"))  # bytes: the text keeps its own line endings
+def _read_only(p: Path) -> bool:
+    """Windows' read-only attribute (a read-only file can't be replaced, not even by an administrator)."""
     try:
-        if target.exists():
-            shutil.copymode(target, tmp)
+        return bool(getattr(p.stat(), "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_READONLY", 0))
+    except OSError:
+        return False
+
+
+def write_text(path: Path, text: str) -> Path | None:
+    """write_settings for any text file (Codex's config.toml too). Returns the backup, if there was a file.
+
+    A read-only file (Windows) is written all the same, since the user asked for this change, and stays
+    read-only. Raises WriteDenied when this user's rights don't allow the change; nothing is left behind then."""
+    target = path.resolve() if path.is_symlink() else path
+    tmp = target.with_name(f"{target.name}.clai-reopen.tmp")
+    made: list[Path] = []
+    backup = None
+    try:
+        if path.exists():
+            stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+            backup = path.with_name(f"{path.name}.clai-reopen-{stamp}.bak")
+            backup.write_bytes(path.read_bytes())
+            made.append(backup)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_bytes(text.encode("utf-8"))  # bytes: the text keeps its own line endings
+        made.append(tmp)
+        try:
+            if target.exists():
+                shutil.copymode(target, tmp)  # on Windows this copies the read-only attribute too
+        except OSError:
+            pass
+        read_only = _read_only(target)
+        if read_only:
+            os.chmod(target, stat.S_IREAD | stat.S_IWRITE)
+        try:
+            os.replace(tmp, target)
+        except OSError:
+            if read_only:
+                _chmod_quietly(target, stat.S_IREAD)
+            raise
+        made.remove(tmp)
+    except PermissionError as exc:
+        for p in made:
+            _chmod_quietly(p, stat.S_IREAD | stat.S_IWRITE)
+            try:
+                p.unlink()
+            except OSError:
+                pass
+        raise WriteDenied(path, text, exc) from exc
+    except OSError:  # a full disk, ...: the backup stays, the half-made temp file goes
+        if tmp in made:
+            _chmod_quietly(tmp, stat.S_IREAD | stat.S_IWRITE)
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+        raise
+    return backup
+
+
+def _chmod_quietly(p: Path, mode: int) -> None:
+    try:
+        os.chmod(p, mode)
     except OSError:
         pass
-    os.replace(tmp, target)
-    return backup
 
 
 def is_installed(settings_path: Path) -> bool:

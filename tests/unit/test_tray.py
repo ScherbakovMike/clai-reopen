@@ -651,11 +651,52 @@ def test_install_downloads_installs_and_restarts_into_the_new_version(root, dirs
     a._update_download = download
     a._update_install = lambda plan, file, version: installed.append((plan.kind, file.name, version)) or "installed"
     a.install_update()
+    _wait(root, lambda: asked)  # after asking GitHub once more (it fails at once in tests: the offer stands)
     assert "Install clai-reopen 9.0.0?" in asked[0] and "(2 MB)" in asked[0]
     _wait(root, lambda: a.closed)
     assert installed == [("portable", "clai-reopen-9.0.0-windows-x64.zip", "9.0.0")]
     assert restarts == [(True, False)]  # the agent, hidden in the tray as before
     assert a.stop_agent  # this process ends; the new one takes over
+
+
+def test_install_takes_a_version_released_since_the_offer(root, dirs, monkeypatch, tmp_path):
+    """The offer comes from the last check, which can be hours old: Install asks GitHub again and installs the
+    newest version (0.3.0 offered 0.6.0 when 0.6.2 was out, and 0.6.0 then offered 0.6.2)."""
+    from clai_reopen import update
+
+    _portable_plan(monkeypatch)
+    monkeypatch.setattr(update, "restart", lambda agent, show=False: None)
+    a, trays = _app(root, resident=True)
+    a.on_update_found(_release("9.0.0"))
+    rechecks = []
+    a._update_checker = lambda force, max_age=None: rechecks.append(force) or _release("9.1.0")
+    asked, installed, shown = [], [], []
+    # what the window shows while it asks (the install then finishes and the window closes)
+    a._ask = lambda title, msg, parent=None: (asked.append(msg), shown.append((_bar_text(a), list(trays[0].items))))
+    a._update_download = lambda rel, asset, progress: tmp_path / asset.name
+    a._update_install = lambda plan, file, version: installed.append((file.name, version)) or "installed"
+    a.install_update()
+    _wait(root, lambda: a.closed)
+    assert rechecks == [True]  # a real check, not the remembered answer
+    assert "Install clai-reopen 9.1.0?" in asked[0]
+    bar, items = shown[0]
+    assert "9.1.0" in bar and (tray_mod.UPDATE, "Update to 9.1.0…") in items
+    assert installed == [("clai-reopen-9.1.0-windows-x64.zip", "9.1.0")]
+
+
+def test_install_keeps_the_offer_when_github_has_nothing_newer(root, dirs, monkeypatch, tmp_path):
+    _portable_plan(monkeypatch)
+    a, _ = _app(root)
+    a.on_update_found(_release("9.0.0"))
+    a._update_checker = lambda force, max_age=None: _release("9.0.0")
+    asked = []
+    a._ask = lambda title, msg, parent=None: asked.append(msg) or False
+    a.install_update()
+    assert "Checking…" in _bar_text(a) and not a.update_install_btn.enabled
+    _wait(root, lambda: asked)
+    assert "Install clai-reopen 9.0.0?" in asked[0]
+    assert not a._updating and a.update_install_btn.enabled and "You have" in _bar_text(a)
+    a.quit()
 
 
 def test_the_windows_installer_takes_over_from_the_app(root, dirs, monkeypatch, tmp_path):
@@ -691,8 +732,10 @@ def test_a_failed_install_says_why_and_keeps_the_current_version(root, dirs, mon
     a.install_update()
     _wait(root, lambda: errors)
     assert "checksum" in errors[0] and not a.closed and a.update_install_btn.enabled
-    a._ask = lambda *args, **kw: False  # declined: nothing happens
+    declined = []
+    a._ask = lambda *args, **kw: declined.append(1) and False  # declined: nothing happens
     a.install_update()
+    _wait(root, lambda: declined)
     assert not a._updating
     a.quit()
 

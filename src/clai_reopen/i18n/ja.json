@@ -418,6 +418,27 @@
     "{n} min": "{n} 分",
     "{n} h": "{n} 時間",
     "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "このコピーは Scoop でインストールされたため、Scoop で更新してください: システムトレイのアイコンのメニューで「clai-reopen を終了」を選んでから、`scoop update clai-reopen` を実行します。",
-    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "このコピーは Homebrew でインストールされたため、Homebrew で更新してください: `brew upgrade --cask clai-reopen`。"
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "このコピーは Homebrew でインストールされたため、Homebrew で更新してください: `brew upgrade --cask clai-reopen`。",
+    "no permission to change {path}": "{path} を変更する権限がありません",
+    "{path}: only files on a local drive are changed this way": "{path}: この方法で変更できるのはローカル ドライブ上のファイルだけです",
+    "{path}: not a settings file that clai-reopen changes": "{path}: clai-reopen が変更する設定ファイルではありません",
+    "clai-reopen with administrator rights didn't finish (exit code {code})": "管理者権限の clai-reopen が完了しませんでした（終了コード {code}）",
+    "The administrator prompt was cancelled, so nothing was changed.": "管理者の確認がキャンセルされたため、何も変更されていません。",
+    "Couldn't start clai-reopen with administrator rights: {error}": "管理者権限で clai-reopen を起動できませんでした: {error}",
+    "nothing was changed: {error}": "何も変更されていません: {error}",
+    "{path}: its folder doesn't exist": "{path}: フォルダーが存在しません",
+    "{path}: not in the {distro} distro": "{path}: {distro} ディストリビューション内にありません",
+    "clai-reopen isn't allowed to change this file:": [
+      "clai-reopen には次のファイルを変更する権限がありません:"
+    ],
+    "Change it with administrator rights? Windows asks you to allow that first. A backup is made before it changes.": [
+      "管理者権限で変更しますか？ 先に Windows が許可を求めます。変更の前に各ファイルのバックアップを作成します。"
+    ],
+    "In WSL this file belongs to another user, so clai-reopen can't change it:": [
+      "WSL では次のファイルは別のユーザーが所有しているため、clai-reopen は変更できません:"
+    ],
+    "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
+      "root として変更しますか？ WSL ではこの操作にパスワードは不要です。ファイルの所有者と権限はそのまま保たれ、先にバックアップを作成します。"
+    ]
   }
 }

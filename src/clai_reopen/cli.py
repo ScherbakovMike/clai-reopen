@@ -204,6 +204,12 @@ def cmd_installer(args) -> int:
     return installer.run(args.action)
 
 
+def cmd_elevated_write(args) -> int:
+    from clai_reopen import rights
+
+    return rights.run_job(args.job, args.sha256)
+
+
 def cmd_update(args) -> int:
     from clai_reopen import instance, update
 
@@ -352,6 +358,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("action", choices=["close", "finish", "remove"])
     sp.set_defaults(func=cmd_installer)
 
+    # run with administrator rights by the window, for settings files this user may not change (rights.py)
+    sp = sub.add_parser("elevated-write", parents=[common])
+    sp.add_argument("job")
+    sp.add_argument("sha256")
+    sp.set_defaults(func=cmd_elevated_write)
+
     sp = add("hook", help="optional Claude Code tracking hook (SessionStart/SessionEnd)")
     sp.add_argument("action", choices=["install", "uninstall", "status"], help="what to do with the hook")
     sp.add_argument("--env", help="only environments whose id contains this text (default: every reachable "
@@ -382,7 +394,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("doctor", help="diagnose discovery, terminals and hooks")
     scan_opts(sp)
     sp.set_defaults(func=cmd_doctor)
-    sub.metavar = "{" + ",".join(c for c in sub.choices if c != "installer") + "}"
+    sub.metavar = "{" + ",".join(c for c in sub.choices if c not in ("installer", "elevated-write")) + "}"
     return p
 
 
@@ -439,7 +451,7 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "command", None):
         args = parser.parse_args([*argv, "gui"])
     _setup_logging(args.verbose)
-    if args.command != "installer":
+    if args.command not in ("installer", "elevated-write"):
         from clai_reopen import update
 
         update.wait_for_previous()  # started again after an update: let the old copy exit first

@@ -408,6 +408,15 @@ class SettingsDialog(tk.Toplevel):
                 LinkLabel(row, t, label, url).pack(side="left")
 
     def save(self):
+        if getattr(self, "_saving", False):  # still asking for more rights (rightsui keeps the window drawn)
+            return
+        self._saving = True
+        try:
+            self._save()
+        finally:
+            self._saving = False
+
+    def _save(self):
         lookback = parse_lookback(self.v_lookback.get())
         if lookback is None:
             messagebox.showerror("clai-reopen", _("Enter a number of hours from {min} to {max}.").format(
@@ -450,6 +459,11 @@ class SettingsDialog(tk.Toplevel):
         except OSError as exc:
             messagebox.showerror("clai-reopen", _("Startup at sign-in: {error}").format(error=exc), parent=self)
         problems = [msg for panel in self.panels for msg in panel.save()]  # each CLI's own settings files
+        denied = [d for panel in self.panels for d in panel.denied]
+        if denied:  # files this user may not change: offer administrator rights (Windows) or root (WSL)
+            from clai_reopen.gui.rightsui import offer_more_rights
+
+            problems += offer_more_rights(self, denied)[1]
         if problems:
             messagebox.showerror("clai-reopen", _("Some settings were not changed:") + "\n\n" + "\n\n".join(problems),
                                  parent=self)

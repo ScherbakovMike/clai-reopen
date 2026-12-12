@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -337,6 +339,43 @@ def test_settings_tabs_change_each_environment_on_save(root, two_envs, monkeypat
     assert _claude_file(env2) == {"cleanupPeriodDays": retention.KEEP_DAYS, "autoCompactEnabled": False}
     assert (env.home / ".codex" / "config.toml").read_text("utf-8") == f"{ts.CODEX_COMPACT_AT} = 150000\n"
     assert not (env2.home / ".codex" / "config.toml").exists()  # unchanged: not written
+    a.quit()
+
+
+def test_settings_offers_more_rights_for_files_this_user_may_not_change(root, two_envs, monkeypatch):
+    """Saving into a settings.json that only administrators may change (or root's, in WSL): one question for
+    all of them, then the rest of the save goes on."""
+    from tkinter import messagebox
+
+    from clai_reopen.gui import rightsui
+
+    env, env2 = two_envs
+    errors, offered = [], []
+    monkeypatch.setattr(messagebox, "showerror", lambda title, msg, parent=None: errors.append(msg))
+
+    real_replace = os.replace
+
+    def denied(src, dst):  # only the CLIs' files: clai-reopen's own settings still save
+        if Path(dst).name in ("settings.json", "config.toml"):
+            raise PermissionError(13, "Access is denied", str(dst))
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(hook.os, "replace", denied)
+
+    def offer(parent, items):
+        offered.append([(e.env_id, d.path.name, d.text) for e, d in items])
+        return [str(items[0][1].path)], ["Codex: still locked"]
+
+    monkeypatch.setattr(rightsui, "offer_more_rights", offer)
+    a, d, panels = _dialog(root, [env, env2])
+    panels["claude"].idle.toggle()
+    panels["codex"].limit._chosen(150000)
+    d.save()
+    assert len(offered) == 1
+    (claude_item, codex_item), = offered
+    assert claude_item[:2] == (env.env_id, "settings.json") and '"idleCompaction": false' in claude_item[2]
+    assert codex_item == (env.env_id, "config.toml", f"{ts.CODEX_COMPACT_AT} = 150000\n")
+    assert errors and "Codex: still locked" in errors[0]
     a.quit()
 
 

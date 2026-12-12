@@ -29,6 +29,10 @@ $ErrorActionPreference = "Stop"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Out = Join-Path $Here "out"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
+# the disk and the seed ISO: outside a synced or backed-up folder (OneDrive, Google Drive), which would read the
+# disk file again each time the VM writes to it
+$VmDir = if ($env:CLAI_VM_DIR) { Join-Path $env:CLAI_VM_DIR $Name } else { $Out }
+New-Item -ItemType Directory -Force -Path $VmDir | Out-Null
 $Key = Join-Path $Out "id_ed25519"
 $PwFile = Join-Path $Out "tester-password.txt"
 
@@ -79,7 +83,7 @@ if (-not (Test-Path $Img)) {
   if ($LASTEXITCODE -ne 0) { throw "download failed" }
   Move-Item "$Img.part" $Img
 }
-$Vhdx = Join-Path $Out "$Name.vhdx"
+$Vhdx = Join-Path $VmDir "$Name.vhdx"
 if (-not (Test-Path $Vhdx)) {
   $Sparse = "$Vhdx.sparse"
   & qemu-img convert -f qcow2 -O vhdx -o subformat=dynamic $Img $Sparse
@@ -132,6 +136,8 @@ write_files:
 runcmd:
   - systemctl set-default graphical.target
   - [sh, -c, "systemctl enable --now hv-kvp-daemon.service || true"]
+  # the desktop's NetworkManager runs the network; networkd's wait-online would wait 2 minutes at every boot
+  - [sh, -c, "systemctl mask systemd-networkd-wait-online.service || true"]
   - [sh, -c, "su - tester -c 'curl -fsSL https://claude.ai/install.sh | bash' > /var/log/claude-install.log 2>&1 || true"]
   - [sh, -c, "su - tester -c 'gsettings set org.gnome.desktop.session idle-delay 0' || true"]
   - touch /var/lib/cloud/instance/clai-reopen-ready
@@ -145,7 +151,7 @@ $NetCfg = "version: 2`nethernets:`n  primary:`n    match: {name: `"e*`"}`n    dh
 [IO.File]::WriteAllText((Join-Path $Seed "user-data"), $UserData.Replace("`r`n", "`n"))
 [IO.File]::WriteAllText((Join-Path $Seed "meta-data"), $MetaData)
 [IO.File]::WriteAllText((Join-Path $Seed "network-config"), $NetCfg)
-$Iso = Join-Path $Out "$Name-seed.iso"
+$Iso = Join-Path $VmDir "$Name-seed.iso"
 & uv run --quiet --with pycdlib python (Join-Path $Here "make_seed.py") $Iso (Join-Path $Seed "user-data") (Join-Path $Seed "meta-data") (Join-Path $Seed "network-config")
 if ($LASTEXITCODE -ne 0) { throw "seed ISO build failed" }
 

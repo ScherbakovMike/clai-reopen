@@ -446,6 +446,31 @@
     "{n} min": "{n} min",
     "{n} h": "{n} h",
     "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "Esta copia la instaló Scoop, así que actualízala con Scoop: elige «Salir de clai-reopen» en el menú del icono de la bandeja del sistema y luego ejecuta `scoop update clai-reopen`.",
-    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Esta copia la instaló Homebrew, así que actualízala con Homebrew: `brew upgrade --cask clai-reopen`."
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "Esta copia la instaló Homebrew, así que actualízala con Homebrew: `brew upgrade --cask clai-reopen`.",
+    "no permission to change {path}": "sin permiso para cambiar {path}",
+    "{path}: only files on a local drive are changed this way": "{path}: así solo se cambian archivos de una unidad local",
+    "{path}: not a settings file that clai-reopen changes": "{path}: no es un archivo de configuración que clai-reopen cambie",
+    "clai-reopen with administrator rights didn't finish (exit code {code})": "clai-reopen con permisos de administrador no terminó (código de salida {code})",
+    "The administrator prompt was cancelled, so nothing was changed.": "Se canceló la solicitud de administrador, así que no se cambió nada.",
+    "Couldn't start clai-reopen with administrator rights: {error}": "No se pudo iniciar clai-reopen con permisos de administrador: {error}",
+    "nothing was changed: {error}": "no se cambió nada: {error}",
+    "{path}: its folder doesn't exist": "{path}: su carpeta no existe",
+    "{path}: not in the {distro} distro": "{path}: no está en la distribución {distro}",
+    "clai-reopen isn't allowed to change this file:": [
+      "clai-reopen no tiene permiso para cambiar este archivo:",
+      "clai-reopen no tiene permiso para cambiar estos archivos:"
+    ],
+    "Change it with administrator rights? Windows asks you to allow that first. A backup is made before it changes.": [
+      "¿Cambiarlo con permisos de administrador? Windows te pedirá que lo permitas primero. Antes del cambio se hace una copia de seguridad.",
+      "¿Cambiarlos con permisos de administrador? Windows te pedirá que lo permitas primero. Antes del cambio se hace una copia de seguridad de cada archivo."
+    ],
+    "In WSL this file belongs to another user, so clai-reopen can't change it:": [
+      "En WSL este archivo pertenece a otro usuario, así que clai-reopen no puede cambiarlo:",
+      "En WSL estos archivos pertenecen a otro usuario, así que clai-reopen no puede cambiarlos:"
+    ],
+    "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
+      "¿Cambiarlo como root? WSL no pide contraseña para eso. El archivo conserva su propietario y sus permisos, y antes se hace una copia de seguridad.",
+      "¿Cambiarlos como root? WSL no pide contraseña para eso. Los archivos conservan su propietario y sus permisos, y antes se hace una copia de seguridad de cada uno."
+    ]
   }
 }

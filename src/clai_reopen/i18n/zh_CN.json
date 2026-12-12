@@ -418,6 +418,27 @@
     "{n} min": "{n} 分钟",
     "{n} h": "{n} 小时",
     "Scoop installed this copy, so update it with Scoop: choose Quit clai-reopen in the tray icon's menu, then run `scoop update clai-reopen`.": "此副本由 Scoop 安装，请用 Scoop 更新：在系统托盘图标的菜单中选择“退出 clai-reopen”，然后运行 `scoop update clai-reopen`。",
-    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "此副本由 Homebrew 安装，请用 Homebrew 更新：`brew upgrade --cask clai-reopen`。"
+    "Homebrew installed this copy, so update it with Homebrew: `brew upgrade --cask clai-reopen`.": "此副本由 Homebrew 安装，请用 Homebrew 更新：`brew upgrade --cask clai-reopen`。",
+    "no permission to change {path}": "没有权限更改 {path}",
+    "{path}: only files on a local drive are changed this way": "{path}：此方式只更改本地驱动器上的文件",
+    "{path}: not a settings file that clai-reopen changes": "{path}：不是 clai-reopen 会更改的设置文件",
+    "clai-reopen with administrator rights didn't finish (exit code {code})": "以管理员权限运行的 clai-reopen 未完成（退出代码 {code}）",
+    "The administrator prompt was cancelled, so nothing was changed.": "管理员提示已取消，因此未做任何更改。",
+    "Couldn't start clai-reopen with administrator rights: {error}": "无法以管理员权限启动 clai-reopen：{error}",
+    "nothing was changed: {error}": "未做任何更改：{error}",
+    "{path}: its folder doesn't exist": "{path}：其文件夹不存在",
+    "{path}: not in the {distro} distro": "{path}：不在 {distro} 发行版中",
+    "clai-reopen isn't allowed to change this file:": [
+      "clai-reopen 无权更改以下文件："
+    ],
+    "Change it with administrator rights? Windows asks you to allow that first. A backup is made before it changes.": [
+      "要以管理员权限更改吗？Windows 会先请你允许。更改前会备份每个文件。"
+    ],
+    "In WSL this file belongs to another user, so clai-reopen can't change it:": [
+      "在 WSL 中，以下文件属于其他用户，因此 clai-reopen 无法更改："
+    ],
+    "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
+      "要以 root 身份更改吗？WSL 不会为此要求输入密码。文件的所有者和权限保持不变，并会先进行备份。"
+    ]
   }
 }

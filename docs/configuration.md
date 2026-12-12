@@ -121,6 +121,15 @@ file (`settings.json.clai-reopen-<date>.bak`, `config.toml.clai-reopen-<date>.ba
 - Antigravity: Settings → Antigravity → **Delete…** runs `agy conversations clean --older-than <N>d`,
   first with `--dry-run` to say how many it would delete, then, if you agree, with `--yes`.
 
+When one of these files can't be changed by your account, clai-reopen asks first and then:
+
+- on Windows, starts a second copy of itself with administrator rights (Windows asks you to allow it).
+  That copy changes only files named `settings.json` or `config.toml`, in folders that already exist,
+  and only the ones listed in a job file whose SHA-256 it was given when it started.
+- in WSL, runs `wsl.exe -d <distro> -u root` to write the file, then gives it back the owner and
+  permissions it had. This is for files that belong to another user of the distro.
+- on Linux and macOS, says which file it couldn't change; change its owner or permissions yourself.
+
 ## Uninstalling completely
 
 ```sh

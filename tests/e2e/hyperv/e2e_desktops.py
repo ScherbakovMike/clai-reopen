@@ -13,6 +13,8 @@ Steps, in order (each prints PASS/FAIL lines and saves screenshots to out/<VM>/)
                window comes up after the automatic sign-in with them
   reopen       click into that window, Ctrl+Enter: each session resumes in the desktop's terminal, in its folder
   update       a stand-in GitHub offers B; the window shows it (then click Install yourself, see below)
+  update-stale the offer is out of date: the window offers M (between A and B), then B comes out; click
+               Install (as with update): it asks GitHub again and installs B, not M; then run `updated`
   updated      after Install: the package, the program and the running window are B
   uninstall    remove the package
   language CODE [VAR]  the installed window, as a desktop in that language starts it, with
@@ -305,6 +307,36 @@ def update(g: Guest) -> None:
     print("     now click Install in the window (look at the screenshot), then run the `updated` step")
 
 
+def update_stale(g: Guest) -> None:
+    """0.3.0 offered 0.6.0, the version out at its last check, when 0.6.2 was out; Install must take the newest."""
+    a, b = _version(g, "A"), _version(g, "B")
+    m = a + ".1"  # newer than A, older than B
+    g.guest("quit")
+    g.sh("rm -rf ~/.local/state/clai-reopen/update.json ~/.local/state/clai-reopen/updates ~/pkgs/M && "
+         f"mkdir -p ~/pkgs/M && for f in ~/pkgs/B/clai-reopen-{b}-*; do "
+         f'cp "$f" ~/pkgs/M/"$(basename "$f" | sed "s/-{b}-/-{m}-/")"; done')
+    url = g.guest("fake-github", m, "/home/tester/pkgs/M").stdout.strip()
+    check(url.startswith("http://127.0.0.1:"), f"a stand-in GitHub offers {m}", url)
+    g.guest("run", f"--setenv=CLAI_REOPEN_UPDATE_API={url}", "/usr/bin/clai-reopen", "gui")
+    s = wait_for(lambda: (st := g.status())["window"] and st["window"].get("alive") and st, 40)
+    check(bool(s), "the window opens (A)", json.dumps((s or {}).get("window")))
+
+    def offered():
+        r = g.sh("cat ~/.local/state/clai-reopen/update.json 2>/dev/null")
+        try:
+            return json.loads(r.stdout).get("latest", {}).get("version")
+        except ValueError:
+            return None
+
+    check(wait_for(lambda: offered() == m, 60, step=3), f"the window's check found {m}", str(offered()))
+    time.sleep(3)
+    g.shot("stale-offered")
+    r = g.guest("fake-github-next", b, "/home/tester/pkgs/B")
+    check("switched" in r.stdout, f"then {b} comes out", r.stdout.strip())
+    print(f"     now click Install in the window (look at stale-offered.png): it should ask about {b}, then run "
+          "`updated`")
+
+
 def updated(g: Guest) -> None:
     b = _version(g, "B")
     s = wait_for(lambda: (st := g.status())["package"] == b and st, 180, step=5) or g.status()
@@ -315,6 +347,11 @@ def updated(g: Guest) -> None:
     check(bool(s["window"] and s["window"].get("version") == b), "clai-reopen restarted as B",
           json.dumps(s["window"]))
     g.shot("updated")
+    if g.sh("test -d ~/pkgs/M && echo stale").stdout.strip() == "stale":  # after update-stale
+        r = g.sh("grep -h 'newer version than the offered' ~/.local/state/clai-reopen/clai-reopen.log* | tail -1")
+        check(f"is out: {b}" in r.stdout, f"Install asked GitHub again and took {b}, not the offered one",
+              r.stdout.strip()[-160:])
+        g.sh("rm -rf ~/pkgs/M")
     print("     " + "\n     ".join(s["log_tail"][-12:]))
 
 
@@ -341,7 +378,9 @@ def language(g: Guest, code: str = "ru", var: str = "") -> None:
     catalog = json.loads((REPO / "src" / "clai_reopen" / "i18n" / f"{code}.json").read_text("utf-8"))["messages"]
     want = [catalog[m].format(app="clai-reopen") for m in ("Open {app}", "Quit {app}")]
     g.put(HERE / "guest.py", f"{TOOLS}/guest.py")
-    g.sh(f"pkill -f {WINDOW}; sleep 1")
+    # every clai-reopen, not just our windows: one still running (the startup agent, the copy an update restarted)
+    # would get this start handed over and answer in its own language
+    g.guest("quit")
     env = [f"--setenv={var}", "--setenv=LANGUAGE="] if var else [f"--setenv=LANGUAGE={code}"]
     # the real window, not --demo: the demo shows no tray icon
     g.guest("run", *env, "clai-reopen", "gui", "--theme", "light")
@@ -363,7 +402,8 @@ def language_end(g: Guest) -> None:
 
 STEPS = {"language": language, "language-end": language_end,
          "prepare": prepare, "install": install, "menu": menu, "close": close, "powercut": powercut,
-         "reopen": reopen, "update": update, "updated": updated, "uninstall": uninstall}
+         "reopen": reopen, "update": update, "update-stale": update_stale, "updated": updated,
+         "uninstall": uninstall}
 
 
 def main() -> int:

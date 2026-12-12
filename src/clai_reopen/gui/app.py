@@ -601,12 +601,42 @@ class App:
             btn.configure_button(enabled=not busy)
 
     def install_update(self):
-        """Download the new version, check it, and install it the way this copy was installed."""
-        from clai_reopen import update
-
+        """Ask GitHub once more, then download the newest version, check it, and install it the way this copy
+        was installed. The offer can be hours old (the last check), and a newer version may be out since."""
         rel = self.update_release
         if rel is None or self._updating:
             return
+        if self.update_bar is None or not self.update_bar.winfo_exists():
+            self._update_later = None
+            self._show_update_bar()
+        self._set_update_busy(True, _("Checking…"))
+        threading.Thread(target=self._recheck_thread, args=(rel,), name="clai-reopen-update-check",
+                         daemon=True).start()
+
+    def _recheck_thread(self, rel):
+        from clai_reopen import update
+
+        fresh: update.Release | None
+        try:
+            fresh = self._update_checker(True)  # type: ignore[assignment]  # a Release or None
+        except Exception as exc:  # offline now, rate limit, ...: install what was offered
+            log.info("checking again before the update: %s", exc)
+            fresh = None
+        if fresh is not None and update.is_newer(fresh.version, rel.version):
+            log.info("a newer version than the offered %s is out: %s", rel.version, fresh.version)
+            rel = fresh
+        self.q.put(("update_confirm", rel))
+
+    def _confirm_update(self, rel):
+        from clai_reopen import update
+
+        self._set_update_busy(False, "")
+        if rel is not self.update_release:
+            self.update_release = rel
+            self._set_tray_items()
+            self._show_update_bar()  # the bar for the newer version
+        elif self.update_bar is not None and self.update_bar.winfo_exists():
+            self.update_hint.configure(text=self._update_hint_text(update.plan_for(rel)))
         plan = update.plan_for(rel)
         if plan.asset is None:
             import webbrowser
@@ -991,6 +1021,8 @@ class App:
             msg, force = payload
             if force:
                 self.flash(_("Couldn't check for a new version: {error}").format(error=msg), error=True)
+        elif kind == "update_confirm":
+            self._confirm_update(payload)
         elif kind == "update_progress":
             self._on_update_progress(payload)
         elif kind == "update_done":
@@ -1162,23 +1194,31 @@ class App:
         keep = self._retention_keep or retention.keep
 
         def work():
-            done, failed = [], []
+            done, failed, denied = [], [], []
             for st in short:
                 try:
                     keep(st.env)
                     done.append(st.env.label)
+                except hook.WriteDenied as exc:  # asked about on the window's thread
+                    denied.append((st.env, exc))
                 except (hook.HookError, OSError) as exc:
                     failed.append(f"{st.env.label}: {exc}")
                 except Exception as exc:
                     log.exception("changing Claude Code's retention failed")
                     failed.append(f"{st.env.label}: {exc}")
-            self.q.put(("retention_done", (done, failed)))
+            self.q.put(("retention_done", (done, failed, denied)))
 
         threading.Thread(target=work, name="retention-keep", daemon=True).start()
 
-    def _on_retention_kept(self, done: list[str], failed: list[str]):
+    def _on_retention_kept(self, done: list[str], failed: list[str], denied=()):
         from clai_reopen import retention
 
+        if denied:  # settings.json this user may not change: offer administrator rights (Windows) or root (WSL)
+            from clai_reopen.gui.rightsui import offer_more_rights
+
+            written, left = offer_more_rights(self.root, list(denied))
+            done = [*done, *(env.label for env, d in denied if str(d.path) in written)]
+            failed = [*failed, *left]
         self.retention_short = []
         self._close_retention_bar()
         if done:

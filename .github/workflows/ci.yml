@@ -182,7 +182,9 @@ jobs:
   windows-e2e:
     # updates on a clean Windows (tests/e2e/update, tests/e2e/windows/e2e_msi.py): a portable copy updates
     # itself and restarts its running watcher; the installer installs, the installed program updates itself
-    # through B's installer (the running agent closed and started again), repair, no downgrade, uninstall
+    # through B's installer (the running agent closed and started again), repair, no downgrade, uninstall;
+    # and the built program writes settings files this user may not change with administrator rights
+    # (tests/e2e/windows/e2e_elevated.py; the runner's UAC raises without a prompt)
     if: github.event_name != 'workflow_dispatch'
     needs: test
     runs-on: windows-latest
@@ -201,6 +203,9 @@ jobs:
           "$USERPROFILE/.dotnet/tools/wix" extension add --global WixToolset.UI.wixext/5.0.2
       - name: versions A and B (the next patch version, with its own executables)
         run: python tests/e2e/update/two_versions.py --out e2e --msi
+      - name: settings this user may not change, written with administrator rights
+        timeout-minutes: 5
+        run: python tests/e2e/windows/e2e_elevated.py dist
       - name: a portable copy updates itself
         shell: bash
         run: |
