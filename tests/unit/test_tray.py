@@ -184,8 +184,10 @@ def _app(root, *, resident=False, visible=True, autostart=False, scans=None, off
     def scanner(progress):
         return demo_scans() if scans is None else scans
 
+    # offline: Install asks GitHub again first (_recheck_thread), and a real request outlasts _wait on a
+    # slow runner; tests that want a newer version set their own checker
     a = app_mod.App(root, theme="light", resident=resident, tray_factory=factory, autostart=autostart,
-                    scanner=scanner, offer=offer)
+                    scanner=scanner, offer=offer, update_checker=lambda force, max_age=None: None)
     _wait(root, lambda: not a.scanning and (a.scans or scans == [] or a.closed))
     return a, trays
 
