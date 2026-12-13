@@ -6,6 +6,8 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-13
+
 ### Changed
 
 - `clai-reopen` with no command now lists the commands instead of opening the window. The window is
@@ -250,7 +252,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.4...HEAD
+[0.6.4]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.1...v0.6.2
 [0.6.1]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.0...v0.6.1
