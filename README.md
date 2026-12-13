@@ -160,8 +160,8 @@ Tkinter must be available:
 
 1. **Install:** on Windows, run the `.msi`; on Linux, install the `.deb` or `.rpm`. Otherwise unzip to a
    folder where it will stay, for example `~/Applications`; startup at sign-in remembers this location.
-2. **Start it:** from the installer's last page or the Start menu (Windows), `clai-reopen.app` on macOS,
-   the app menu or `clai-reopen` on Linux.
+2. **Start it:** from the installer's last page or the Start menu (Windows; from the zip,
+   `clai-reopen-gui.exe`), `clai-reopen.app` on macOS, the app menu or `clai-reopen gui` on Linux.
 3. **Click Turn on** when it offers to start when you sign in (it is also under Settings → General).
 
 That's it. After the next restart the window appears by itself if any session was interrupted:
@@ -198,10 +198,11 @@ skipped. `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are honoured.
 
 ## Command line
 
-The same app works from a terminal: `clai-reopen` (`clai-reopen.exe` on Windows).
+The same app works from a terminal: `clai-reopen` (`clai-reopen.exe` on Windows). On its own, it lists
+the commands.
 
 ```sh
-clai-reopen                     # the window
+clai-reopen gui                 # the window
 clai-reopen list                # what was open before the restart
 clai-reopen list -v             # ... and the evidence for each session
 clai-reopen list --all          # every recent session, including running ones
@@ -215,6 +216,13 @@ clai-reopen retention keep      # have Claude Code keep sessions for 100 years
 clai-reopen doctor              # what was found where, and which terminal will be used
 ```
 
+**Why Windows has two programs.** A Windows program either has a console or doesn't, and that's fixed
+when it's built. `clai-reopen.exe` has one, so it prints in your terminal and the terminal waits for it.
+`clai-reopen-gui.exe` has none, so the window opens without a black console window next to it; the Start
+menu, startup at sign-in and the installer use it. `clai-reopen gui` typed in a terminal starts
+`clai-reopen-gui.exe` and gives you the prompt back, and double-clicking `clai-reopen.exe` opens the
+window too. Linux and macOS don't need the split: one `clai-reopen` does both.
+
 <details>
 <summary><b>All commands and options</b></summary>
 
@@ -222,7 +230,7 @@ clai-reopen doctor              # what was found where, and which terminal will 
 
 | Command | What it does | Options |
 |---|---|---|
-| `gui` (the default) | the window | `--theme auto\|light\|dark`, `--view before\|all`, `--demo` (made-up sessions), `--autostart` (only show the window if there is something to reopen) |
+| `gui` | the window | `--theme auto\|light\|dark`, `--view before\|all`, `--demo` (made-up sessions), `--autostart` (only show the window if there is something to reopen) |
 | `list` | interrupted sessions | `--all` (every session from the last 30 days), `--json`, `--env TEXT`, `--no-wsl` |
 | `open [ID ...]` | reopen sessions | `--tier A,B,C` (when no ids are given; default `A,B`), `--force` (also sessions that are running: a second copy), `--dry-run`, `--env TEXT`, `--no-wsl` |
 | `dismiss ID ...` | stop offering sessions | `--env TEXT`, `--no-wsl` |

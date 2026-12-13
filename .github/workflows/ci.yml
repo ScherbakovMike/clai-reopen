@@ -184,7 +184,8 @@ jobs:
     # itself and restarts its running watcher; the installer installs, the installed program updates itself
     # through B's installer (the running agent closed and started again), repair, no downgrade, uninstall;
     # and the built program writes settings files this user may not change with administrator rights
-    # (tests/e2e/windows/e2e_elevated.py; the runner's UAC raises without a prompt)
+    # (tests/e2e/windows/e2e_elevated.py; the runner's UAC raises without a prompt); and clai-reopen.exe in a
+    # terminal prints its commands or hands the window to clai-reopen-gui.exe (tests/e2e/windows/e2e_programs.py)
     if: github.event_name != 'workflow_dispatch'
     needs: test
     runs-on: windows-latest
@@ -206,6 +207,9 @@ jobs:
       - name: settings this user may not change, written with administrator rights
         timeout-minutes: 5
         run: python tests/e2e/windows/e2e_elevated.py dist
+      - name: clai-reopen.exe in a terminal, clai-reopen-gui.exe for the window
+        timeout-minutes: 5
+        run: python tests/e2e/windows/e2e_programs.py dist
       - name: a portable copy updates itself
         shell: bash
         run: |

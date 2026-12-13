@@ -28,6 +28,7 @@ HOME = Path.home()
 HERE = Path(__file__).resolve().parent
 MARKS = HOME / ".fake-cli"
 STATE = Path(os.environ.get("XDG_STATE_HOME") or HOME / ".local" / "state") / "clai-reopen"
+MENU_ENTRY = Path("/usr/share/applications/clai-reopen.desktop")
 AUTOSTART = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config") / "autostart" / "clai-reopen.desktop"
 PROGRAM = "/usr/bin/clai-reopen"
 UID = os.getuid()
@@ -168,7 +169,9 @@ def status() -> None:
     print(json.dumps({
         "desktop": env.get("XDG_CURRENT_DESKTOP"), "session": env.get("XDG_SESSION_TYPE"),
         "program": version, "package": package_version(),
-        "menu_entry": os.path.exists("/usr/share/applications/clai-reopen.desktop"),
+        "menu_entry": MENU_ENTRY.exists(),
+        "menu_exec": next((ln for ln in (MENU_ENTRY.read_text() if MENU_ENTRY.exists() else "").splitlines()
+                           if ln.startswith("Exec=")), None),
         "icon": any(Path("/usr/share/icons/hicolor").glob("*/apps/clai-reopen.png")),
         "processes": [sh(["ps", "-o", "args=", "-p", str(p)]).stdout.strip() for p in pids(APP)],
         "window": info,

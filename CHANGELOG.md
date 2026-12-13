@@ -6,6 +6,15 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `clai-reopen` with no command now lists the commands instead of opening the window. The window is
+  `clai-reopen gui`, the Start menu or app menu entry, `clai-reopen.app`, or `clai-reopen-gui.exe`.
+- On Windows, `clai-reopen gui` typed in a terminal starts `clai-reopen-gui.exe` and gives the prompt
+  back right away. Before, the window ran inside the console program and kept the terminal busy until
+  it closed. Double-clicking `clai-reopen.exe` still opens the window, now without a console window
+  staying open behind it.
+
 ## [0.6.3] - 2026-12-12
 
 ### Added

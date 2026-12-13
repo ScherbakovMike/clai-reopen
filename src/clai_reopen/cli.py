@@ -9,6 +9,7 @@ import logging
 import logging.handlers
 import os
 import sys
+from pathlib import Path
 
 from clai_reopen import AUTHOR, AUTHOR_WEBSITE, REPO_URL, __version__, config, paths
 from clai_reopen.model import (
@@ -18,6 +19,7 @@ from clai_reopen.model import (
     EnvScan,
     now_ms,
 )
+from clai_reopen.sysinfo.winapi import ProcInfo
 from clai_reopen.util import fmt_time
 
 
@@ -185,6 +187,12 @@ def cmd_snapshot(args) -> int:
 
 
 def cmd_gui(args) -> int:
+    windowed = windowed_program()
+    if windowed:  # typed in a terminal: the windowed program opens it, and the terminal is free at once
+        from clai_reopen.update import spawn_detached
+
+        spawn_detached([*windowed, *(getattr(args, "raw_argv", None) or ["gui"])])
+        return 0
     from clai_reopen.gui.app import run_gui
 
     return run_gui(autostart=args.autostart, demo=args.demo, theme=args.theme, view=args.view)
@@ -338,7 +346,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("snapshot", help="record which sessions are live right now")
     sp.set_defaults(func=cmd_snapshot)
 
-    sp = add("gui", help="open the window (default when no command is given)")
+    sp = add("gui", help="open the window")
     sp.add_argument("--autostart", action="store_true", help="only show the window if there is something to reopen")
     sp.add_argument("--demo", action="store_true", help="show made-up sessions (screenshots, trying the UI)")
     sp.add_argument("--theme", choices=["auto", "light", "dark"], help="override the theme setting")
@@ -442,6 +450,69 @@ def forget_launcher_env() -> None:
             os.environ.pop(LIBRARY_PATH, None)
 
 
+CONSOLE_PROGRAM = "clai-reopen.exe"
+WINDOWED_PROGRAM = "clai-reopen-gui.exe"
+_windowed = False  # True in the windowed program (gui_main): it never hands the window on
+NO_COMMAND_HINT = "To open the window: clai-reopen gui"
+
+
+def windowed_program() -> list[str] | None:
+    """Windows has two programs: clai-reopen.exe for a terminal, clai-reopen-gui.exe for the window. Asked
+    for the window, the console program starts the windowed one instead of opening it itself: a window
+    opened by a console program keeps the terminal busy until it closes, or a black console window next to
+    it when there was no terminal. The command to start it, or None where there's nothing to hand over to
+    (in the windowed program, on Linux and macOS, `python -m clai_reopen`). pipx and uv make the same two
+    programs, small launchers that run Python with their own path as sys.argv[0]."""
+    if sys.platform != "win32" or _windowed:
+        return None
+    me = Path(sys.executable if getattr(sys, "frozen", False) else sys.argv[0])
+    if me.name.lower() != CONSOLE_PROGRAM:
+        return None
+    gui = me.with_name(WINDOWED_PROGRAM)
+    return [str(gui)] if gui.is_file() else None
+
+
+def _is_launcher(name: str) -> bool:
+    """A program whose only job is to start the real one and wait for it: a built clai-reopen's one-file
+    launcher, a venv's python.exe (which starts the base Python), pipx's and uv's clai-reopen.exe."""
+    name = name.lower()
+    return name.endswith(".exe") and name.startswith(("clai-reopen", "python")) or name == "py.exe"
+
+
+def only_us_on_console(console: set[int], me: int, procs: list[ProcInfo]) -> bool:
+    """Whether the programs on a console are this one and the launchers that started it, and nothing else
+    (no shell). Only ancestors that are on the console count as launchers, which also keeps a reused
+    parent pid out."""
+    by_pid = {p.pid: p for p in procs}
+    ours, pid = {me}, me
+    for _ in range(4):
+        parent = by_pid.get(by_pid[pid].ppid) if pid in by_pid else None
+        if parent is None or parent.pid in ours or parent.pid not in console or not _is_launcher(parent.exe):
+            break
+        ours.add(parent.pid)
+        pid = parent.pid
+    return not console - ours
+
+
+def console_made_for_us() -> bool:
+    """Windows: whether this program's console was made just for it, as for a double click in Explorer,
+    Win+R or a shortcut, rather than a terminal it was typed in. Then nobody would read printed help: the
+    console closes as soon as the program ends. A terminal's shell is on the same console; when
+    double-clicked, only this program and its launchers are."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    from clai_reopen.sysinfo import winapi
+
+    pids = (wintypes.DWORD * 16)()
+    count = ctypes.windll.kernel32.GetConsoleProcessList(pids, len(pids))
+    if not 0 < count <= len(pids):
+        return False  # no console at all, or too many programs on it for a console of our own
+    return only_us_on_console(set(pids[:count]), os.getpid(), winapi.list_processes())
+
+
 def main(argv: list[str] | None = None) -> int:
     forget_launcher_env()
     _safe_output()
@@ -449,7 +520,12 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     args = parser.parse_args(argv)
     if not getattr(args, "command", None):
-        args = parser.parse_args([*argv, "gui"])
+        if not console_made_for_us():
+            print(NO_COMMAND_HINT + "\n")
+            parser.print_help()
+            return 0
+        args = parser.parse_args([*argv, "gui"])  # double-clicked: what was meant is the window
+    args.raw_argv = argv or ["gui"]  # what to hand to the windowed program (cmd_gui)
     _setup_logging(args.verbose)
     if args.command not in ("installer", "elevated-write"):
         from clai_reopen import update
@@ -463,7 +539,9 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def gui_main() -> int:
-    """Entry point of the windowed executable (no console)."""
+    """Entry point of the windowed executable (no console): the window, or a command run without one."""
+    global _windowed
+    _windowed = True
     argv = sys.argv[1:]
     if not argv:
         argv = ["gui"]

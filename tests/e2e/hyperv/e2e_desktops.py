@@ -161,6 +161,11 @@ def install(g: Guest) -> None:
     check(s["program"] == f"clai-reopen {a}", "/usr/bin/clai-reopen is A", str(s["program"]))
     check(s["package"] == a, "the package manager lists A", str(s["package"]))
     check(s["menu_entry"] and s["icon"], "app-menu entry and icon")
+    check(s["menu_exec"] == "Exec=clai-reopen gui", "the menu entry opens the window", str(s["menu_exec"]))
+    r = g.sh("clai-reopen", timeout=60)
+    check(r.returncode == 0 and r.stdout.startswith("To open the window: clai-reopen gui")
+          and "usage: clai-reopen" in r.stdout, "typed alone, `clai-reopen` lists the commands",
+          r.stdout[:120] + r.stderr[-200:])
     check(s["desktop"], "the desktop session", f"{s['desktop']}, {s['session']}")
 
 
