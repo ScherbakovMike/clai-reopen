@@ -60,6 +60,19 @@ DEFAULTS: dict[str, Any] = {
         # Distros found without any supported CLI are not booted again for this many days.
         "recheck_empty_days": 7,
     },
+    # Session backups (Settings > Backup): every session's files in a zip, in a folder you choose (a Google Drive,
+    # iCloud Drive, OneDrive or Dropbox folder syncs them to your other PCs).
+    "backup": {
+        "folder": "",  # where; empty: no backups
+        "auto": False,  # back up by itself (needs "Keep watching in the background")
+        "every_hours": 24,  # 1, 6, 24 or 168
+        "tools": ["claude", "codex", "agy"],
+        "wsl": True,  # also sessions inside running WSL distros
+        "keep_older": 3,  # older archives kept per session, besides the newest
+        "encrypt": False,  # protect with a password (AES-256-GCM)
+        "remember": True,  # keep the password's key on this PC (needed for automatic encrypted backups)
+        "scripted": False,  # also sessions started by scripts and tools (claude -p, codex exec)
+    },
     # Extra Claude config dirs on the local machine (e.g. a second CLAUDE_CONFIG_DIR).
     "extra_claude_dirs": [],
     # Also show the Windows host's sessions when running inside WSL.

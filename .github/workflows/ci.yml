@@ -145,7 +145,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install pyinstaller -e .
+      - run: python -m pip install pyinstaller -e ".[encryption]"
       - name: label a build that is not a release (X.Y.Z+dev.<commit>)
         # so a test build from a branch can't be mistaken for the release it follows
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
@@ -169,6 +169,9 @@ jobs:
           ./dist/clai-reopen list --no-wsl
           if [ "$RUNNER_OS" = macOS ]; then ./dist/clai-reopen.app/Contents/MacOS/clai-reopen --version; fi
           if [ "$RUNNER_OS" = Windows ]; then ls -la dist/clai-reopen.msi; fi
+      - name: password-protected backup and restore with the built executable
+        shell: bash
+        run: python tests/e2e/backup_smoke.py ./dist/clai-reopen${{ runner.os == 'Windows' && '.exe' || '' }}
       - name: rpmbuild for the .rpm
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
@@ -195,7 +198,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install pyinstaller -e .
+      - run: python -m pip install pyinstaller -e ".[encryption]"
       - name: WiX Toolset 5.0.2
         shell: bash
         run: |
@@ -239,7 +242,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install pyinstaller -e .
+      - run: python -m pip install pyinstaller -e ".[encryption]"
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq rpm
       - name: versions A and B, each as .tar.gz, .deb and .rpm
         run: python tests/e2e/update/two_versions.py --out e2e --linux-packages
@@ -279,7 +282,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: python -m pip install pyinstaller -e .
+      - run: python -m pip install pyinstaller -e ".[encryption]"
       - run: python tests/e2e/update/two_versions.py --out e2e
       - name: a portable copy updates itself
         run: |

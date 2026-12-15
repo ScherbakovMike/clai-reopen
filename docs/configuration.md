@@ -40,6 +40,12 @@ The keys, with their defaults:
     "exclude": ["docker-desktop*", "rancher-desktop*", "podman-machine*"],
     "recheck_empty_days": 7
   },
+  "backup": {
+    "folder": "",               "auto": false,        "every_hours": 24,
+    "tools": ["claude", "codex", "agy"],              "wsl": true,
+    "keep_older": 3,            "encrypt": false,     "remember": true,
+    "scripted": false
+  },
   "extra_claude_dirs": [],
   "include_windows_host_from_wsl": true
 }
@@ -66,6 +72,11 @@ list**: to exclude one more distro, repeat the three default patterns and add yo
 | `terminal.template` | An argv list for any other terminal. Placeholders: `{cwd}`, `{cmd}`, `{title}`, `{shell}`, `{session_id}`. Example: `["kitty", "--directory", "{cwd}", "sh", "-c", "{cmd}"]` |
 | `terminal.wt_window` | The Windows Terminal window that new tabs go to |
 | `wsl.enabled`, `wsl.exclude`, `wsl.recheck_empty_days` | Scan WSL distros; which ones to skip (glob patterns); how long to leave alone a distro where no CLI was found |
+| `backup.folder` | Where session backups go (Settings → Backup). Empty: no backups. See [Backing up sessions](backup.md) |
+| `backup.auto`, `backup.every_hours` | Back up by itself, every 1, 6, 24 or 168 hours, while the background watcher runs (`agent_resident`). The first backup is always started by hand |
+| `backup.tools`, `backup.wsl`, `backup.scripted` | Which CLIs to back up; on Windows also the running WSL distros; also sessions started by scripts (`claude -p`, `codex exec`) |
+| `backup.keep_older` | Older copies kept of each session, besides the newest |
+| `backup.encrypt`, `backup.remember` | Protect backups with a password (needs the `cryptography` package, which the downloads include); keep its key on this computer, which automatic backups need |
 | `extra_claude_dirs` | More Claude Code config folders on this machine (for example a second `CLAUDE_CONFIG_DIR`) |
 | `include_windows_host_from_wsl` | When run inside WSL, also show the Windows host's sessions |
 
@@ -93,6 +104,10 @@ What the files hold:
   stays, because Windows Installer repairs clai-reopen from the file it installed from; uninstalling
   deletes the folder;
 - `clai-reopen.log`: what was scanned and launched (never prompt text);
+- `backup-keys.json` (Windows, with a remembered backup password): the backup key, encrypted with
+  Windows DPAPI so only your account can read it. macOS keeps it in the Keychain, Linux in the Secret
+  Service (or in this file, readable only by you, when there is none). `backup.lock`: present while a
+  backup runs;
 - the hook's event files (Claude Code only): the hook input of each session start and end (session
   id, folder, transcript path). Old ones are deleted.
 
@@ -103,6 +118,8 @@ Environment variables:
 - `CLAI_REOPEN_CONFIG_DIR` and `CLAI_REOPEN_STATE_DIR` override the config and state folders.
 - `CLAUDE_CONFIG_DIR` (Claude Code's folder, default `~/.claude`) and `CODEX_HOME` (Codex's folder,
   default `~/.codex`) are honoured for the local environment.
+- `CLAI_REOPEN_BACKUP_PASSWORD`: the backup password for `clai-reopen backup`, `backups` and `restore`
+  when no terminal can ask for it (scripts, scheduled jobs).
 - `CLAI_REOPEN_FAKE_EPOCH_MS` is for tests only: it pretends the machine restarted at that time.
 - `CLAI_REOPEN_UPDATE_API` is for tests only: the address asked instead of GitHub's latest-release API.
 
@@ -138,6 +155,8 @@ clai-reopen hook uninstall      # only if you installed the tracking hook (all e
 pipx uninstall clai-reopen      # or: uv tool uninstall clai-reopen, or delete the downloaded files
 ```
 
-Then delete the config and state folders above and `~/.clai-reopen/` in each environment.
+Then delete the config and state folders above and `~/.clai-reopen/` in each environment. Session
+backups are in the folder you chose (`clai-reopen-backups/`), and restores leave the copies they
+replaced in `.clai-reopen-restore/` inside `~/.claude`, `~/.codex` and `~/.gemini/antigravity-cli`.
 `hook install` leaves timestamped backups (`settings.json.clai-reopen-<time>.bak`) next to Claude
 Code's `settings.json`; delete them when you no longer need them.

@@ -60,6 +60,11 @@ went down and reopens all of them for you.
   installer stay in English.
 - **Keeps your sessions reopenable.** Claude Code deletes sessions after 30 days unless told
   otherwise. clai-reopen offers to keep them for 100 years, once, in the window; Settings has the same.
+- **Backs up your sessions, and restores them on another computer.** Pick a folder, for example in
+  Google Drive, iCloud Drive or OneDrive, and clai-reopen copies every session there, by hand or
+  automatically, optionally with a password. The **Backups** tab restores them, from this computer or
+  any other that backs up to the same folder. Sign-in files are never copied.
+  [How it works](docs/backup.md).
 - **Each CLI's session settings in one place.** Settings has a tab for Claude Code, Codex and
   Antigravity, for Windows and each WSL distro: how long sessions are kept, when a long conversation is
   compacted (Claude Code also when it sits idle), and a cleanup of old Antigravity conversations.
@@ -69,9 +74,11 @@ went down and reopens all of them for you.
 - **Careful by default.**
   - It changes the CLIs' settings only when you ask: the tracking hook, how long Claude Code keeps
     sessions, and when Claude Code and Codex compact a conversation. Each file is backed up first.
-  - It never opens a second copy of a session that is still running.
+  - It never opens a second copy of a session that is still running, and never restores over one.
   - Its only network request is the check for a new version, which you can turn off. No telemetry.
-- **Lightweight.** It uses only the Python standard library, and the downloads are standalone
+    Backups are files in a folder; whether they go anywhere is up to your sync app.
+- **Lightweight.** It uses only the Python standard library (plus `cryptography`, for password-protected
+  backups only), and the downloads are standalone
   executables. There is an installer for Windows (no admin rights) and packages for Debian, Ubuntu,
   Fedora and openSUSE.
 
@@ -213,6 +220,10 @@ clai-reopen dismiss 65d31       # stop offering a session
 clai-reopen autostart enable    # start at sign-in (what the Turn on button does)
 clai-reopen update --install    # install a new version, if there is one
 clai-reopen retention keep      # have Claude Code keep sessions for 100 years
+clai-reopen backup setup --folder "G:\My Drive"   # where backups go
+clai-reopen backup              # back up what changed since the last backup
+clai-reopen backups             # what's in the backup folder, from every computer
+clai-reopen restore 65d31cc9    # put a backed-up session back
 clai-reopen doctor              # what was found where, and which terminal will be used
 ```
 
@@ -230,7 +241,7 @@ window too. Linux and macOS don't need the split: one `clai-reopen` does both.
 
 | Command | What it does | Options |
 |---|---|---|
-| `gui` | the window | `--theme auto\|light\|dark`, `--view before\|all`, `--demo` (made-up sessions), `--autostart` (only show the window if there is something to reopen) |
+| `gui` | the window | `--theme auto\|light\|dark`, `--view before\|all\|backups`, `--demo` (made-up sessions), `--autostart` (only show the window if there is something to reopen) |
 | `list` | interrupted sessions | `--all` (every session from the last 30 days), `--json`, `--env TEXT`, `--no-wsl` |
 | `open [ID ...]` | reopen sessions | `--tier A,B,C` (when no ids are given; default `A,B`), `--force` (also sessions that are running: a second copy), `--dry-run`, `--env TEXT`, `--no-wsl` |
 | `dismiss ID ...` | stop offering sessions | `--env TEXT`, `--no-wsl` |
@@ -240,6 +251,9 @@ window too. Linux and macOS don't need the split: one `clai-reopen` does both.
 | `autostart enable\|disable\|status` | start the agent at sign-in (per user, no admin rights) | |
 | `update` | check GitHub for a new version | `--install` (download it, check its SHA-256 and install it the way this copy was installed), `--yes` (without asking), `--quiet` (Windows: the installer without its windows) |
 | `retention [status\|keep]` | how long Claude Code keeps sessions (its `cleanupPeriodDays`), or keep them longer | `--days N` (default 36500, 100 years), `--env TEXT` |
+| `backup [run\|status\|setup]` | back up sessions that changed, show the settings and last run, or change them | run: `--dry-run`, `--tool claude,codex,agy`, `--env TEXT`, `--folder PATH`, `--no-boot`; setup: `--folder PATH`, `--auto`/`--no-auto`, `--every 1\|6\|24\|168`, `--keep N`, `--encrypt`, `--remember`, `--wsl`, `--scripted` (each with a `--no-` form) |
+| `backups` | list the backed-up sessions, from every computer | `--folder PATH`, `--machine TEXT`, `--json` |
+| `restore ID ...` | restore backed-up sessions (an id prefix) | `--to-env TEXT`, `--map OLD=NEW`, `--as-copy`, `--force` (replace a session that has more in it here), `--dry-run`, `--machine TEXT`, `--folder PATH`, `--no-wsl` |
 | `doctor` | diagnose discovery, terminals and hooks | `--no-wsl`, `--env` |
 
 `--env TEXT` keeps only environments whose id contains the text. Ids look like `win:<host>`,
@@ -277,7 +291,9 @@ Updates are downloaded only from this repository's releases and installed only i
 GitHub publishes for them.
 
 clai-reopen reads metadata from the CLIs' session files (folder, git branch, title, first and last
-prompt) to show them in the window, and never writes prompt text to its log. Its own state is a small JSON file of session ids, folders,
+prompt) to show them in the window, and never writes prompt text to its log. Backups are different:
+they copy whole sessions, prompts and tool output included, into the folder you choose. Use a password
+for them if that folder is in the cloud ([details](docs/backup.md#password-protection)). Its own state is a small JSON file of session ids, folders,
 titles and timestamps. See [what it stores and where](docs/configuration.md#files-and-environment-variables).
 
 ## FAQ

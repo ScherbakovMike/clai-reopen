@@ -34,6 +34,10 @@ SCENARIOS = {
     "all-dark-narrow": dict(theme="dark", view=1, size=(560, 760)),
     "settings-light": dict(theme="light", view=0, size=(1120, 780), settings=True),
     "settings-dark": dict(theme="dark", view=0, size=(1120, 780), settings=True),
+    "backups-light": dict(theme="light", view=2, size=(1120, 780)),
+    "backups-dark-narrow": dict(theme="dark", view=2, size=(560, 760)),
+    "settings-backup-light": dict(theme="light", view=0, size=(1120, 780), settings=True, settings_page="backup"),
+    "settings-backup-dark": dict(theme="dark", view=0, size=(1120, 780), settings=True, settings_page="backup"),
     "offer-light": dict(theme="light", view=0, size=(1120, 780), offer=True),
     "offer-dark-narrow": dict(theme="dark", view=0, size=(560, 760), offer=True),
     # every banner at once: the longest texts of the window (other languages need the room most)
@@ -98,7 +102,7 @@ def shoot(name: str, spec: dict, out: Path) -> Path:
         time.sleep(0.03)
     target = root
     if spec.get("settings"):
-        app.open_settings()
+        app.open_settings(page=spec.get("settings_page"))
         for _ in range(15):
             root.update()
             time.sleep(0.03)

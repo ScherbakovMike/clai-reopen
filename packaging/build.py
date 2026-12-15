@@ -52,7 +52,9 @@ def pyinstaller(entry: str, name: str, *, windowed: bool, onefile: bool = True, 
     translations = sorted((ROOT / "src" / "clai_reopen" / "i18n").glob("*.json"))
     if not translations:
         raise SystemExit("no translations in src/clai_reopen/i18n")
-    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name,
+    # password-protected backups: AES-GCM from the cryptography package, imported only when used
+    crypto = ["--hidden-import", "cryptography.hazmat.primitives.ciphers.aead"]
+    cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--name", name, *crypto,
            "--onefile" if onefile else "--onedir",
            "--paths", str(ROOT / "src"), "--collect-submodules", "clai_reopen",
            # the window icon, read at runtime with importlib.resources
@@ -151,6 +153,11 @@ def main() -> int:
     ap.add_argument("--msi-version", default=RELEASE, help=f"the MSI's version (default {RELEASE})")
     ap.add_argument("--msi-out", type=Path, help="where to write the MSI (default dist/clai-reopen.msi)")
     args = ap.parse_args()
+    import importlib.util
+
+    if not args.msi_only and importlib.util.find_spec("cryptography") is None:
+        # a build without it would silently lose password-protected backups
+        raise SystemExit('the cryptography package is missing: pip install -e ".[encryption]"')
     if (args.msi or args.msi_only) and sys.platform != "win32":
         ap.error("the MSI is built on Windows")
     if args.msi_only:

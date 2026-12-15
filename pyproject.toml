@@ -43,7 +43,9 @@ Issues = "https://github.com/ScherbakovMike/clai-reopen/issues"
 Author = "https://mikescherbakov.com"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1.400"]
+# password-protected backups (AES-256-GCM); the installers and the release builds include it
+encryption = ["cryptography>=43"]
+dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1.400", "cryptography>=43"]
 
 [project.scripts]
 clai-reopen = "clai_reopen.cli:main"

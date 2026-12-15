@@ -439,6 +439,145 @@
     ],
     "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
       "root로 변경할까요? WSL은 이 작업에 암호를 묻지 않습니다. 파일의 소유자와 권한은 그대로 유지되며, 먼저 백업을 만듭니다."
-    ]
+    ],
+    "Back up now": "지금 백업",
+    "Backups": "백업",
+    "Save a copy of every session that changed since the last backup": "마지막 백업 이후 변경된 모든 세션의 사본을 저장합니다",
+    "Restore": "복원",
+    "Nothing selected · double-click a session to restore it": "선택 항목 없음 · 세션을 두 번 클릭하면 복원됩니다",
+    "Restore {n}": "{n}개 복원",
+    "Restore {n} session": [
+      "세션 {n}개 복원"
+    ],
+    "Every hour": "1시간마다",
+    "Every 6 hours": "6시간마다",
+    "Daily": "매일",
+    "Weekly": "매주",
+    "No backup yet.": "아직 백업하지 않았습니다.",
+    "{n} GB": "{n} GB",
+    "Remember it on this computer": "이 컴퓨터에 저장",
+    "Needed for automatic backups. Kept where only your account can read it.": "자동 백업에 필요합니다. 현재 계정만 읽을 수 있는 곳에 보관됩니다.",
+    "After this first one, only sessions that changed are backed up again.": "첫 백업 이후에는 변경된 세션만 다시 백업합니다.",
+    "Backup password": "백업 비밀번호",
+    "Backing up…": "백업 중…",
+    "Back up automatically": "자동으로 백업",
+    "Copies only the sessions that changed. Runs while clai-reopen keeps watching in the background (General). You start the first backup yourself.": "변경된 세션만 복사합니다. clai-reopen이 백그라운드에서 계속 모니터링하는 동안 실행됩니다(일반 탭). 첫 백업은 직접 시작해야 합니다.",
+    "Sessions started by scripts and tools": "스크립트와 도구로 시작된 세션",
+    "For example claude -p and codex exec. Left out unless this is on.": "예: claude -p, codex exec. 이 옵션을 켜야 포함됩니다.",
+    "AES-256. The list of sessions is protected too.": "AES-256으로 암호화합니다. 세션 목록도 보호됩니다.",
+    "Needs the encryption add-on: pipx inject clai-reopen cryptography": "암호화 추가 기능이 필요합니다: pipx inject clai-reopen cryptography",
+    "Protect backups with a password": "비밀번호로 백업 보호",
+    "Change the password…": "비밀번호 변경…",
+    "Open folder": "폴더 열기",
+    "Choose a password for the backups. The next backup saves every session again, protected with it.": "백업에 사용할 비밀번호를 정하세요. 다음 백업 때 모든 세션을 이 비밀번호로 보호하여 다시 저장합니다.",
+    "Choose a new password. The next backup saves every session again with it, and removes the copies made with the old one.": "새 비밀번호를 정하세요. 다음 백업 때 모든 세션을 새 비밀번호로 다시 저장하고, 이전 비밀번호로 만든 사본은 삭제합니다.",
+    "{n} KB": "{n} KB",
+    "{n} MB": "{n} MB",
+    "{n} session saved": [
+      "세션 {n}개 저장됨"
+    ],
+    "Password": "비밀번호",
+    "Repeat it": "비밀번호 확인",
+    "Choose a backup folder first (Settings > Backup).": "먼저 백업 폴더를 선택하세요(설정 > 백업).",
+    "Counting the sessions…": "세션 수를 세는 중…",
+    "Back up {n} session ({size} before compression) to\n{folder}?": [
+      "세션 {n}개(압축 전 {size})를 다음 폴더에 백업할까요?\n{folder}"
+    ],
+    "Wrong password. Try again:": "비밀번호가 틀렸습니다. 다시 입력하세요:",
+    "The backups are protected with a password. Enter it to back up:": "백업이 비밀번호로 보호되어 있습니다. 백업하려면 비밀번호를 입력하세요:",
+    "Sessions inside WSL": "WSL 안의 세션",
+    "Only distros that are running: a backup never starts one.": "실행 중인 배포판만 포함됩니다. 백업을 위해 배포판을 시작하지는 않습니다.",
+    "Choose the backup folder": "백업 폴더 선택",
+    "Choose a backup folder first.": "먼저 백업 폴더를 선택하세요.",
+    "Automatic backups run only while clai-reopen keeps watching in the background: turn that on in General.": "자동 백업은 clai-reopen이 백그라운드에서 계속 모니터링하는 동안에만 실행됩니다. 일반 탭에서 이 옵션을 켜세요.",
+    "Last backup: {when}": "마지막 백업: {when}",
+    "The last try failed: {error}": "마지막 시도가 실패했습니다: {error}",
+    "OK": "확인",
+    "Enter a password.": "비밀번호를 입력하세요.",
+    "Use at least 8 characters.": "8자 이상 입력하세요.",
+    "The two passwords differ.": "두 비밀번호가 일치하지 않습니다.",
+    "No folder chosen": "선택한 폴더 없음",
+    "Choose…": "선택…",
+    "{n} session couldn't be saved (details in the log).": [
+      "세션 {n}개를 저장하지 못했습니다(자세한 내용은 로그 참조)."
+    ],
+    "Back up sessions to a folder": "세션을 폴더에 백업",
+    "Every session's files go into a zip there; sign-in files never do. In a Google Drive, iCloud Drive, OneDrive or Dropbox folder, its app brings them to your other computers, where clai-reopen can restore them.": "각 세션의 파일은 그 폴더에 zip으로 저장되며, 로그인 파일은 절대 포함되지 않습니다. Google Drive, iCloud Drive, OneDrive 또는 Dropbox 폴더라면 해당 앱이 다른 컴퓨터로 파일을 옮겨 주고, 그곳의 clai-reopen에서 복원할 수 있습니다.",
+    "Include": "백업 대상",
+    "Older copies to keep of each session:": "세션별로 보관할 이전 사본 수:",
+    "Synced folders here:": "이 PC의 동기화 폴더:",
+    "The backup folder can't be reached: {folder}": "백업 폴더에 접근할 수 없습니다: {folder}",
+    "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "비밀번호가 없으면 본인을 포함해 누구도 이 백업을 열 수 없습니다. 안전한 곳에 적어 두세요.",
+    "Backing up {done} of {total}…": "백업 중… {done}/{total}",
+    "Backup failed: {error}": "백업하지 못했습니다: {error}",
+    "The password wasn't set: {error}": "비밀번호를 설정하지 못했습니다: {error}",
+    "Only in backup": "백업에만 있음",
+    "Also on this PC": "이 PC에도 있음",
+    "Newer in backup": "백업에 새 버전 있음",
+    "backup state|Backup": "백업만",
+    "backup state|Here": "PC에 있음",
+    "backup state|Newer": "새 버전",
+    "Reading the backups…": "백업을 읽는 중…",
+    "Automatic backup failed": "자동 백업 실패",
+    "Keep a copy of every session": "모든 세션의 사본을 보관하세요",
+    "Choose a folder, for example in Google Drive or iCloud Drive, and clai-reopen saves your sessions there. Restore them here or on another computer.": "Google Drive나 iCloud Drive 같은 곳의 폴더를 선택하면 clai-reopen이 그곳에 세션을 저장합니다. 저장한 세션은 이 PC나 다른 컴퓨터에서 복원할 수 있습니다.",
+    "Choose a folder…": "폴더 선택…",
+    "The backup folder can't be reached": "백업 폴더에 접근할 수 없습니다",
+    "Settings…": "설정…",
+    "No backups yet": "아직 백업이 없습니다",
+    "{n} session backed up": [
+      "백업된 세션 {n}개"
+    ],
+    "the last automatic backup failed": "마지막 자동 백업 실패",
+    "Demo mode: nothing is backed up.": "데모 모드: 아무것도 백업되지 않습니다.",
+    "Restoring failed.": "복원하지 못했습니다.",
+    "The restored sessions are older than the All sessions list shows: open them with clai-reopen open <id>.": "복원한 세션이 '모든 세션' 목록에 표시되는 기간보다 오래되었습니다. clai-reopen open <id> 명령으로 여세요.",
+    "Restore this session": "이 세션 복원",
+    "Enter the password…": "비밀번호 입력…",
+    "The password of the backups from {names}:": "{names}의 백업 비밀번호:",
+    "Restoring {n} session…": [
+      "세션 {n}개를 복원하는 중…"
+    ],
+    "Could not restore the sessions:": "세션을 복원할 수 없습니다:",
+    "Restore as a copy": "사본으로 복원",
+    "Show in the backup folder": "백업 폴더에서 보기",
+    "This PC": "이 PC",
+    "Back up your sessions to {folder} and they show up here, along with the ones from your other computers.": "세션을 {folder}에 백업하면 다른 컴퓨터의 세션과 함께 여기에 표시됩니다.",
+    "from {n} computer": [
+      "컴퓨터 {n}대에서"
+    ],
+    "last backup {when}": "마지막 백업: {when}",
+    "Demo mode: {n} session would be restored": [
+      "데모 모드: 실제로는 세션 {n}개가 복원됨"
+    ],
+    "{n} session has more in it on this PC than in the backup. Replace it with the backup? (This PC's copy is kept in a .clai-reopen-restore folder.)": [
+      "세션 {n}개는 백업보다 이 PC에 있는 내용이 더 많습니다. 백업으로 바꿀까요? (이 PC의 사본은 .clai-reopen-restore 폴더에 보관됩니다.)"
+    ],
+    "No backup folder is set.": "백업 폴더가 설정되지 않았습니다.",
+    "Restored {n} session": [
+      "세션 {n}개 복원됨"
+    ],
+    "{n} not restored": "{n}개 복원 안 됨",
+    "Not restored:": "복원되지 않은 세션:",
+    "Open the restored session now?": [
+      "복원한 세션을 지금 열까요?"
+    ],
+    "Backed up {n} session": [
+      "세션 {n}개 백업됨"
+    ],
+    "Restore as a copy ({tool} can't)": "사본으로 복원 ({tool}은(는) 지원 안 함)",
+    "Backups from {names} are protected with a password.": [
+      "{names}의 백업은 비밀번호로 보호되어 있습니다."
+    ],
+    "backed up {when}": "{when} 백업됨",
+    "{n} version": [
+      "버전 {n}개"
+    ],
+    "Backup": "백업",
+    "Enter the current password to change it:": "변경하려면 현재 비밀번호를 입력하세요:",
+    "Enter the current password to turn the protection off:": "보호를 끄려면 현재 비밀번호를 입력하세요:",
+    "The password wasn't changed.": "비밀번호가 변경되지 않았습니다.",
+    "The password protection stays on.": "비밀번호 보호가 계속 켜져 있습니다.",
+    "Nothing was restored.": "복원된 항목이 없습니다."
   }
 }

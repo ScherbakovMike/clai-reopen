@@ -471,6 +471,159 @@
     "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
       "Le modifier en tant que root ? WSL ne demande pas de mot de passe pour cela. Le fichier garde son propriétaire et ses permissions, et une sauvegarde est faite avant.",
       "Les modifier en tant que root ? WSL ne demande pas de mot de passe pour cela. Les fichiers gardent leur propriétaire et leurs permissions, et une sauvegarde de chacun est faite avant."
-    ]
+    ],
+    "Back up now": "Sauvegarder",
+    "Backups": "Sauvegardes",
+    "Save a copy of every session that changed since the last backup": "Enregistrer une copie de chaque session modifiée depuis la dernière sauvegarde",
+    "Restore": "Restaurer",
+    "Nothing selected · double-click a session to restore it": "Aucune sélection · double-cliquez sur une session pour la restaurer",
+    "Restore {n}": "Restaurer {n}",
+    "Restore {n} session": [
+      "Restaurer {n} session",
+      "Restaurer {n} sessions"
+    ],
+    "Every hour": "Toutes les heures",
+    "Every 6 hours": "Toutes les 6 heures",
+    "Daily": "Tous les jours",
+    "Weekly": "Toutes les semaines",
+    "No backup yet.": "Aucune sauvegarde pour l'instant.",
+    "{n} GB": "{n} Go",
+    "Remember it on this computer": "Mémoriser sur cet ordinateur",
+    "Needed for automatic backups. Kept where only your account can read it.": "Nécessaire aux sauvegardes automatiques. Conservé là où seul votre compte peut le lire.",
+    "After this first one, only sessions that changed are backed up again.": "Après cette première sauvegarde, seules les sessions modifiées seront sauvegardées.",
+    "Backup password": "Mot de passe des sauvegardes",
+    "Backing up…": "Sauvegarde en cours…",
+    "Back up automatically": "Sauvegarder automatiquement",
+    "Copies only the sessions that changed. Runs while clai-reopen keeps watching in the background (General). You start the first backup yourself.": "Copie uniquement les sessions modifiées. Fonctionne tant que clai-reopen surveille en arrière-plan (Général). Vous lancez vous-même la première sauvegarde.",
+    "Sessions started by scripts and tools": "Sessions lancées par des scripts et des outils",
+    "For example claude -p and codex exec. Left out unless this is on.": "Par exemple claude -p et codex exec. Exclues si cette option est désactivée.",
+    "AES-256. The list of sessions is protected too.": "AES-256. La liste des sessions est elle aussi protégée.",
+    "Needs the encryption add-on: pipx inject clai-reopen cryptography": "Nécessite le module de chiffrement : pipx inject clai-reopen cryptography",
+    "Protect backups with a password": "Protéger les sauvegardes par un mot de passe",
+    "Change the password…": "Changer le mot de passe…",
+    "Open folder": "Ouvrir le dossier",
+    "Choose a password for the backups. The next backup saves every session again, protected with it.": "Choisissez un mot de passe pour les sauvegardes. La prochaine sauvegarde enregistrera de nouveau toutes les sessions, protégées par ce mot de passe.",
+    "Choose a new password. The next backup saves every session again with it, and removes the copies made with the old one.": "Choisissez un nouveau mot de passe. La prochaine sauvegarde enregistrera de nouveau toutes les sessions avec celui-ci et supprimera les copies faites avec l'ancien.",
+    "{n} KB": "{n} Ko",
+    "{n} MB": "{n} Mo",
+    "{n} session saved": [
+      "{n} session enregistrée",
+      "{n} sessions enregistrées"
+    ],
+    "Password": "Mot de passe",
+    "Repeat it": "Confirmer le mot de passe",
+    "Choose a backup folder first (Settings > Backup).": "Choisissez d'abord un dossier de sauvegarde (Paramètres > Sauvegarde).",
+    "Counting the sessions…": "Comptage des sessions…",
+    "Back up {n} session ({size} before compression) to\n{folder}?": [
+      "Sauvegarder {n} session ({size} avant compression) dans ce dossier ?\n{folder}",
+      "Sauvegarder {n} sessions ({size} avant compression) dans ce dossier ?\n{folder}"
+    ],
+    "Wrong password. Try again:": "Mot de passe incorrect. Réessayez :",
+    "The backups are protected with a password. Enter it to back up:": "Les sauvegardes sont protégées par un mot de passe. Saisissez-le pour sauvegarder :",
+    "Sessions inside WSL": "Sessions dans WSL",
+    "Only distros that are running: a backup never starts one.": "Uniquement les distributions en cours d'exécution : une sauvegarde n'en démarre jamais.",
+    "Choose the backup folder": "Choisir le dossier de sauvegarde",
+    "Choose a backup folder first.": "Choisissez d'abord un dossier de sauvegarde.",
+    "Automatic backups run only while clai-reopen keeps watching in the background: turn that on in General.": "Les sauvegardes automatiques n'ont lieu que si clai-reopen surveille en arrière-plan : activez cette option dans Général.",
+    "Last backup: {when}": "Dernière sauvegarde : {when}",
+    "The last try failed: {error}": "La dernière tentative a échoué : {error}",
+    "OK": "OK",
+    "Enter a password.": "Saisissez un mot de passe.",
+    "Use at least 8 characters.": "Utilisez au moins 8 caractères.",
+    "The two passwords differ.": "Les deux mots de passe ne correspondent pas.",
+    "No folder chosen": "Aucun dossier choisi",
+    "Choose…": "Choisir…",
+    "{n} session couldn't be saved (details in the log).": [
+      "{n} session n'a pas pu être sauvegardée (détails dans le journal).",
+      "{n} sessions n'ont pas pu être sauvegardées (détails dans le journal)."
+    ],
+    "Back up sessions to a folder": "Sauvegarder les sessions dans un dossier",
+    "Every session's files go into a zip there; sign-in files never do. In a Google Drive, iCloud Drive, OneDrive or Dropbox folder, its app brings them to your other computers, where clai-reopen can restore them.": "Les fichiers de chaque session y sont placés dans un zip ; jamais les fichiers de connexion. Dans un dossier Google Drive, iCloud Drive, OneDrive ou Dropbox, l'application correspondante les transfère sur vos autres ordinateurs, où clai-reopen peut les restaurer.",
+    "Include": "Inclure",
+    "Older copies to keep of each session:": "Anciennes copies à conserver par session :",
+    "Synced folders here:": "Dossiers synchronisés :",
+    "The backup folder can't be reached: {folder}": "Le dossier de sauvegarde est inaccessible : {folder}",
+    "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Sans le mot de passe, personne ne peut ouvrir ces sauvegardes, pas même vous. Notez-le en lieu sûr.",
+    "Backing up {done} of {total}…": "Sauvegarde : {done} sur {total}…",
+    "Backup failed: {error}": "Échec de la sauvegarde : {error}",
+    "The password wasn't set: {error}": "Le mot de passe n'a pas été défini : {error}",
+    "Only in backup": "Uniquement en sauvegarde",
+    "Also on this PC": "Aussi sur ce PC",
+    "Newer in backup": "Plus récente en sauvegarde",
+    "backup state|Backup": "Sauvegarde",
+    "backup state|Here": "Ici",
+    "backup state|Newer": "Plus récente",
+    "Reading the backups…": "Lecture des sauvegardes…",
+    "Automatic backup failed": "Échec de la sauvegarde automatique",
+    "Keep a copy of every session": "Gardez une copie de chaque session",
+    "Choose a folder, for example in Google Drive or iCloud Drive, and clai-reopen saves your sessions there. Restore them here or on another computer.": "Choisissez un dossier, par exemple dans Google Drive ou iCloud Drive, et clai-reopen y sauvegardera vos sessions. Restaurez-les ici ou sur un autre ordinateur.",
+    "Choose a folder…": "Choisir un dossier…",
+    "The backup folder can't be reached": "Le dossier de sauvegarde est inaccessible",
+    "Settings…": "Paramètres…",
+    "No backups yet": "Aucune sauvegarde pour l'instant",
+    "{n} session backed up": [
+      "{n} session sauvegardée",
+      "{n} sessions sauvegardées"
+    ],
+    "the last automatic backup failed": "la dernière sauvegarde automatique a échoué",
+    "Demo mode: nothing is backed up.": "Mode démo : rien n'est sauvegardé.",
+    "Restoring failed.": "La restauration a échoué.",
+    "The restored sessions are older than the All sessions list shows: open them with clai-reopen open <id>.": "Les sessions restaurées sont plus anciennes que celles de la liste « Toutes les sessions » : ouvrez-les avec clai-reopen open <id>.",
+    "Restore this session": "Restaurer cette session",
+    "Enter the password…": "Saisir le mot de passe…",
+    "The password of the backups from {names}:": "Mot de passe des sauvegardes de {names} :",
+    "Restoring {n} session…": [
+      "Restauration de {n} session…",
+      "Restauration de {n} sessions…"
+    ],
+    "Could not restore the sessions:": "Impossible de restaurer les sessions :",
+    "Restore as a copy": "Restaurer comme copie",
+    "Show in the backup folder": "Afficher dans le dossier de sauvegarde",
+    "This PC": "Ce PC",
+    "Back up your sessions to {folder} and they show up here, along with the ones from your other computers.": "Sauvegardez vos sessions dans {folder} : elles apparaîtront ici, avec celles de vos autres ordinateurs.",
+    "from {n} computer": [
+      "de {n} ordinateur",
+      "de {n} ordinateurs"
+    ],
+    "last backup {when}": "dernière sauvegarde : {when}",
+    "Demo mode: {n} session would be restored": [
+      "Mode démo : {n} session serait restaurée",
+      "Mode démo : {n} sessions seraient restaurées"
+    ],
+    "{n} session has more in it on this PC than in the backup. Replace it with the backup? (This PC's copy is kept in a .clai-reopen-restore folder.)": [
+      "{n} session contient plus de données sur ce PC que dans la sauvegarde. La remplacer par la sauvegarde ? (La copie de ce PC est conservée dans un dossier .clai-reopen-restore.)",
+      "{n} sessions contiennent plus de données sur ce PC que dans la sauvegarde. Les remplacer par la sauvegarde ? (Les copies de ce PC sont conservées dans un dossier .clai-reopen-restore.)"
+    ],
+    "No backup folder is set.": "Aucun dossier de sauvegarde n'est défini.",
+    "Restored {n} session": [
+      "{n} session restaurée",
+      "{n} sessions restaurées"
+    ],
+    "{n} not restored": "non restaurées : {n}",
+    "Not restored:": "Non restaurées :",
+    "Open the restored session now?": [
+      "Ouvrir la session restaurée maintenant ?",
+      "Ouvrir les {n} sessions restaurées maintenant ?"
+    ],
+    "Backed up {n} session": [
+      "{n} session sauvegardée",
+      "{n} sessions sauvegardées"
+    ],
+    "Restore as a copy ({tool} can't)": "Restaurer comme copie ({tool} ne le permet pas)",
+    "Backups from {names} are protected with a password.": [
+      "Les sauvegardes de {names} sont protégées par un mot de passe.",
+      "Les sauvegardes de {names} sont protégées par un mot de passe."
+    ],
+    "backed up {when}": "sauvegarde : {when}",
+    "{n} version": [
+      "{n} version",
+      "{n} versions"
+    ],
+    "Backup": "Sauvegarde",
+    "Enter the current password to change it:": "Saisissez le mot de passe actuel pour le changer :",
+    "Enter the current password to turn the protection off:": "Saisissez le mot de passe actuel pour désactiver la protection :",
+    "The password wasn't changed.": "Le mot de passe n'a pas été changé.",
+    "The password protection stays on.": "La protection par mot de passe reste activée.",
+    "Nothing was restored.": "Rien n'a été restauré."
   }
 }

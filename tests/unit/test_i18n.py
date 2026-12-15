@@ -239,6 +239,11 @@ def test_the_window_and_settings_in_each_language(root, monkeypatch, caplog, cod
     assert app.seg.labels[0].startswith(i18n._("Before restart"))
     app.set_view(1)
     root.update()
+    app.set_view(2)  # Backups (demo data)
+    _wait(root, lambda: app.backups is not None)
+    root.update()
+    assert app.seg.labels[2].startswith(i18n._("Backups"))
+    assert app.open_btn.text == i18n._("Restore") and app.list.rows()
     dlg = SettingsDialog(root, app.t, app.scans, demo=True)
     assert dlg.tabs.labels[0] == i18n._("General")
     for i in range(len(dlg.pages)):

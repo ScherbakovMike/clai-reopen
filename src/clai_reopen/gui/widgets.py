@@ -116,6 +116,10 @@ def icon(c: tk.Canvas, name: str, x: float, y: float, size: float, color: str, w
         c.create_line(*P(12, 15, 12, 20), **kw)
     elif name == "check":
         c.create_line(*P(5, 12.5, 10, 17, 19, 7), **kw)
+    elif name == "download":  # restore: an arrow into a tray
+        c.create_line(*P(12, 4, 12, 15), **kw)
+        c.create_line(*P(7.5, 10.5, 12, 15, 16.5, 10.5), **kw)
+        c.create_line(*P(4, 15, 4, 20, 20, 20, 20, 15), **kw)
 
 
 class RoundButton(tk.Canvas):

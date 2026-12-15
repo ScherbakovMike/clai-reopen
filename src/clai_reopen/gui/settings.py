@@ -103,7 +103,7 @@ class SettingsDialog(tk.Toplevel):
     c_retention_ask: CheckRow  # made by the Claude Code tab
 
     def __init__(self, master, theme: Theme, scans: list[EnvScan], on_saved=None, demo: bool = False,
-                 tray_missing: bool = False, checker=None, on_update=None):
+                 tray_missing: bool = False, checker=None, on_update=None, start_page: str | None = None):
         super().__init__(master)
         self.t = theme
         self.demo = demo
@@ -151,7 +151,7 @@ class SettingsDialog(tk.Toplevel):
             page.grid(row=0, column=0, sticky="nsew")
             getattr(self, build)(page, scans, tray_missing)
             self.pages.append(page)
-        self.show_page(0)
+        self.show_page(self.page_index(start_page) if start_page else 0)
 
         self._fit_to_screen(holder, inner, foot)
         self.bind("<Escape>", lambda e: self.destroy())
@@ -170,8 +170,14 @@ class SettingsDialog(tk.Toplevel):
                 pass
 
     # i18n: Settings tabs ("Claude Code" is the product's name)
-    PAGES = [(N_("General"), "_page_general"), (N_("Reopening"), "_page_reopening"), ("Claude Code", "_page_claude"),
-             ("Codex", "_page_codex"), ("Antigravity", "_page_agy"), (N_("About"), "_page_about")]
+    PAGES = [(N_("General"), "_page_general"), (N_("Reopening"), "_page_reopening"), (N_("Backup"), "_page_backup"),
+             ("Claude Code", "_page_claude"), ("Codex", "_page_codex"), ("Antigravity", "_page_agy"),
+             (N_("About"), "_page_about")]
+
+    def page_index(self, build: str) -> int:
+        """The index of a page by its builder's name without "_page_" ("backup")."""
+        names = [b for _n, b in self.PAGES]
+        return names.index(f"_page_{build}") if f"_page_{build}" in names else 0
 
     def show_page(self, index: int):
         self.pages[index].tkraise()
@@ -287,6 +293,11 @@ class SettingsDialog(tk.Toplevel):
                                                                                          pady=(px(top), 0))
         tk.Label(page, text=hint, font=f["small"], fg=c["muted"], bg=c["window"], justify="left",
                  wraplength=px(500)).pack(anchor="w", pady=(px(2), px(8)))
+
+    def _page_backup(self, page: tk.Frame, scans, tray_missing: bool):
+        from clai_reopen.gui.backupui import BackupPanel
+
+        self.backup_panel = BackupPanel(self, page, self.demo)  # saved on its own: self.panels are the CLIs' tabs
 
     def _page_claude(self, page: tk.Frame, scans, tray_missing: bool):
         """Claude Code's settings.json in each environment: keeping sessions, compaction, the hook."""
@@ -427,6 +438,11 @@ class SettingsDialog(tk.Toplevel):
             messagebox.showinfo("clai-reopen", _("Demo mode: settings are not saved."), parent=self)
             self.destroy()
             return
+        blocking = self.backup_panel.check()
+        if blocking:  # e.g. automatic backups with no folder: stay on the tab to fix it
+            self.show_page(self.page_index("backup"))
+            messagebox.showerror("clai-reopen", "\n\n".join(blocking), parent=self)
+            return
         self.cfg["lookback_hours"] = lookback
         self.cfg["agent_resident"] = self.c_resident.value
         self.cfg["tray"] = self.c_tray.value
@@ -458,7 +474,8 @@ class SettingsDialog(tk.Toplevel):
                 autostart.disable()
         except OSError as exc:
             messagebox.showerror("clai-reopen", _("Startup at sign-in: {error}").format(error=exc), parent=self)
-        problems = [msg for panel in self.panels for msg in panel.save()]  # each CLI's own settings files
+        problems = self.backup_panel.save()  # after config.save above: it writes its own block over it
+        problems += [msg for panel in self.panels for msg in panel.save()]  # each CLI's own settings files
         denied = [d for panel in self.panels for d in panel.denied]
         if denied:  # files this user may not change: offer administrator rights (Windows) or root (WSL)
             from clai_reopen.gui.rightsui import offer_more_rights

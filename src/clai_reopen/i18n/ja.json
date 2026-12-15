@@ -439,6 +439,145 @@
     ],
     "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
       "root として変更しますか？ WSL ではこの操作にパスワードは不要です。ファイルの所有者と権限はそのまま保たれ、先にバックアップを作成します。"
-    ]
+    ],
+    "Back up now": "今すぐバックアップ",
+    "Backups": "バックアップ",
+    "Save a copy of every session that changed since the last backup": "前回のバックアップ以降に変更されたすべてのセッションのコピーを保存します",
+    "Restore": "復元",
+    "Nothing selected · double-click a session to restore it": "選択なし · セッションをダブルクリックすると復元します",
+    "Restore {n}": "{n} 件を復元",
+    "Restore {n} session": [
+      "{n} 件のセッションを復元"
+    ],
+    "Every hour": "1 時間ごと",
+    "Every 6 hours": "6 時間ごと",
+    "Daily": "毎日",
+    "Weekly": "毎週",
+    "No backup yet.": "まだバックアップしていません。",
+    "{n} GB": "{n} GB",
+    "Remember it on this computer": "このコンピューターに記憶する",
+    "Needed for automatic backups. Kept where only your account can read it.": "自動バックアップに必要です。お使いのアカウントだけが読み取れる場所に保存されます。",
+    "After this first one, only sessions that changed are backed up again.": "初回以降は、変更されたセッションだけを再びバックアップします。",
+    "Backup password": "バックアップのパスワード",
+    "Backing up…": "バックアップ中…",
+    "Back up automatically": "自動でバックアップする",
+    "Copies only the sessions that changed. Runs while clai-reopen keeps watching in the background (General). You start the first backup yourself.": "変更されたセッションだけをコピーします。clai-reopen がバックグラウンドで監視を続けている間に実行されます（[全般] で設定）。最初のバックアップは手動で開始してください。",
+    "Sessions started by scripts and tools": "スクリプトやツールから開始したセッション",
+    "For example claude -p and codex exec. Left out unless this is on.": "claude -p や codex exec などです。オンにしない限り含まれません。",
+    "AES-256. The list of sessions is protected too.": "AES-256 で暗号化します。セッションの一覧も保護されます。",
+    "Needs the encryption add-on: pipx inject clai-reopen cryptography": "暗号化アドオンが必要です: pipx inject clai-reopen cryptography",
+    "Protect backups with a password": "バックアップをパスワードで保護する",
+    "Change the password…": "パスワードを変更…",
+    "Open folder": "フォルダーを開く",
+    "Choose a password for the backups. The next backup saves every session again, protected with it.": "バックアップ用のパスワードを決めてください。次回のバックアップで、すべてのセッションをこのパスワードで保護して保存し直します。",
+    "Choose a new password. The next backup saves every session again with it, and removes the copies made with the old one.": "新しいパスワードを決めてください。次回のバックアップで、すべてのセッションを新しいパスワードで保存し直し、古いパスワードで作成したコピーは削除します。",
+    "{n} KB": "{n} KB",
+    "{n} MB": "{n} MB",
+    "{n} session saved": [
+      "{n} 件のセッションを保存"
+    ],
+    "Password": "パスワード",
+    "Repeat it": "パスワード（確認用）",
+    "Choose a backup folder first (Settings > Backup).": "先に [設定] > [バックアップ] でバックアップ先のフォルダーを選択してください。",
+    "Counting the sessions…": "セッションを集計中…",
+    "Back up {n} session ({size} before compression) to\n{folder}?": [
+      "{n} 件のセッション（圧縮前 {size}）を次のフォルダーにバックアップしますか？\n{folder}"
+    ],
+    "Wrong password. Try again:": "パスワードが正しくありません。もう一度入力してください:",
+    "The backups are protected with a password. Enter it to back up:": "バックアップはパスワードで保護されています。バックアップするにはパスワードを入力してください:",
+    "Sessions inside WSL": "WSL 内のセッション",
+    "Only distros that are running: a backup never starts one.": "実行中のディストリビューションのみが対象です。バックアップのためにディストリビューションを起動することはありません。",
+    "Choose the backup folder": "バックアップ先のフォルダーを選択",
+    "Choose a backup folder first.": "先にバックアップ先のフォルダーを選択してください。",
+    "Automatic backups run only while clai-reopen keeps watching in the background: turn that on in General.": "自動バックアップは、clai-reopen がバックグラウンドで監視を続けている間だけ実行されます。[全般] でオンにしてください。",
+    "Last backup: {when}": "前回のバックアップ: {when}",
+    "The last try failed: {error}": "前回の実行は失敗しました: {error}",
+    "OK": "OK",
+    "Enter a password.": "パスワードを入力してください。",
+    "Use at least 8 characters.": "8 文字以上で入力してください。",
+    "The two passwords differ.": "パスワードが一致しません。",
+    "No folder chosen": "フォルダーが選択されていません",
+    "Choose…": "選択…",
+    "{n} session couldn't be saved (details in the log).": [
+      "{n} 件のセッションを保存できませんでした（詳細はログを参照）。"
+    ],
+    "Back up sessions to a folder": "セッションをフォルダーにバックアップ",
+    "Every session's files go into a zip there; sign-in files never do. In a Google Drive, iCloud Drive, OneDrive or Dropbox folder, its app brings them to your other computers, where clai-reopen can restore them.": "各セッションのファイルはそこに zip で保存されます（サインイン情報のファイルは一切含まれません）。Google Drive、iCloud Drive、OneDrive、Dropbox のフォルダーなら、各アプリがほかのコンピューターに同期し、そのコンピューターの clai-reopen で復元できます。",
+    "Include": "バックアップ対象",
+    "Older copies to keep of each session:": "セッションごとに保持する古いコピーの数:",
+    "Synced folders here:": "この PC の同期フォルダー:",
+    "The backup folder can't be reached: {folder}": "バックアップ先のフォルダーにアクセスできません: {folder}",
+    "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "パスワードがないと、あなた自身を含め誰もこのバックアップを開けません。安全な場所に控えておいてください。",
+    "Backing up {done} of {total}…": "バックアップ中… {done}/{total}",
+    "Backup failed: {error}": "バックアップに失敗しました: {error}",
+    "The password wasn't set: {error}": "パスワードを設定できませんでした: {error}",
+    "Only in backup": "バックアップのみ",
+    "Also on this PC": "この PC にもあり",
+    "Newer in backup": "バックアップが新しい",
+    "backup state|Backup": "PC になし",
+    "backup state|Here": "PC にあり",
+    "backup state|Newer": "更新あり",
+    "Reading the backups…": "バックアップを読み込み中…",
+    "Automatic backup failed": "自動バックアップに失敗しました",
+    "Keep a copy of every session": "すべてのセッションのコピーを保存",
+    "Choose a folder, for example in Google Drive or iCloud Drive, and clai-reopen saves your sessions there. Restore them here or on another computer.": "Google Drive や iCloud Drive などのフォルダーを選ぶと、clai-reopen がそこにセッションを保存します。保存したセッションは、この PC でもほかのコンピューターでも復元できます。",
+    "Choose a folder…": "フォルダーを選択…",
+    "The backup folder can't be reached": "バックアップ先のフォルダーにアクセスできません",
+    "Settings…": "設定…",
+    "No backups yet": "バックアップはまだありません",
+    "{n} session backed up": [
+      "{n} 件のセッションをバックアップ済み"
+    ],
+    "the last automatic backup failed": "前回の自動バックアップに失敗",
+    "Demo mode: nothing is backed up.": "デモモード: 何もバックアップされません。",
+    "Restoring failed.": "復元できませんでした。",
+    "The restored sessions are older than the All sessions list shows: open them with clai-reopen open <id>.": "復元したセッションは [すべてのセッション] の一覧に表示される期間より古いため、clai-reopen open <id> で開いてください。",
+    "Restore this session": "このセッションを復元",
+    "Enter the password…": "パスワードを入力…",
+    "The password of the backups from {names}:": "{names} のバックアップのパスワード:",
+    "Restoring {n} session…": [
+      "{n} 件のセッションを復元しています…"
+    ],
+    "Could not restore the sessions:": "セッションを復元できませんでした:",
+    "Restore as a copy": "コピーとして復元",
+    "Show in the backup folder": "バックアップ先のフォルダーで表示",
+    "This PC": "この PC",
+    "Back up your sessions to {folder} and they show up here, along with the ones from your other computers.": "セッションを {folder} にバックアップすると、ほかのコンピューターのセッションと一緒にここに表示されます。",
+    "from {n} computer": [
+      "{n} 台のコンピューターから"
+    ],
+    "last backup {when}": "前回のバックアップ: {when}",
+    "Demo mode: {n} session would be restored": [
+      "デモモード: {n} 件のセッションが復元されます"
+    ],
+    "{n} session has more in it on this PC than in the backup. Replace it with the backup? (This PC's copy is kept in a .clai-reopen-restore folder.)": [
+      "{n} 件のセッションは、バックアップよりもこの PC 上の内容の方が多くなっています。バックアップで置き換えますか？（この PC のコピーは .clai-reopen-restore フォルダーに残ります。）"
+    ],
+    "No backup folder is set.": "バックアップ先のフォルダーが設定されていません。",
+    "Restored {n} session": [
+      "{n} 件のセッションを復元しました"
+    ],
+    "{n} not restored": "{n} 件は未復元",
+    "Not restored:": "復元されなかったセッション:",
+    "Open the restored session now?": [
+      "復元したセッションを今すぐ開きますか？"
+    ],
+    "Backed up {n} session": [
+      "{n} 件のセッションをバックアップしました"
+    ],
+    "Restore as a copy ({tool} can't)": "コピーとして復元 ({tool} は非対応)",
+    "Backups from {names} are protected with a password.": [
+      "{names} のバックアップはパスワードで保護されています。"
+    ],
+    "backed up {when}": "バックアップ: {when}",
+    "{n} version": [
+      "{n} バージョン"
+    ],
+    "Backup": "バックアップ",
+    "Enter the current password to change it:": "変更するには現在のパスワードを入力してください:",
+    "Enter the current password to turn the protection off:": "保護をオフにするには現在のパスワードを入力してください:",
+    "The password wasn't changed.": "パスワードは変更されていません。",
+    "The password protection stays on.": "パスワード保護はオンのままです。",
+    "Nothing was restored.": "何も復元されませんでした。"
   }
 }

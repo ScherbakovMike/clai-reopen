@@ -439,6 +439,145 @@
     ],
     "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
       "要以 root 身份更改吗？WSL 不会为此要求输入密码。文件的所有者和权限保持不变，并会先进行备份。"
-    ]
+    ],
+    "Back up now": "立即备份",
+    "Backups": "备份",
+    "Save a copy of every session that changed since the last backup": "为上次备份后有更改的每个会话保存一份副本",
+    "Restore": "恢复",
+    "Nothing selected · double-click a session to restore it": "未选择 · 双击会话即可恢复",
+    "Restore {n}": "恢复 {n} 个",
+    "Restore {n} session": [
+      "恢复 {n} 个会话"
+    ],
+    "Every hour": "每小时",
+    "Every 6 hours": "每 6 小时",
+    "Daily": "每天",
+    "Weekly": "每周",
+    "No backup yet.": "尚未备份。",
+    "{n} GB": "{n} GB",
+    "Remember it on this computer": "在此电脑上记住",
+    "Needed for automatic backups. Kept where only your account can read it.": "自动备份需要用到密码。密码会保存在只有你的账户能读取的位置。",
+    "After this first one, only sessions that changed are backed up again.": "首次备份之后，只会再次备份有更改的会话。",
+    "Backup password": "备份密码",
+    "Backing up…": "正在备份…",
+    "Back up automatically": "自动备份",
+    "Copies only the sessions that changed. Runs while clai-reopen keeps watching in the background (General). You start the first backup yourself.": "只复制有更改的会话。在 clai-reopen 后台持续监视期间运行（见“常规”）。首次备份需由你手动开始。",
+    "Sessions started by scripts and tools": "由脚本和工具启动的会话",
+    "For example claude -p and codex exec. Left out unless this is on.": "例如 claude -p 和 codex exec。只有开启此项才会包含。",
+    "AES-256. The list of sessions is protected too.": "AES-256 加密。会话列表也会受到保护。",
+    "Needs the encryption add-on: pipx inject clai-reopen cryptography": "需要加密附加组件：pipx inject clai-reopen cryptography",
+    "Protect backups with a password": "用密码保护备份",
+    "Change the password…": "更改密码…",
+    "Open folder": "打开文件夹",
+    "Choose a password for the backups. The next backup saves every session again, protected with it.": "为备份设置密码。下次备份时会重新保存所有会话，并用此密码加以保护。",
+    "Choose a new password. The next backup saves every session again with it, and removes the copies made with the old one.": "设置新密码。下次备份时会用新密码重新保存所有会话，并删除用旧密码创建的副本。",
+    "{n} KB": "{n} KB",
+    "{n} MB": "{n} MB",
+    "{n} session saved": [
+      "已保存 {n} 个会话"
+    ],
+    "Password": "密码",
+    "Repeat it": "确认密码",
+    "Choose a backup folder first (Settings > Backup).": "请先在“设置 > 备份”中选择备份文件夹。",
+    "Counting the sessions…": "正在统计会话…",
+    "Back up {n} session ({size} before compression) to\n{folder}?": [
+      "要将 {n} 个会话（压缩前 {size}）备份到以下文件夹吗？\n{folder}"
+    ],
+    "Wrong password. Try again:": "密码错误。请重新输入：",
+    "The backups are protected with a password. Enter it to back up:": "备份受密码保护。请输入密码以进行备份：",
+    "Sessions inside WSL": "WSL 中的会话",
+    "Only distros that are running: a backup never starts one.": "仅限正在运行的发行版：备份绝不会启动发行版。",
+    "Choose the backup folder": "选择备份文件夹",
+    "Choose a backup folder first.": "请先选择备份文件夹。",
+    "Automatic backups run only while clai-reopen keeps watching in the background: turn that on in General.": "只有在 clai-reopen 后台持续监视时才会自动备份：请在“常规”中开启此项。",
+    "Last backup: {when}": "上次备份：{when}",
+    "The last try failed: {error}": "上次尝试失败：{error}",
+    "OK": "确定",
+    "Enter a password.": "请输入密码。",
+    "Use at least 8 characters.": "请至少使用 8 个字符。",
+    "The two passwords differ.": "两次输入的密码不一致。",
+    "No folder chosen": "未选择文件夹",
+    "Choose…": "选择…",
+    "{n} session couldn't be saved (details in the log).": [
+      "有 {n} 个会话未能保存（详见日志）。"
+    ],
+    "Back up sessions to a folder": "将会话备份到文件夹",
+    "Every session's files go into a zip there; sign-in files never do. In a Google Drive, iCloud Drive, OneDrive or Dropbox folder, its app brings them to your other computers, where clai-reopen can restore them.": "每个会话的文件都会打包成 zip 存放在那里，但绝不包括登录文件。如果选择 Google Drive、iCloud Drive、OneDrive 或 Dropbox 文件夹，相应的应用会把它们同步到你的其他电脑上，在那里可以用 clai-reopen 恢复。",
+    "Include": "备份范围",
+    "Older copies to keep of each session:": "每个会话保留的旧副本数：",
+    "Synced folders here:": "此电脑上的同步文件夹：",
+    "The backup folder can't be reached: {folder}": "无法访问备份文件夹：{folder}",
+    "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "没有密码，任何人（包括你自己）都无法打开这些备份。请把密码记在安全的地方。",
+    "Backing up {done} of {total}…": "正在备份… {done}/{total}",
+    "Backup failed: {error}": "备份失败：{error}",
+    "The password wasn't set: {error}": "未能设置密码：{error}",
+    "Only in backup": "仅在备份中",
+    "Also on this PC": "此电脑上也有",
+    "Newer in backup": "备份中较新",
+    "backup state|Backup": "仅备份",
+    "backup state|Here": "本机也有",
+    "backup state|Newer": "较新",
+    "Reading the backups…": "正在读取备份…",
+    "Automatic backup failed": "自动备份失败",
+    "Keep a copy of every session": "为每个会话保留一份副本",
+    "Choose a folder, for example in Google Drive or iCloud Drive, and clai-reopen saves your sessions there. Restore them here or on another computer.": "选择一个文件夹（例如 Google Drive 或 iCloud Drive 中的文件夹），clai-reopen 就会把你的会话保存在那里。之后可以在这台电脑或其他电脑上恢复它们。",
+    "Choose a folder…": "选择文件夹…",
+    "The backup folder can't be reached": "无法访问备份文件夹",
+    "Settings…": "设置…",
+    "No backups yet": "还没有备份",
+    "{n} session backed up": [
+      "已备份 {n} 个会话"
+    ],
+    "the last automatic backup failed": "上次自动备份失败",
+    "Demo mode: nothing is backed up.": "演示模式：不会备份任何内容。",
+    "Restoring failed.": "恢复失败。",
+    "The restored sessions are older than the All sessions list shows: open them with clai-reopen open <id>.": "恢复的会话早于“全部会话”列表显示的范围：请用 clai-reopen open <id> 打开它们。",
+    "Restore this session": "恢复此会话",
+    "Enter the password…": "输入密码…",
+    "The password of the backups from {names}:": "{names} 的备份密码：",
+    "Restoring {n} session…": [
+      "正在恢复 {n} 个会话…"
+    ],
+    "Could not restore the sessions:": "无法恢复会话：",
+    "Restore as a copy": "恢复为副本",
+    "Show in the backup folder": "在备份文件夹中显示",
+    "This PC": "此电脑",
+    "Back up your sessions to {folder} and they show up here, along with the ones from your other computers.": "将会话备份到 {folder} 后，它们会和你其他电脑上的会话一起显示在这里。",
+    "from {n} computer": [
+      "来自 {n} 台电脑"
+    ],
+    "last backup {when}": "上次备份：{when}",
+    "Demo mode: {n} session would be restored": [
+      "演示模式：将恢复 {n} 个会话"
+    ],
+    "{n} session has more in it on this PC than in the backup. Replace it with the backup? (This PC's copy is kept in a .clai-reopen-restore folder.)": [
+      "有 {n} 个会话在此电脑上的内容比备份中的多。要用备份替换吗？（此电脑上的副本会保留在 .clai-reopen-restore 文件夹中。）"
+    ],
+    "No backup folder is set.": "尚未设置备份文件夹。",
+    "Restored {n} session": [
+      "已恢复 {n} 个会话"
+    ],
+    "{n} not restored": "{n} 个未恢复",
+    "Not restored:": "未恢复的会话：",
+    "Open the restored session now?": [
+      "要立即打开恢复的会话吗？"
+    ],
+    "Backed up {n} session": [
+      "已备份 {n} 个会话"
+    ],
+    "Restore as a copy ({tool} can't)": "恢复为副本（{tool} 不支持）",
+    "Backups from {names} are protected with a password.": [
+      "来自 {names} 的备份受密码保护。"
+    ],
+    "backed up {when}": "备份于 {when}",
+    "{n} version": [
+      "{n} 个版本"
+    ],
+    "Backup": "备份",
+    "Enter the current password to change it:": "请输入当前密码以更改密码：",
+    "Enter the current password to turn the protection off:": "请输入当前密码以关闭密码保护：",
+    "The password wasn't changed.": "密码未更改。",
+    "The password protection stays on.": "密码保护仍处于开启状态。",
+    "Nothing was restored.": "未恢复任何内容。"
   }
 }

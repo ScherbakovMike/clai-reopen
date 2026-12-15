@@ -76,6 +76,64 @@ class SnapshotLoop(threading.Thread):
             self.stop.wait(self.interval)
 
 
+BACKUP_TICK_S = 600  # how often the backup loop looks whether a backup is due
+
+
+def backup_due(cfg: dict, last: dict, now: int) -> bool:
+    """Automatic backups run when switched on, with a folder, after the first backup (always started by hand:
+    it can be large, so it is never a surprise), every `every_hours` since the last one finished. A PC that
+    slept through the time backs up at the next tick after waking."""
+    from clai_reopen.backup.engine import Settings
+
+    s = Settings.of(cfg)
+    if not (s.auto and s.folder is not None and last.get("finished_ms")):
+        return False
+    return now - int(last.get("finished_ms") or 0) >= s.every_hours * 3600 * 1000
+
+
+class BackupLoop(threading.Thread):
+    """Automatic backups (Settings > Backup), beside the snapshots. Stopped WSL distros are never started for
+    a backup, as for the snapshots. A failed run is recorded; the window shows it."""
+
+    def __init__(self, stop: threading.Event, tick: float = BACKUP_TICK_S):
+        super().__init__(name="clai-reopen-backups", daemon=True)
+        self.stop = stop
+        self.tick = tick
+
+    def run(self):
+        from clai_reopen.backup import engine
+        from clai_reopen.model import now_ms
+
+        self.stop.wait(min(self.tick, 120))  # let the sign-in rush pass
+        while not self.stop.is_set():
+            try:
+                cfg = config.load()
+                if backup_due(cfg, engine.last_result(), now_ms()):
+                    log.info("automatic backup starting")
+                    res = engine.run_backup(cfg, boot_stopped=False, should_stop=self.stop.is_set)
+                    log.info("automatic backup: %d backed up, %d unchanged, %d failed", res.backed_up,
+                             res.unchanged, len(res.failed))
+            except Exception as exc:  # the folder can't be reached, no remembered key, a run already going
+                log.warning("automatic backup failed: %s", exc)
+                try:
+                    _record_failure(str(exc))
+                except Exception:
+                    log.debug("recording the failed backup failed", exc_info=True)
+            self.stop.wait(self.tick)
+
+
+def _record_failure(message: str) -> None:
+    """Keep the last good run's numbers (its time decides the next try) and add what went wrong."""
+    from clai_reopen.detect.store import Store
+    from clai_reopen.model import now_ms
+
+    def fn(data):
+        b = data.setdefault("backup", {})
+        b["last"] = {**(b.get("last") or {}), "error": message, "failed_at_ms": now_ms()}
+
+    Store().update(fn)
+
+
 def release_single_instance() -> None:
     global _lock_handle
     f, _lock_handle = _lock_handle, None
@@ -111,6 +169,7 @@ def run_agent(autostart: bool = True, show_window: bool = True, offer: bool = Tr
     loop = SnapshotLoop(float(cfg.get("agent_interval_sec", 60)), stop)
     if resident or outlive_window:  # started by hand with "Keep watching in the background" off: no snapshots
         loop.start()
+        BackupLoop(stop).start()
     try:
         if show_window:
             from clai_reopen.gui.app import run_window

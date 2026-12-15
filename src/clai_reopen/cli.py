@@ -303,6 +303,213 @@ def cmd_doctor(args) -> int:
     return run_doctor(args)
 
 
+PASSWORD_ENV = "CLAI_REOPEN_BACKUP_PASSWORD"
+
+
+def _ask_password(prompt: str, twice: bool = False) -> str | None:
+    """The backup password: from CLAI_REOPEN_BACKUP_PASSWORD (scripts), else asked in the terminal."""
+    if os.environ.get(PASSWORD_ENV):
+        return os.environ[PASSWORD_ENV]
+    if sys.stdin is None or not sys.stdin.isatty():
+        return None
+    import getpass
+
+    pw = getpass.getpass(prompt)
+    if twice and getpass.getpass("Repeat it: ") != pw:
+        raise SystemExit("clai-reopen: the passwords differ")
+    return pw or None
+
+
+def _size(n: int) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f} {unit}" if unit == "B" else f"{n:.1f} {unit}"
+        n /= 1024  # type: ignore[assignment]
+    return f"{n} B"
+
+
+def cmd_backup(args) -> int:
+    from clai_reopen.backup import engine
+
+    cfg = config.load()
+    if args.action == "setup":
+        b = cfg.setdefault("backup", {})
+        if args.folder:
+            folder = Path(args.folder).expanduser()
+            if not folder.is_dir():
+                print(f"clai-reopen: no such folder: {folder}", file=sys.stderr)
+                return 2
+            b["folder"] = str(folder.resolve())
+        for name in ("auto", "encrypt", "wsl", "scripted", "remember"):
+            v = getattr(args, name)
+            if v is not None:
+                b[name] = v
+        if args.every:
+            b["every_hours"] = args.every
+        if args.keep is not None:
+            b["keep_older"] = args.keep
+        if args.tool:
+            b["tools"] = [t.strip() for t in args.tool.split(",") if t.strip() in engine.TOOLS]
+        config.save(cfg)
+        args.action = "status"
+    s = engine.Settings.of(cfg)
+    if args.action == "status":
+        print(f"Folder:     {s.folder or '(none: clai-reopen backup setup --folder PATH)'}")
+        print(f"Automatic:  {'every ' + str(s.every_hours) + ' h' if s.auto else 'off'}")
+        print(f"CLIs:       {', '.join(s.tools)}{' (and inside WSL)' if s.wsl and sys.platform == 'win32' else ''}")
+        print(f"Keep:       the newest and {s.keep_older} older archive(s) per session")
+        print(f"Password:   {('on, remembered here' if s.remember else 'on, asked each time') if s.encrypt else 'off'}")
+        print(f"Scripted:   {'included' if s.scripted else 'left out (claude -p, codex exec)'}")
+        last = engine.last_result()
+        if last:
+            print(f"Last run:   {fmt_time(int(last.get('finished_ms') or 0), now_ms())}: "
+                  f"{last.get('backed_up', 0)} backed up, {last.get('unchanged', 0)} unchanged, "
+                  f"{last.get('failed_count', 0)} failed, {_size(int(last.get('bytes_written') or 0))} written")
+        return 0
+    folder = Path(args.folder).expanduser() if args.folder else None
+    tty = sys.stdout is not None and sys.stdout.isatty()
+
+    def progress(done: int, total: int, title: str) -> None:
+        if tty and total:
+            print(f"\r{done}/{total} {title[:50]:<50}", end="", flush=True)
+
+    password = os.environ.get(PASSWORD_ENV) or None
+    res = None
+    for attempt in range(2):
+        try:
+            res = engine.run_backup(cfg, password, folder=folder, env_filter=args.env, dry_run=args.dry_run,
+                                    tools=tuple(args.tool.split(",")) if args.tool else None,
+                                    boot_stopped=not args.no_boot, progress=progress)
+            break
+        except engine.NeedPassword as exc:
+            if tty:
+                print()
+            if attempt or password:
+                print(f"clai-reopen: {exc}", file=sys.stderr)
+                return 1
+            password = _ask_password("Backup password: ", twice="choose" in str(exc))
+            if not password:
+                print(f"clai-reopen: {exc}; set {PASSWORD_ENV} or run it in a terminal", file=sys.stderr)
+                return 1
+        except Exception as exc:
+            if tty:
+                print()
+            print(f"clai-reopen: {exc}", file=sys.stderr)
+            return 1
+    if tty:
+        print("\r" + " " * 60 + "\r", end="")
+    if res is None:
+        return 1
+    if args.dry_run:
+        print(f"{res.backed_up} of {res.sessions} session(s) would be backed up "
+              f"({_size(res.bytes_source)} before compression); {res.unchanged} unchanged, {res.skipped} skipped.")
+        return 0
+    print(f"Backed up {res.backed_up} session(s) ({_size(res.bytes_written)}); {res.unchanged} unchanged, "
+          f"{res.skipped} skipped (not interactive or empty).")
+    for f in res.failed:
+        print(f"  ! {f}")
+    return 1 if res.failed else 0
+
+
+def _backups(args):
+    from clai_reopen.backup import engine
+
+    cfg = config.load()
+    folder = Path(args.folder).expanduser() if args.folder else engine.Settings.of(cfg).folder
+    folder = engine.check_folder(folder)
+    passwords = {}
+    pw = os.environ.get(PASSWORD_ENV)
+    machines = engine.list_backups(folder)
+    if any(m.locked for m in machines):
+        pw = pw or _ask_password("Password of the protected backups: ")
+        if pw:
+            passwords = {m.machine_id: pw for m in machines if m.locked}
+            machines = engine.list_backups(folder, passwords)
+    if args.machine:
+        machines = [m for m in machines if args.machine.lower() in (m.machine_id + " " + m.name).lower()]
+    return cfg, folder, machines, passwords
+
+
+def cmd_backups(args) -> int:
+    try:
+        _cfg, folder, machines, _pw = _backups(args)
+    except Exception as exc:
+        print(f"clai-reopen: {exc}", file=sys.stderr)
+        return 1
+    now = now_ms()
+    if args.json:
+        print(json.dumps([{"machine_id": m.machine_id, "name": m.name, "this_pc": m.this_pc, "locked": m.locked,
+                           "info": m.info, "sessions": m.entries} for m in machines], indent=2, ensure_ascii=False))
+        return 0
+    if not machines:
+        print(f"No backups in {folder}")
+        return 0
+    for m in machines:
+        last = int(m.info.get("last_backup_ms") or 0)
+        print(f"\n{m.name}{' (this PC)' if m.this_pc else ''}  [{m.machine_id}]  last backup {fmt_time(last, now)}"
+              + ("  (protected: wrong or missing password)" if m.locked else ""))
+        for e in m.entries:
+            v = (e.get("versions") or [{}])[0]
+            print(f"  {e.get('tool', ''):<6} {str(e.get('session_id'))[:8]}  {str(e.get('title'))[:50]:<50}  "
+                  f"{e.get('env_label', '')}  {e.get('cwd', '')}  "
+                  f"(used {fmt_time(int(e.get('last_active_ms') or 0), now)}, {_size(int(v.get('size') or 0))}, "
+                  f"{len(e.get('versions') or [])} version(s))")
+    return 0
+
+
+def cmd_restore(args) -> int:
+    from clai_reopen.backup import engine, restore
+
+    try:
+        cfg, folder, machines, passwords = _backups(args)
+    except Exception as exc:
+        print(f"clai-reopen: {exc}", file=sys.stderr)
+        return 1
+    pool = [e for m in machines for e in m.entries]
+    chosen = []
+    for i in args.ids:
+        matches = [e for e in pool if str(e.get("session_id")).lower().startswith(i.lower())]
+        if len(matches) > 1:  # the same session backed up from two places: the newest
+            ids = {str(e.get("session_id")) for e in matches}
+            if len(ids) > 1:
+                print(f"clai-reopen: '{i}' matches {len(ids)} sessions; use more characters", file=sys.stderr)
+                return 2
+            matches = [max(matches, key=lambda e: int(e.get("last_active_ms") or 0))]
+        if not matches:
+            locked = [m.name for m in machines if m.locked]
+            hint = (f" (the backups from {', '.join(locked)} are protected, and the password didn't open them)"
+                    if locked else "")
+            print(f"clai-reopen: no backed-up session starts with '{i}'{hint}", file=sys.stderr)
+            return 2
+        chosen.append(matches[0])
+    maps = []
+    for m in args.map or []:
+        old, sep, new = m.partition("=")
+        if not sep or not old or not new:
+            print(f"clai-reopen: --map wants OLD=NEW, not {m}", file=sys.stderr)
+            return 2
+        maps.append((old, new))
+    # restoring into a WSL distro may start it (as reopening does)
+    sources = engine.local_sources(cfg, include_wsl=not args.no_wsl, boot_stopped=True, env_filter=args.to_env)
+    plan = restore.plan(chosen, sources, env_filter=args.to_env, user_maps=maps)
+    if args.dry_run:
+        for p in plan:
+            where = p.env.label if p.src is not None else "-"
+            print(f"{p.tool:<6} {p.session_id[:8]}  {str(p.entry.get('title'))[:50]:<50}  -> {where}  {p.cwd}  "
+                  f"[{p.state}]{'  ' + p.note if p.note else ''}")
+        return 0
+    results = restore.apply(plan, folder, force=args.force, as_copy=args.as_copy, passwords=passwords)
+    bad = 0
+    for r in results:
+        p = r.planned
+        print(f"{'ok ' if r.ok else 'ERR'} {p.tool:<6} {r.session_id[:8] or p.session_id[:8]}  "
+              f"{str(p.entry.get('title'))[:50]}: {r.message}")
+        bad += not r.ok
+    if any(r.ok for r in results):
+        print("Open them with:  clai-reopen open " + " ".join(r.session_id[:8] for r in results if r.ok))
+    return 1 if bad else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="clai-reopen",
                                 description="Find the AI CLI sessions (Claude Code, Codex, Antigravity) that were "
@@ -350,7 +557,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--autostart", action="store_true", help="only show the window if there is something to reopen")
     sp.add_argument("--demo", action="store_true", help="show made-up sessions (screenshots, trying the UI)")
     sp.add_argument("--theme", choices=["auto", "light", "dark"], help="override the theme setting")
-    sp.add_argument("--view", choices=["before", "all"], default="before", help="which list to open on")
+    sp.add_argument("--view", choices=["before", "all", "backups"], default="before", help="which list to open on")
     sp.set_defaults(func=cmd_gui)
 
     sp = add("agent", help="sign-in agent: offer to reopen, then keep snapshotting in the background")
@@ -402,6 +609,46 @@ def build_parser() -> argparse.ArgumentParser:
     sp = add("doctor", help="diagnose discovery, terminals and hooks")
     scan_opts(sp)
     sp.set_defaults(func=cmd_doctor)
+
+    sp = add("backup", help="back up every session into the backup folder (only what changed)")
+    sp.add_argument("action", nargs="?", choices=["run", "status", "setup"], default="run",
+                    help="run a backup (default), show the settings and the last run, or change the settings")
+    sp.add_argument("--folder", help="the backup folder (with setup: saved; else for this run only)")
+    sp.add_argument("--tool", help="only these CLIs, comma-separated: claude,codex,agy")
+    sp.add_argument("--env", help="only environments whose id contains this text")
+    sp.add_argument("--dry-run", action="store_true", help="count what would be backed up, write nothing")
+    sp.add_argument("--no-boot", action="store_true", help="skip WSL distros that aren't running")
+    bool_opt = argparse.BooleanOptionalAction
+    sp.add_argument("--auto", action=bool_opt, default=None, help="setup: back up by itself (with the watcher)")
+    sp.add_argument("--every", type=int, choices=[1, 6, 24, 168], help="setup: hours between automatic backups")
+    sp.add_argument("--encrypt", action=bool_opt, default=None,
+                    help=f"setup: protect backups with a password (asked, or from {PASSWORD_ENV})")
+    sp.add_argument("--wsl", action=bool_opt, default=None, help="setup: also sessions inside WSL distros")
+    sp.add_argument("--remember", action=bool_opt, default=None,
+                    help="setup: keep the password's key on this computer (needed for automatic backups)")
+    sp.add_argument("--scripted", action=bool_opt, default=None,
+                    help="setup: also sessions started by scripts and tools (claude -p, codex exec)")
+    sp.add_argument("--keep", type=int, help="setup: older archives kept per session, besides the newest")
+    sp.set_defaults(func=cmd_backup)
+
+    sp = add("backups", help="list the backed-up sessions (from this PC and others)")
+    sp.add_argument("--folder", help="the backup folder (default: the one in the settings)")
+    sp.add_argument("--machine", help="only computers whose name or id contains this text")
+    sp.add_argument("--json", action="store_true", help="machine-readable output")
+    sp.set_defaults(func=cmd_backups)
+
+    sp = add("restore", help="put backed-up sessions back (on this PC or another one)")
+    sp.add_argument("ids", nargs="+", help="session id prefixes")
+    sp.add_argument("--folder", help="the backup folder (default: the one in the settings)")
+    sp.add_argument("--machine", help="only backups from computers whose name or id contains this text")
+    sp.add_argument("--to-env", help="restore into the environment whose id contains this text (e.g. wsl:Ubuntu)")
+    sp.add_argument("--map", action="append", metavar="OLD=NEW",
+                    help="a folder that is somewhere else here (repeatable); the home folder is mapped by itself")
+    sp.add_argument("--as-copy", action="store_true", help="under a new session id, next to the original")
+    sp.add_argument("--force", action="store_true", help="also replace sessions that are newer on this PC")
+    sp.add_argument("--dry-run", action="store_true", help="show what would happen, write nothing")
+    sp.add_argument("--no-wsl", action="store_true", help="don't look at WSL distros")
+    sp.set_defaults(func=cmd_restore)
     sub.metavar = "{" + ",".join(c for c in sub.choices if c not in ("installer", "elevated-write")) + "}"
     return p
 

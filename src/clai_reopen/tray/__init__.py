@@ -20,7 +20,7 @@ from clai_reopen.i18n import _
 
 log = logging.getLogger(__name__)
 
-OPEN, QUIT, UPDATE = "open", "quit", "update"
+OPEN, QUIT, UPDATE, BACKUP = "open", "quit", "update", "backup"
 MenuItem = tuple[str, str] | None  # (event, label), or None for a separator
 
 
@@ -44,12 +44,15 @@ class Tray(Protocol):
         """Remove the icon. Safe to call twice."""
 
 
-def menu(title: str, update: str | None = None) -> list[MenuItem]:
-    """`update`: the label of the "install the new version" item, if one is waiting."""
+def menu(title: str, update: str | None = None, backup: bool = False) -> list[MenuItem]:
+    """`update`: the label of the "install the new version" item, if one is waiting. `backup`: offer
+    "Back up now" (a backup folder is set)."""
     # i18n: tray menu items; {app} is "clai-reopen"
     items: list[MenuItem] = [(OPEN, _("Open {app}").format(app=title))]
     if update:
         items.append((UPDATE, update))
+    if backup:
+        items.append((BACKUP, _("Back up now")))
     return [*items, None, (QUIT, _("Quit {app}").format(app=title))]
 
 

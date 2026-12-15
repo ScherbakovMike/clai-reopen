@@ -22,6 +22,7 @@ from clai_reopen import tools as tools_mod
 from clai_reopen import tray as tray_mod
 from clai_reopen.detect.recheck import recheck_before_launch
 from clai_reopen.gui import x11
+from clai_reopen.gui.backupview import BACKUPS, STATUS_BACKUP, BackupsView, backup_status_key
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
 from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons, refresh_fonts
 from clai_reopen.gui.widgets import (
@@ -97,6 +98,8 @@ def pill_for(c: Candidate) -> tuple[str, str, str]:
 
 
 def status_key(c: Candidate, view: int) -> str:
+    if view == BACKUPS:
+        return backup_status_key(c)
     if view == 0:
         kind = pill_for(c)[0]
         return kind if kind in ("working", "open", "likely", "recent") else "running"
@@ -208,7 +211,7 @@ def _dpi_aware() -> None:
 
 
 # -- the window -----------------------------------------------------------------------------------
-class App:
+class App(BackupsView):
     def __init__(self, root: tk.Tk, autostart: bool = False, demo: bool = False, theme: str | None = None,
                  scanner: Callable[[Callable[[str], None]], list[EnvScan]] | None = None, view: int = 0,
                  resident: bool = False, tray_factory: Callable[..., Tray | None] | None = None,
@@ -235,12 +238,13 @@ class App:
         self.q: queue.Queue = queue.Queue()
         self.scanning = False
         self._retried = False
-        self.view = view  # 0 = before restart, 1 = all sessions
-        self.view_pinned = view == 1
+        self.view = view  # 0 = before restart, 1 = all sessions, 2 = backups
+        self.view_pinned = view in (1, BACKUPS)
         self.query = ""
         # sources switched off in the filter toolbar; empty = everything shown (the default)
         self.hidden: dict[str, set] = {"agent": set(), "env": set(), "status": set()}
-        self.checked_by_view: dict[int, set] = {0: set(), 1: set()}
+        self.checked_by_view: dict[int, set] = {0: set(), 1: set(), BACKUPS: set()}
+        self._init_backups()
         self.compact: bool | None = None
         self.status_job = None
         self._filter_mode: str | None = None
@@ -306,13 +310,17 @@ class App:
         root.bind("<Control-a>", lambda e: self._select_all_shortcut())
         root.bind("<Control-Key-1>", lambda e: self.set_view(0))
         root.bind("<Control-Key-2>", lambda e: self.set_view(1))
+        root.bind("<Control-Key-3>", lambda e: self.set_view(BACKUPS))
         self.root.after(100, self.poll)
         if self._x11 is not None:
             self._minimized_job = self.root.after(MINIMIZED_CHECK_MS, self._check_minimized)
         if self.cfg.get("tray", True):
             self.start_tray()
         self.refresh()
+        if self.view == BACKUPS:
+            self.load_backups()
         self._schedule_update_check(UPDATE_FIRST_MS)
+        self.root.after(20_000, self.watch_backups)
 
     # -- layout -----------------------------------------------------------------------------------
     def _build(self):
@@ -339,7 +347,7 @@ class App:
 
         self.toolbar = tk.Frame(root, bg=c["window"])
         self.toolbar.pack(fill="x", padx=px(28), pady=(px(10), px(10)))
-        self.seg = Segmented(self.toolbar, t, [_("Before restart"), _("All sessions")], self.set_view)
+        self.seg = Segmented(self.toolbar, t, [_("Before restart"), _("All sessions"), _("Backups")], self.set_view)
         self.search = SearchBox(self.toolbar, t, _("Filter by title, folder or prompt"), self._on_search)
         self.filterbar = tk.Frame(root, bg=c["window"], height=px(30))
         self.filterbar.pack(fill="x", padx=px(28), pady=(0, px(12)))
@@ -371,6 +379,10 @@ class App:
         self.dismiss_btn = RoundButton(inner, t, _("Don't offer again"), self.dismiss, bg=c["chrome"], height=40,
                                        font=f["button2"], tooltip=_("Hide the selected sessions from this list"))
         self.dismiss_btn.pack(side="right", padx=(0, px(10)))
+        # the Backups view's second button, in place of Fork and Don't offer again
+        self.backup_btn = RoundButton(inner, t, _("Back up now"), self.back_up_now, bg=c["chrome"], height=40,
+                                      font=f["button2"], tooltip=_("Save a copy of every session that changed since "
+                                                                   "the last backup"))
         self.status = tk.Label(inner, text="", font=f["body"], fg=c["success"], bg=c["chrome"], anchor="e")
         self.status.pack(side="right", padx=(0, px(16)))
         self._status_full = ""  # the whole result line, when the label shows it cut short
@@ -519,10 +531,13 @@ class App:
             update.mark_notified(rel.version)
 
     def _set_tray_items(self):
+        from clai_reopen.backup import engine
+
         rel = self.update_release
+        backup = not self.demo and engine.Settings.of(config.load()).folder is not None
         if self.tray is not None and hasattr(self.tray, "set_items"):
             self.tray.set_items(tray_mod.menu(APP_TITLE, _("Update to {version}…").format(version=rel.version)
-                                              if rel else None))
+                                              if rel else None, backup=backup))
 
     def _show_update_bar(self):
         from clai_reopen import update
@@ -776,6 +791,18 @@ class App:
                 self.seg.grid(row=0, column=0, sticky="w")
                 self.search.grid(row=0, column=2, sticky="e")
                 self.search.configure(width=px(320))
+            if self.view == BACKUPS:
+                self.fork_btn.pack_forget()
+                self.dismiss_btn.pack_forget()
+                self.backup_btn.pack(side="right", padx=(0, px(10)), before=self.status)
+                self.open_btn.icon_name = "download"
+            else:
+                self.backup_btn.pack_forget()
+                self.fork_btn.pack(side="right", padx=(0, px(10)), before=self.status)
+                self.dismiss_btn.pack(side="right", padx=(0, px(10)), before=self.status)
+                self.open_btn.icon_name = "terminal"
+            self.open_btn.redraw()
+            self._show_locked_bar()
             if self.view == 0 and not compact:
                 self.sel_all.pack(side="left", padx=(px(14), 0), after=self.sel_label)
                 self.sel_none.pack(side="left", padx=(px(12), 0), after=self.sel_all)
@@ -789,6 +816,8 @@ class App:
 
     # -- filter toolbar ---------------------------------------------------------------------------
     def _pool(self, view: int) -> list[Candidate]:
+        if view == BACKUPS:
+            return self._backup_cands
         if view == 0:
             keep = (ST_INTERRUPTED, ST_REOPENED, ST_RUNNING)
             return [c for s in self.scans for c in s.candidates if c.state in keep]
@@ -800,13 +829,19 @@ class App:
         t = self.t
         agents: list[FilterOption] = []
         found_tools = [tl for tl in tools_mod.TOOLS
-                       if any(tl.name in s.tools for s in self.scans) or any(c.tool == tl.name for c in pool)]
+                       if (self.view != BACKUPS and any(tl.name in s.tools for s in self.scans))
+                       or any(c.tool == tl.name for c in pool)]
         for tl in found_tools:
             agents.append((tl.name, tl.label, sum(1 for c in pool if c.tool == tl.name), t.agent_tile(tl.name)))
-        envs: list[FilterOption] = [(s.env.env_id, s.env.label,
-                                     sum(1 for c in pool if c.env.env_id == s.env.env_id), None) for s in self.scans]
+        if self.view == BACKUPS:
+            labels = {c.env.env_id: c.env.label for c in pool}
+            envs: list[FilterOption] = [(k, v, sum(1 for c in pool if c.env.env_id == k), None)
+                                        for k, v in sorted(labels.items(), key=lambda kv: kv[1].lower())]
+        else:
+            envs = [(s.env.env_id, s.env.label, sum(1 for c in pool if c.env.env_id == s.env.env_id), None)
+                    for s in self.scans]
         statuses: list[FilterOption] = []
-        for key, label in (STATUS_BEFORE if self.view == 0 else STATUS_ALL):
+        for key, label in (STATUS_BEFORE if self.view == 0 else STATUS_BACKUP if self.view == BACKUPS else STATUS_ALL):
             n = sum(1 for c in pool if status_key(c, self.view) == key)
             if n or self.view == 1:
                 statuses.append((key, _(label), n, None))
@@ -817,7 +852,7 @@ class App:
         """Forget switched-off filters that no chip offers any more (a group disappears when one option is
         left, e.g. after reopening every session of one status): otherwise those rows would stay hidden with
         no control to bring them back. True if anything changed."""
-        if not self.scans:
+        if not self.scans and self.view != BACKUPS:
             return False
         changed = False
         for g, options in self._filter_options().items():
@@ -834,7 +869,8 @@ class App:
             return
         t, c, px = self.t, self.t.c, self.t.px
         fb = self.filterbar
-        opts = self._filter_options() if self.scans else {"agent": [], "env": [], "status": []}
+        opts = self._filter_options() if (self.scans or self.view == BACKUPS) else {"agent": [], "env": [],
+                                                                                     "status": []}
         width = width or (self.root.winfo_width() if self.root.winfo_ismapped() else px(1120))
         avail = width - 2 * px(18 if self.compact else 28)
         sig = (repr(opts), repr(sorted((g, sorted(v)) for g, v in self.hidden.items())), self.compact,
@@ -953,6 +989,8 @@ class App:
         return demo_scans()
 
     def refresh(self):
+        if self.view == BACKUPS:
+            self.load_backups()
         if self.scanning or self.closed:
             return
         self.scanning = True
@@ -1035,6 +1073,12 @@ class App:
             self._on_retention_kept(*payload)
         elif kind == "restart":  # `clai-reopen update` installed a new version
             self.restart_for_update()
+        elif kind == "backups":
+            self._on_backups_loaded(payload)
+        elif kind == "restore_plan":
+            self._on_restore_plan(*payload)
+        elif kind == "restored":
+            self._on_restored(*payload)
         elif kind == "tray":
             if payload == tray_mod.OPEN:
                 self.show()
@@ -1044,6 +1088,8 @@ class App:
             elif payload == tray_mod.QUIT:
                 self.stop_agent = True
                 self.quit()
+            elif payload == tray_mod.BACKUP:
+                self.back_up_now()
 
     def _autostart_retry_or_close(self):
         if not self._retried:
@@ -1077,12 +1123,13 @@ class App:
         self._reapply_actions()
         pre = {c.key for s in scans for c in s.candidates if c.preselect}
         if first:
-            self.checked_by_view = {0: pre, 1: set()}
+            self.checked_by_view = {0: pre, 1: set(), BACKUPS: self.checked_by_view.get(BACKUPS, set())}
         else:
             # a rescan keeps what the user chose; it only preselects sessions it found for the first time
             selectable = {c.key for c in self._all_candidates() if c.state in SELECTABLE}
             self.checked_by_view = {0: (self.checked_by_view.get(0, set()) & selectable) | (pre - known),
-                                    1: self.checked_by_view.get(1, set()) & selectable}
+                                    1: self.checked_by_view.get(1, set()) & selectable,
+                                    BACKUPS: self.checked_by_view.get(BACKUPS, set())}
         n_pre = len(pre)
         errors = [s.env.env_id for s in scans if s.errors]
         # ids only: error texts and titles stay out of the log
@@ -1094,6 +1141,7 @@ class App:
         self.seg.set(index=self.view)
         self._apply_compact(force=True)
         self.render()
+        self._open_restored()
         if first:
             self._check_retention(scans)
         if self.autostart and not self.revealed:
@@ -1269,8 +1317,7 @@ class App:
         if self.tray is not None or self._tray_factory is None or self.closed:
             return
         self.tray = self._tray_factory(APP_TITLE, lambda ev: self.q.put(("tray", ev)))
-        if self.update_release is not None:
-            self._set_tray_items()
+        self._set_tray_items()
 
     def stop_tray(self):
         t, self.tray = self.tray, None
@@ -1405,6 +1452,8 @@ class App:
         self.seg.set(index=index)
         self._apply_compact(force=True)
         self.render()
+        if index == BACKUPS and self.backups is None:
+            self.load_backups()
 
     def _on_search(self, text: str):
         if text == self.query:  # e.g. focusing the box swaps the placeholder for "": nothing to redo
@@ -1482,15 +1531,24 @@ class App:
     def render(self, keep_scroll: bool = False):
         self._prune_filters()
         cmds = self._commands()
-        items, shown, total = self._items_before(cmds) if self.view == 0 else self._items_all(cmds)
+        if self.view == BACKUPS:
+            items, shown, total = self._items_backups()
+        else:
+            items, shown, total = self._items_before(cmds) if self.view == 0 else self._items_all(cmds)
         self.list.set_items(items, self.checked_by_view.get(self.view, set()), keep_scroll=keep_scroll)
         filtered = self.query or any(self.hidden.values())
         self.search.set_count(ngettext("{n} match", "{n} matches", shown).format(n=shown) if self.query else "")
         n_before = sum(1 for s in self.scans for c in s.candidates if c.state == ST_INTERRUPTED)
         n_all = sum(len(s.sessions) for s in self.scans)
-        self.seg.set(labels=[f"{_('Before restart')}  {n_before}", f"{_('All sessions')}  {n_all}"])
+        n_backups = f"  {len(self._backup_cands)}" if self.backups is not None else ""
+        self.seg.set(labels=[f"{_('Before restart')}  {n_before}", f"{_('All sessions')}  {n_all}",
+                             f"{_('Backups')}{n_backups}"])
         self._layout_filters()
-        empty = not items and not self.scanning and (self.view == 0 or filtered)
+        backup_empty = self._backups_empty() if self.view == BACKUPS and not filtered else None
+        if self.view == BACKUPS:
+            empty = not items and (filtered or backup_empty is not None)
+        else:
+            empty = not items and not self.scanning and (self.view == 0 or filtered)
         if empty:
             self.list.pack_forget()
             if filtered:
@@ -1500,6 +1558,12 @@ class App:
                                                         total).format(n=total))
                 self.empty_btn.configure_button(text=_("Show all"))
                 self.empty_btn.command = self._show_everything
+            elif backup_empty is not None:
+                title, text, button, command = backup_empty
+                self.empty_title.configure(text=title)
+                self.empty_text.configure(text=text)
+                self.empty_btn.configure_button(text=button)
+                self.empty_btn.command = command
             else:
                 self.empty_title.configure(text=_("Nothing to reopen"))
                 self.empty_text.configure(
@@ -1550,6 +1614,10 @@ class App:
         self._clear_filters()
 
     def _update_header(self, shown: int | None = None, total: int | None = None):
+        if self.view == BACKUPS and hasattr(self, "list"):
+            self.sub.configure(text=self._backups_header(), fg=self.t.c["muted"])
+            self.warn.pack_forget()
+            return
         if self.scanning or not hasattr(self, "list"):
             return
         c = self.t.c
@@ -1613,6 +1681,16 @@ class App:
             return
         n = len(self.list.checked)
         selectable = sum(1 for r in self.list.rows() if r.selectable)
+        if self.view == BACKUPS:
+            self.sel_label.configure(text=_("{n} selected").format(n=n) if n else (
+                _("Nothing selected") if self.compact else
+                _("Nothing selected · double-click a session to restore it")))
+            label = (_("Restore") if not n else _("Restore {n}").format(n=n) if self.compact else
+                     ngettext("Restore {n} session", "Restore {n} sessions", n).format(n=n))
+            self.open_btn.configure_button(text=label, enabled=n > 0 and not self.busy and not self._restoring)
+            running = self.backup_runner is not None and self.backup_runner.running
+            self.backup_btn.configure_button(enabled=not running and not self.busy)
+            return
         if self.view == 0:
             self.sel_label.configure(text=_("{n} of {total} selected").format(n=n, total=selectable)
                                      if not self.compact else _("{n} of {total}").format(n=n, total=selectable))
@@ -1734,9 +1812,15 @@ class App:
             messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
 
     def open_selected(self):
+        if self.view == BACKUPS:
+            self.restore_selected()
+            return
         self._open(self.list.selected())
 
     def open_one(self, c: Candidate):
+        if self.view == BACKUPS:  # double-click in Backups restores
+            self._restore([c])
+            return
         self._open([c])
 
     # Forking starts a new session from each one's conversation and leaves the original as it is, so any
@@ -1796,6 +1880,8 @@ class App:
             messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
 
     def fork_selected(self):
+        if self.view == BACKUPS:
+            return
         self._fork(self.list.selected())
 
     def fork_one(self, c: Candidate):
@@ -1803,7 +1889,7 @@ class App:
 
     def dismiss(self, cands: list[Candidate] | None = None):
         cands = cands if cands is not None else self.list.selected()
-        if not cands or self.busy:
+        if not cands or self.busy or self.view == BACKUPS:
             return
         self._set_busy(True)
         if self.demo:
@@ -1865,6 +1951,9 @@ class App:
         self.flash(done)
 
     def _context_menu(self, c: Candidate, e: tk.Event):
+        if self.view == BACKUPS:
+            self._backup_context_menu(c, e)
+            return
         m = self._popup_menu()
         can_open = c.state in SELECTABLE and not self.busy
         m.add_command(label=_("Reopen this session"), command=lambda: self.open_one(c),
@@ -1901,13 +1990,13 @@ class App:
         else:
             self.close()
 
-    def open_settings(self):
+    def open_settings(self, page: str | None = None):
         from clai_reopen.gui.settings import SettingsDialog
 
         SettingsDialog(self.root, self.t, self.scans, on_saved=self._settings_saved, demo=self.demo,
                        tray_missing=self._tray_factory is not None and self.cfg.get("tray", True)
                        and not self._in_tray(), checker=self._update_checker,
-                       on_update=lambda rel: self.on_update_found(rel, force=True))
+                       on_update=lambda rel: self.on_update_found(rel, force=True), start_page=page)
 
     def _settings_saved(self):
         from clai_reopen import autostart as startup
@@ -1923,8 +2012,10 @@ class App:
             self.rebuild()
         if self.cfg.get("tray", True):
             self.start_tray()
+            self._set_tray_items()  # "Back up now" follows the backup folder
         else:
             self.stop_tray()
+        self.backups, self._backup_cands = None, []  # the folder may have changed: read it again when shown
         self.refresh()
 
 
@@ -1948,7 +2039,7 @@ def run_window(autostart: bool = False, demo: bool = False, theme: str | None = 
         return None
     if autostart:
         root.withdraw()
-    app = App(root, autostart=autostart, demo=demo, theme=theme, view=1 if view == "all" else 0,
+    app = App(root, autostart=autostart, demo=demo, theme=theme, view={"all": 1, "backups": BACKUPS}.get(view, 0),
               resident=resident, tray_factory=None if demo else tray_mod.create, offer=offer)
     server = None
     if not demo:  # a second launch shows this window instead of opening another one

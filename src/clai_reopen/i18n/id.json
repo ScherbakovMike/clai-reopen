@@ -439,6 +439,145 @@
     ],
     "Change it as root? WSL doesn't ask for a password for that. The file keeps its owner and permissions, and a backup is made first.": [
       "Ubah sebagai root? WSL tidak meminta kata sandi untuk itu. Pemilik dan izin file tetap sama, dan cadangan dibuat terlebih dahulu."
-    ]
+    ],
+    "Back up now": "Cadangkan sekarang",
+    "Backups": "Cadangan",
+    "Save a copy of every session that changed since the last backup": "Simpan salinan setiap sesi yang berubah sejak pencadangan terakhir",
+    "Restore": "Pulihkan",
+    "Nothing selected · double-click a session to restore it": "Tidak ada yang dipilih · klik dua kali sesi untuk memulihkannya",
+    "Restore {n}": "Pulihkan {n}",
+    "Restore {n} session": [
+      "Pulihkan {n} sesi"
+    ],
+    "Every hour": "Setiap jam",
+    "Every 6 hours": "Setiap 6 jam",
+    "Daily": "Harian",
+    "Weekly": "Mingguan",
+    "No backup yet.": "Belum ada cadangan.",
+    "{n} GB": "{n} GB",
+    "Remember it on this computer": "Ingat di komputer ini",
+    "Needed for automatic backups. Kept where only your account can read it.": "Diperlukan untuk pencadangan otomatis. Disimpan di tempat yang hanya dapat dibaca oleh akun Anda.",
+    "After this first one, only sessions that changed are backed up again.": "Setelah pencadangan pertama ini, hanya sesi yang berubah yang dicadangkan lagi.",
+    "Backup password": "Kata sandi cadangan",
+    "Backing up…": "Mencadangkan…",
+    "Back up automatically": "Cadangkan otomatis",
+    "Copies only the sessions that changed. Runs while clai-reopen keeps watching in the background (General). You start the first backup yourself.": "Hanya menyalin sesi yang berubah. Berjalan selama clai-reopen terus memantau di latar belakang (Umum). Pencadangan pertama harus Anda mulai sendiri.",
+    "Sessions started by scripts and tools": "Sesi yang dimulai oleh skrip dan alat",
+    "For example claude -p and codex exec. Left out unless this is on.": "Misalnya claude -p dan codex exec. Tidak disertakan kecuali opsi ini aktif.",
+    "AES-256. The list of sessions is protected too.": "AES-256. Daftar sesi juga ikut dilindungi.",
+    "Needs the encryption add-on: pipx inject clai-reopen cryptography": "Memerlukan add-on enkripsi: pipx inject clai-reopen cryptography",
+    "Protect backups with a password": "Lindungi cadangan dengan kata sandi",
+    "Change the password…": "Ubah kata sandi…",
+    "Open folder": "Buka folder",
+    "Choose a password for the backups. The next backup saves every session again, protected with it.": "Pilih kata sandi untuk cadangan. Pencadangan berikutnya menyimpan ulang semua sesi dengan perlindungan kata sandi ini.",
+    "Choose a new password. The next backup saves every session again with it, and removes the copies made with the old one.": "Pilih kata sandi baru. Pencadangan berikutnya menyimpan ulang semua sesi dengan kata sandi ini, lalu menghapus salinan yang dibuat dengan kata sandi lama.",
+    "{n} KB": "{n} KB",
+    "{n} MB": "{n} MB",
+    "{n} session saved": [
+      "{n} sesi disimpan"
+    ],
+    "Password": "Kata sandi",
+    "Repeat it": "Ulangi kata sandi",
+    "Choose a backup folder first (Settings > Backup).": "Pilih folder cadangan terlebih dahulu (Pengaturan > Cadangan).",
+    "Counting the sessions…": "Menghitung sesi…",
+    "Back up {n} session ({size} before compression) to\n{folder}?": [
+      "Cadangkan {n} sesi ({size} sebelum dikompresi) ke\n{folder}?"
+    ],
+    "Wrong password. Try again:": "Kata sandi salah. Coba lagi:",
+    "The backups are protected with a password. Enter it to back up:": "Cadangan dilindungi kata sandi. Masukkan kata sandi untuk mencadangkan:",
+    "Sessions inside WSL": "Sesi di dalam WSL",
+    "Only distros that are running: a backup never starts one.": "Hanya distro yang sedang berjalan: pencadangan tidak pernah menjalankan distro.",
+    "Choose the backup folder": "Pilih folder cadangan",
+    "Choose a backup folder first.": "Pilih folder cadangan terlebih dahulu.",
+    "Automatic backups run only while clai-reopen keeps watching in the background: turn that on in General.": "Pencadangan otomatis hanya berjalan selama clai-reopen terus memantau di latar belakang: aktifkan opsi itu di Umum.",
+    "Last backup: {when}": "Pencadangan terakhir: {when}",
+    "The last try failed: {error}": "Percobaan terakhir gagal: {error}",
+    "OK": "OK",
+    "Enter a password.": "Masukkan kata sandi.",
+    "Use at least 8 characters.": "Gunakan minimal 8 karakter.",
+    "The two passwords differ.": "Kedua kata sandi tidak sama.",
+    "No folder chosen": "Belum ada folder yang dipilih",
+    "Choose…": "Pilih…",
+    "{n} session couldn't be saved (details in the log).": [
+      "{n} sesi tidak dapat disimpan (detail ada di log)."
+    ],
+    "Back up sessions to a folder": "Cadangkan sesi ke folder",
+    "Every session's files go into a zip there; sign-in files never do. In a Google Drive, iCloud Drive, OneDrive or Dropbox folder, its app brings them to your other computers, where clai-reopen can restore them.": "File setiap sesi dimasukkan ke sebuah zip di sana; file login tidak pernah ikut. Jika foldernya ada di Google Drive, iCloud Drive, OneDrive, atau Dropbox, aplikasinya akan membawa file tersebut ke komputer Anda yang lain, tempat clai-reopen dapat memulihkannya.",
+    "Include": "Sertakan",
+    "Older copies to keep of each session:": "Salinan lama yang disimpan untuk setiap sesi:",
+    "Synced folders here:": "Folder tersinkron di komputer ini:",
+    "The backup folder can't be reached: {folder}": "Folder cadangan tidak dapat diakses: {folder}",
+    "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Tanpa kata sandi, tidak ada yang dapat membuka cadangan ini, termasuk Anda. Catat kata sandi di tempat yang aman.",
+    "Backing up {done} of {total}…": "Mencadangkan {done} dari {total}…",
+    "Backup failed: {error}": "Pencadangan gagal: {error}",
+    "The password wasn't set: {error}": "Kata sandi gagal diatur: {error}",
+    "Only in backup": "Hanya di cadangan",
+    "Also on this PC": "Juga ada di PC ini",
+    "Newer in backup": "Lebih baru di cadangan",
+    "backup state|Backup": "Cadangan",
+    "backup state|Here": "Di sini",
+    "backup state|Newer": "Lebih baru",
+    "Reading the backups…": "Membaca cadangan…",
+    "Automatic backup failed": "Pencadangan otomatis gagal",
+    "Keep a copy of every session": "Simpan salinan setiap sesi",
+    "Choose a folder, for example in Google Drive or iCloud Drive, and clai-reopen saves your sessions there. Restore them here or on another computer.": "Pilih folder, misalnya di Google Drive atau iCloud Drive, dan clai-reopen akan menyimpan sesi Anda di sana. Pulihkan sesi di sini atau di komputer lain.",
+    "Choose a folder…": "Pilih folder…",
+    "The backup folder can't be reached": "Folder cadangan tidak dapat diakses",
+    "Settings…": "Pengaturan…",
+    "No backups yet": "Belum ada cadangan",
+    "{n} session backed up": [
+      "{n} sesi dicadangkan"
+    ],
+    "the last automatic backup failed": "pencadangan otomatis terakhir gagal",
+    "Demo mode: nothing is backed up.": "Mode demo: tidak ada yang dicadangkan.",
+    "Restoring failed.": "Gagal memulihkan.",
+    "The restored sessions are older than the All sessions list shows: open them with clai-reopen open <id>.": "Sesi yang dipulihkan terlalu lama untuk muncul di daftar “Semua sesi”: buka dengan clai-reopen open <id>.",
+    "Restore this session": "Pulihkan sesi ini",
+    "Enter the password…": "Masukkan kata sandi…",
+    "The password of the backups from {names}:": "Kata sandi cadangan dari {names}:",
+    "Restoring {n} session…": [
+      "Memulihkan {n} sesi…"
+    ],
+    "Could not restore the sessions:": "Tidak dapat memulihkan sesi:",
+    "Restore as a copy": "Pulihkan sebagai salinan",
+    "Show in the backup folder": "Tampilkan di folder cadangan",
+    "This PC": "PC ini",
+    "Back up your sessions to {folder} and they show up here, along with the ones from your other computers.": "Cadangkan sesi Anda ke {folder}, dan sesi tersebut akan muncul di sini bersama sesi dari komputer Anda yang lain.",
+    "from {n} computer": [
+      "dari {n} komputer"
+    ],
+    "last backup {when}": "pencadangan terakhir: {when}",
+    "Demo mode: {n} session would be restored": [
+      "Mode demo: {n} sesi akan dipulihkan"
+    ],
+    "{n} session has more in it on this PC than in the backup. Replace it with the backup? (This PC's copy is kept in a .clai-reopen-restore folder.)": [
+      "{n} sesi memiliki isi yang lebih banyak di PC ini daripada di cadangan. Ganti dengan versi dari cadangan? (Salinan dari PC ini disimpan di folder .clai-reopen-restore.)"
+    ],
+    "No backup folder is set.": "Folder cadangan belum diatur.",
+    "Restored {n} session": [
+      "{n} sesi dipulihkan"
+    ],
+    "{n} not restored": "{n} tidak dipulihkan",
+    "Not restored:": "Tidak dipulihkan:",
+    "Open the restored session now?": [
+      "Buka sesi yang dipulihkan sekarang?"
+    ],
+    "Backed up {n} session": [
+      "{n} sesi berhasil dicadangkan"
+    ],
+    "Restore as a copy ({tool} can't)": "Pulihkan sebagai salinan ({tool} tidak mendukung)",
+    "Backups from {names} are protected with a password.": [
+      "Cadangan dari {names} dilindungi kata sandi."
+    ],
+    "backed up {when}": "dicadangkan {when}",
+    "{n} version": [
+      "{n} versi"
+    ],
+    "Backup": "Cadangan",
+    "Enter the current password to change it:": "Masukkan kata sandi saat ini untuk mengubahnya:",
+    "Enter the current password to turn the protection off:": "Masukkan kata sandi saat ini untuk mematikan perlindungan:",
+    "The password wasn't changed.": "Kata sandi tidak diubah.",
+    "The password protection stays on.": "Perlindungan kata sandi tetap aktif.",
+    "Nothing was restored.": "Tidak ada yang dipulihkan."
   }
 }

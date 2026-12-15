@@ -6,6 +6,29 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Session backups. Settings → **Backup** copies your Claude Code, Codex and Antigravity sessions into a
+  folder you choose. In a Google Drive, iCloud Drive, OneDrive or Dropbox folder, the sync app takes
+  them to your other computers; clai-reopen finds those folders and offers them with one click.
+  - Each session is one zip of its files exactly as the CLI wrote them. Sign-in files are never copied.
+  - Only sessions that changed are copied again. The newest copy and 3 older ones are kept.
+  - Automatic backups every hour, 6 hours, day or week, while clai-reopen watches in the background.
+    The first backup says how much it will copy and asks first.
+  - Optional password: AES-256-GCM, the list of sessions included. Windows, macOS and Linux keep the key
+    in DPAPI, the Keychain or the Secret Service when you let them.
+  - On Windows, WSL distros that are running are backed up too; a stopped one is never started for it.
+- A **Backups** tab (Ctrl+3) lists the backed-up sessions from every computer, marks the ones that are
+  only in the backup or newer there, and restores them. A session that is running is never restored
+  over, one with more in it here is replaced only if you agree, and whatever is replaced is kept in a
+  `.clai-reopen-restore` folder. Folders that don't exist on this computer are mapped to its home folder.
+  **Restore as a copy** gives a Claude Code or Codex session a new id.
+- **Back up now** in the tray menu, once a backup folder is set.
+- Commands: `clai-reopen backup` (with `setup`, `status`, `--dry-run`), `clai-reopen backups` and
+  `clai-reopen restore ID… [--map OLD=NEW] [--to-env …] [--as-copy]`. `clai-reopen gui --view backups`.
+- An `encryption` extra for pip installs (`pipx install "clai-reopen[encryption]"`). The installers and
+  standalone downloads include it.
+
 ## [0.6.4] - 2026-12-13
 
 ### Changed
