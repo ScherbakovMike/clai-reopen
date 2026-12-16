@@ -320,7 +320,7 @@ class App(BackupsView):
         if self.view == BACKUPS:
             self.load_backups()
         self._schedule_update_check(UPDATE_FIRST_MS)
-        self.root.after(20_000, self.watch_backups)
+        self._watch_job = self.root.after(20_000, self.watch_backups)
 
     # -- layout -----------------------------------------------------------------------------------
     def _build(self):
@@ -1419,7 +1419,8 @@ class App(BackupsView):
         if t is not None:
             t.stop()
         try:
-            for job in (getattr(self, "_poll_job", None), self._update_job, self._minimized_job):
+            for job in (getattr(self, "_poll_job", None), self._update_job, self._minimized_job,
+                        getattr(self, "_watch_job", None)):
                 if job:
                     self.root.after_cancel(job)  # else Tcl reports the dead callback if it fires
             self.root.destroy()

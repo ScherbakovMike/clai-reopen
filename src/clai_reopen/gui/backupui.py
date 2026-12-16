@@ -314,7 +314,8 @@ class BackupPanel:
         self.clouds.pack(anchor="w", fill="x", pady=(px(6), 0))
         self._found: list = []  # filled by the worker; shown by the Tk thread (Tk isn't called from a worker)
         threading.Thread(target=self._detect_clouds, daemon=True, name="clai-reopen-clouds").start()
-        self.clouds.after(50, self._poll_clouds, 0)
+        self._clouds_job: str | None = self.clouds.after(50, self._poll_clouds, 0)
+        self.clouds.bind("<Destroy>", self._stop_clouds_poll)
 
         self.c_auto = CheckRow(page, t, _("Back up automatically"), s.auto,
                                _("Copies only the sessions that changed. Runs while clai-reopen keeps watching "
@@ -396,12 +397,23 @@ class BackupPanel:
         self._found.append(found)
 
     def _poll_clouds(self, tries: int):
+        self._clouds_job = None
         if not self.clouds.winfo_exists():
             return
         if self._found:
             self._show_clouds(self._found[0])
         elif tries < 100:  # a drive that doesn't answer: give up after 10 s
-            self.clouds.after(100, self._poll_clouds, tries + 1)
+            self._clouds_job = self.clouds.after(100, self._poll_clouds, tries + 1)
+
+    def _stop_clouds_poll(self, e=None):
+        if e is not None and e.widget is not self.clouds:
+            return
+        if self._clouds_job is not None:
+            try:
+                self.clouds.after_cancel(self._clouds_job)
+            except tk.TclError:
+                pass
+            self._clouds_job = None
 
     def _show_clouds(self, found):
         if not self.clouds.winfo_exists() or not found:

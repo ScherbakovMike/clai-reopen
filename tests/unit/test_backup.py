@@ -618,3 +618,28 @@ def test_an_index_no_key_opens_is_kept_aside_not_overwritten(pc1, folder):
     run(pc1, folder, None, encrypt=False)
     assert list(mdir.glob("index-unreadable-*.json.enc"))
     assert all(p.exists() for p in before)  # its archives are still there
+
+
+def test_tests_keep_backup_keys_in_their_own_state_folder():
+    from clai_reopen import paths
+    from clai_reopen.backup import keys
+
+    assert keys.remember("k1", b"\x01" * 32) == "file"
+    assert keys.load("k1") == b"\x01" * 32
+    assert (paths.state_dir() / "backup-keys.json").is_file()
+    keys.forget("k1")
+    assert keys.load("k1") is None
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="DPAPI is Windows only")
+def test_windows_keeps_the_key_with_dpapi(monkeypatch):
+    from clai_reopen.backup import keys
+
+    monkeypatch.delenv("CLAI_REOPEN_KEY_STORE")
+    assert keys.remember("k2", b"\x02" * 32) == "dpapi"
+    assert keys.load("k2") == b"\x02" * 32
+    import base64
+
+    rec = keys._read_file()["k2"]
+    assert "plain" not in rec and base64.b64decode(rec["dpapi"]) != b"\x02" * 32  # stored protected
+    keys.forget("k2")

@@ -86,6 +86,7 @@ class BackupsView:
         self._open_after_scan: set[tuple[str, str]] = set()
         self.backup_runner: BackupRunner | None = None
         self._failure_told = False  # one notice per run of failed automatic backups
+        self._watch_job = None
 
     # -- automatic backups that fail ------------------------------------------------------------
     def watch_backups(self, every_ms: int = 5 * 60_000):
@@ -109,7 +110,7 @@ class BackupsView:
                 self.tray.notify(title, error)  # type: ignore[attr-defined]
             else:
                 self.flash(f"{title}: {error}", error=True)  # type: ignore[attr-defined]
-        self.root.after(every_ms, self.watch_backups)  # type: ignore[attr-defined]
+        self._watch_job = self.root.after(every_ms, self.watch_backups)  # type: ignore[attr-defined]
 
     # -- reading the folder ---------------------------------------------------------------------
     def load_backups(self):

@@ -26,6 +26,12 @@ log = logging.getLogger(__name__)
 
 SERVICE = "clai-reopen backups"
 _FILE = "backup-keys.json"
+# tests: "file" keeps keys in the (temporary) state folder, never in this machine's Keychain or Secret Service
+STORE_ENV = "CLAI_REOPEN_KEY_STORE"
+
+
+def _file_only() -> bool:
+    return os.environ.get(STORE_ENV) == "file"
 
 
 def _file() -> Path:
@@ -52,6 +58,8 @@ def _write_file(data: dict) -> None:
 
 # -- Windows: DPAPI -----------------------------------------------------------------------------------------
 def _dpapi(data: bytes, protect: bool) -> bytes:
+    if sys.platform != "win32":  # also tells the type checker the rest is Windows-only
+        raise OSError("DPAPI is Windows only")
     import ctypes
     from ctypes import wintypes
 
@@ -124,16 +132,16 @@ def _st_forget(key_id: str) -> None:
 def remember(key_id: str, master: bytes) -> str:
     """Keep the key; returns where ("dpapi", "keychain", "secret-service", "file")."""
     secret = base64.b64encode(master).decode()
-    if sys.platform == "win32":
+    if sys.platform == "win32" and not _file_only():
         data = _read_file()
         data[key_id] = {"dpapi": base64.b64encode(_dpapi(master, True)).decode()}
         _write_file(data)
         return "dpapi"
-    if sys.platform == "darwin":
+    if sys.platform == "darwin" and not _file_only():
         _mac_store(key_id, secret)
         return "keychain"
     try:
-        if _st_store(key_id, secret):
+        if not _file_only() and _st_store(key_id, secret):
             return "secret-service"
     except (OSError, subprocess.SubprocessError):
         log.debug("secret-tool store failed", exc_info=True)
@@ -145,6 +153,9 @@ def remember(key_id: str, master: bytes) -> str:
 
 def load(key_id: str) -> bytes | None:
     try:
+        if _file_only():
+            rec = _read_file().get(key_id)
+            return base64.b64decode(rec["plain"]) if isinstance(rec, dict) and rec.get("plain") else None
         if sys.platform == "win32":
             rec = _read_file().get(key_id)
             if isinstance(rec, dict) and rec.get("dpapi"):
@@ -166,7 +177,9 @@ def load(key_id: str) -> bytes | None:
 
 def forget(key_id: str) -> None:
     try:
-        if sys.platform == "darwin":
+        if _file_only():
+            pass
+        elif sys.platform == "darwin":
             _mac_forget(key_id)
         elif sys.platform != "win32":
             _st_forget(key_id)
