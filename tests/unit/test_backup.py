@@ -643,3 +643,12 @@ def test_windows_keeps_the_key_with_dpapi(monkeypatch):
     rec = keys._read_file()["k2"]
     assert "plain" not in rec and base64.b64decode(rec["dpapi"]) != b"\x02" * 32  # stored protected
     keys.forget("k2")
+
+
+@needs_crypto
+def test_a_cryptography_that_doesnt_load_says_so_not_install_it(monkeypatch):
+    from clai_reopen.backup import crypto
+
+    monkeypatch.setitem(sys.modules, "cryptography.hazmat.primitives.ciphers.aead", None)  # import fails
+    with pytest.raises(crypto.CryptoError, match="didn't load"):
+        crypto._aesgcm(b"\0" * 32)

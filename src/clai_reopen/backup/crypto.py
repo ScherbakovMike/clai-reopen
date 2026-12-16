@@ -59,6 +59,10 @@ def _aesgcm(key: bytes):
     try:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     except ImportError as exc:
+        import importlib.util
+
+        if importlib.util.find_spec("cryptography") is not None:  # there, but broken: say why
+            raise CryptoError(f"the 'cryptography' package didn't load: {exc}") from exc
         raise CryptoError("password protection needs the 'cryptography' package: "
                           "pipx inject clai-reopen cryptography") from exc
     return AESGCM(key)
