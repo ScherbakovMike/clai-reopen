@@ -193,7 +193,8 @@ def _app(root, *, resident=False, visible=True, autostart=False, scans=None, off
 
 
 def _wait(root, cond):
-    for _ in range(500):
+    end = time.monotonic() + 30  # a slow CI runner can take several seconds
+    while time.monotonic() < end:
         root.update()
         if cond():
             return

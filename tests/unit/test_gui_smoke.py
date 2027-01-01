@@ -10,17 +10,21 @@ tk = pytest.importorskip("tkinter")
 B = 1_796_200_000_000
 
 
-def _wait(root, app):
-    for _ in range(300):
+def _wait(root, app, timeout: float = 30.0):
+    """Until the scan is in: a slow CI runner (Windows, Python 3.10) can take several seconds."""
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
         root.update()
         if not app.scanning and app.scans:
             return
         time.sleep(0.01)
+    raise AssertionError(f"the scan didn't finish in {timeout:.0f} s")
 
 
 def _settle(root, app):
     """Wait for a launch / dismiss running on a worker thread to report back."""
-    for _ in range(500):
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
         root.update()
         if not app.busy and app.q.empty():
             return

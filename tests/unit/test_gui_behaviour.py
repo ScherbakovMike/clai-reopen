@@ -24,9 +24,10 @@ def dirs(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _wait(root, app, cond=None):
+def _wait(root, app, cond=None, timeout: float = 30.0):
     cond = cond or (lambda: not app.scanning and app.scans)
-    for _ in range(500):
+    end = time.monotonic() + timeout  # a slow CI runner (Windows, Python 3.10) can take several seconds
+    while time.monotonic() < end:
         if app.closed:
             return
         root.update()
