@@ -259,12 +259,17 @@ def local_sources(cfg: dict, *, include_wsl: bool | None = None, boot_stopped: b
 def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: Path | None = None,
                tools: tuple[str, ...] | None = None, env_filter: str | None = None, boot_stopped: bool = False,
                dry_run: bool = False, progress: Callable[[int, int, str], None] | None = None,
-               sources=None, should_stop: Callable[[], bool] | None = None) -> Result:
-    """Back up what changed. progress(done, total, title) is called from this thread."""
+               on_bytes: Callable[[str, int, int], None] | None = None,
+               sources=None, should_stop: Callable[[], bool] | None = None,
+               only: set[str] | None = None) -> Result:
+    """Back up what changed. progress(done, total, title) is called from this thread. `only`: entry keys
+    (entry_key()) of the sessions the user picked: just those, a scripted one too; it isn't recorded as the
+    last backup (that stays the last full one, which automatic backups go by)."""
     cfg = cfg if cfg is not None else config.load()
     s = Settings.of(cfg)
     folder = check_folder(folder or s.folder)
-    want = tuple(t for t in (tools or s.tools) if t in TOOLS)
+    # picked sessions are backed up whatever the settings leave out (a CLI, WSL)
+    want = tuple(t for t in (tools or (TOOLS if only is not None else s.tools)) if t in TOOLS)
     res = Result(started_ms=now_ms(), dry_run=dry_run)
     with _run_lock():
         mid = machine_id()
@@ -317,15 +322,17 @@ def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: 
         # what there is, newest first
         now = now_ms()
         todo: list[tuple[int, Any, str, TranscriptFile]] = []
-        for src in (sources if sources is not None else local_sources(cfg, boot_stopped=boot_stopped,
-                                                                       env_filter=env_filter)):
+        for src in (sources if sources is not None else local_sources(
+                cfg, include_wsl=True if only is not None else None, boot_stopped=boot_stopped,
+                env_filter=env_filter)):
             allowed = getattr(src, "tools", None)
             for t in want:
                 if allowed is not None and t not in allowed:
                     continue
                 try:
                     for tf in _sessions(src, t, now).values():
-                        todo.append((tf.mtime_ms, src, t, tf))
+                        if only is None or entry_key(src.env.env_id, t, tf.session_id) in only:
+                            todo.append((tf.mtime_ms, src, t, tf))
                 except Exception as exc:
                     log.exception("listing %s sessions in %s failed", t, src.env.env_id)
                     res.failed.append(f"{src.env.label} {t}: {exc}")
@@ -348,11 +355,12 @@ def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: 
                 if entry and entry.get("sig") == sig and entry.get("key_id", "") == key_id:
                     res.unchanged += 1
                     continue
-                if index["skipped"].get(k) == sig:
+                if only is None and index["skipped"].get(k) == sig:
                     res.skipped += 1
                     continue
                 meta = _meta(src, t, tf)
-                if meta is None or not meta.has_user_message or not (meta.interactive or s.scripted):
+                if meta is None or not meta.has_user_message or not (meta.interactive or s.scripted or
+                                                                     only is not None):
                     res.skipped += 1
                     if not dry_run:
                         index["skipped"][k] = sig
@@ -364,7 +372,7 @@ def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: 
                 if dry_run:
                     res.backed_up += 1
                     continue
-                version = _write_one(folder, mdir, env, t, tf, sset, meta, title, key, newest)
+                version = _write_one(folder, mdir, env, t, tf, sset, meta, title, key, newest, total, on_bytes)
                 version["key_id"] = key_id
                 entry = entry or {}
                 # versions made with another password (or none) go once a version with this one is written: the
@@ -380,6 +388,8 @@ def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: 
                               # for search in the Backups view (the archive holds the whole conversation anyway)
                               "last_prompt": _prompt(meta),
                               "last_active_ms": max(tf.mtime_ms, newest if t != "agy" else 0),
+                              # the session's own time as a scan sees it: newer here = changed since this backup
+                              "source_ms": tf.mtime_ms,
                               "sig": sig, "key_id": key_id, "versions": versions[:1 + s.keep_older]})
                 index["sessions"][k] = entry
                 index["skipped"].pop(k, None)
@@ -392,7 +402,7 @@ def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: 
                 write_index(mdir, index, key)  # an interrupted run keeps what it did
                 last_save = time.monotonic()
         replaced: list[Path] = []
-        if not dry_run and not (should_stop is not None and should_stop()):
+        if not dry_run and only is None and not (should_stop is not None and should_stop()):
             replaced = _rekey(mdir, index, key, masters, res)
         if progress:
             progress(len(todo), len(todo), "")
@@ -411,7 +421,8 @@ def run_backup(cfg: dict | None = None, password: str | None = None, *, folder: 
             machine["last_backup_ms"] = res.finished_ms
             machine["sessions"] = len(index["sessions"])
             layout.write_atomic(mdir / layout.MACHINE_FILE, json.dumps(machine, indent=1).encode("utf-8"))
-            record_result(res)
+            if only is None:
+                record_result(res)
     return res
 
 
@@ -482,15 +493,29 @@ def _title(meta, tf: TranscriptFile) -> str:
 
 
 def _write_one(folder: Path, mdir: Path, env: Env, tool: str, tf: TranscriptFile, sset, meta, title: str,
-               key, newest: int) -> dict:
+               key, newest: int, total: int = 0, on_bytes: Callable[[str, int, int], None] | None = None) -> dict:
+    """One session's archive, built locally and stored in the folder. on_bytes(phase, done, of): "read" while
+    the session's files are read (of: their total size), then "save" while the archive is written there."""
     manifest = {"tool": tool, "session_id": tf.session_id, "title": title, "cwd": meta.cwd,
                 "git_branch": meta.git_branch, "cli_version": meta.version, "env_id": env.env_id,
                 "env_label": env.label, "env_kind": env.kind, "native_home": env.native_home,
                 "machine": layout.machine_info(mdir.name), "app": f"clai-reopen {__version__}",
                 "created_ms": now_ms(), "last_active_ms": tf.mtime_ms or newest}
     work = archive.work_dir()
+
+    def counter(phase: str, of: int):
+        report = on_bytes
+        if report is None:
+            return None
+        done = [0]
+
+        def add(n: int):
+            done[0] += n
+            report(phase, done[0], max(of, done[0]))
+        return add
+
     try:
-        built, manifest = archive.build(sset, manifest, work)
+        built, manifest = archive.build(sset, manifest, work, counter("read", total))
         rel_dir = layout.session_dir(env.env_id, tool, tf.session_id)
         name = layout.stamp() + ".zip" + (layout.ENC_SUFFIX if key else "")
         dest = mdir / rel_dir / name
@@ -498,7 +523,7 @@ def _write_one(folder: Path, mdir: Path, env: Env, tool: str, tf: TranscriptFile
         while dest.exists():
             dest = mdir / rel_dir / name.replace(".zip", f"-{i}.zip")
             i += 1
-        size, sha = archive.store(built, dest, key)
+        size, sha = archive.store(built, dest, key, counter("save", built.stat().st_size))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     main = next((f for f in manifest["files"] if f["path"] == manifest["main"]), {})

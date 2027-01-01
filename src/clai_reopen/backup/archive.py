@@ -17,7 +17,9 @@ import os
 import shutil
 import tempfile
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO, cast
 
 from clai_reopen.backup import crypto
 from clai_reopen.backup.layout import FORMAT, PARTIAL_SUFFIX
@@ -33,8 +35,10 @@ class ArchiveError(Exception):
     pass
 
 
-def _copy_into(zf: zipfile.ZipFile, arcname: str, path: Path, limit: int | None, mtime_ms: int) -> tuple[int, str]:
-    """Stream a file (its first `limit` bytes) into the zip; returns (bytes, sha256)."""
+def _copy_into(zf: zipfile.ZipFile, arcname: str, path: Path, limit: int | None, mtime_ms: int,
+               on_bytes: Callable[[int], None] | None = None) -> tuple[int, str]:
+    """Stream a file (its first `limit` bytes) into the zip; returns (bytes, sha256). on_bytes(n) after each
+    block: a session of gigabytes takes minutes."""
     h = hashlib.sha256()
     n = 0
     size = path.stat().st_size if limit is None else limit
@@ -48,6 +52,8 @@ def _copy_into(zf: zipfile.ZipFile, arcname: str, path: Path, limit: int | None,
             dst.write(block)
             h.update(block)
             n += len(block)
+            if on_bytes is not None:
+                on_bytes(len(block))
     return n, h.hexdigest()
 
 
@@ -58,9 +64,11 @@ def _zip_time(mtime_ms: int) -> tuple[int, int, int, int, int, int]:
     return (t.tm_year, t.tm_mon, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec)
 
 
-def build(sset: SessionSet, manifest: dict, work: Path) -> tuple[Path, dict]:
+def build(sset: SessionSet, manifest: dict, work: Path,
+          on_bytes: Callable[[int], None] | None = None) -> tuple[Path, dict]:
     """Write the session's zip into the folder `work` (a local temporary folder); returns it and the final
-    manifest. A side file that vanished meanwhile is left out; the main file must be there."""
+    manifest. A side file that vanished meanwhile is left out; the main file must be there. on_bytes(n): n
+    more bytes of the session's files read."""
     out = work / "session.zip"
     files = []
     snap_dir = work / "db"
@@ -73,12 +81,13 @@ def build(sset: SessionSet, manifest: dict, work: Path) -> tuple[Path, dict]:
                     snap_dir.mkdir(exist_ok=True)
                     snap = snap_dir / f"{i}.db"
                     sqlite_snapshot(item.path, snap)
-                    size, sha = _copy_into(zf, NATIVE + item.rel, snap, None, mtime_ms)
+                    size, sha = _copy_into(zf, NATIVE + item.rel, snap, None, mtime_ms, on_bytes)
                     snap.unlink(missing_ok=True)
                 elif item.kind == JSONL:
-                    size, sha = _copy_into(zf, NATIVE + item.rel, item.path, jsonl_cut(item.path), mtime_ms)
+                    size, sha = _copy_into(zf, NATIVE + item.rel, item.path, jsonl_cut(item.path), mtime_ms,
+                                           on_bytes)
                 else:
-                    size, sha = _copy_into(zf, NATIVE + item.rel, item.path, None, mtime_ms)
+                    size, sha = _copy_into(zf, NATIVE + item.rel, item.path, None, mtime_ms, on_bytes)
             except (OSError, Exception) as exc:
                 if i == 0:
                     raise ArchiveError(f"{item.rel}: {exc}") from exc
@@ -102,21 +111,43 @@ def file_sha256(path: Path) -> str:
             h.update(block)
 
 
-def store(built: Path, dest: Path, key: tuple[crypto.KeyInfo, bytes] | None) -> tuple[int, str]:
+class _Counted:
+    """A file being written, hashed and counted on the way: the stored archive's SHA-256 without reading it
+    back from the (cloud) folder."""
+
+    def __init__(self, f, on_bytes: Callable[[int], None] | None):
+        self.f, self.on_bytes = f, on_bytes
+        self.h = hashlib.sha256()
+        self.n = 0
+
+    def write(self, data) -> int:
+        self.f.write(data)
+        self.h.update(data)
+        self.n += len(data)
+        if self.on_bytes is not None:
+            self.on_bytes(len(data))
+        return len(data)
+
+
+def store(built: Path, dest: Path, key: tuple[crypto.KeyInfo, bytes] | None,
+          on_bytes: Callable[[int], None] | None = None) -> tuple[int, str]:
     """Copy (or encrypt) a built zip into the backup folder under a temporary name, then rename it: a sync
-    client never uploads half an archive under the real name. Returns (size, sha256) of the stored file."""
+    client never uploads half an archive under the real name. Returns (size, sha256) of the stored file.
+    on_bytes(n): n more bytes written."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + PARTIAL_SUFFIX)
     try:
-        with open(built, "rb") as src, open(tmp, "wb") as dst:
+        with open(built, "rb") as src, open(tmp, "wb") as raw:
+            dst = _Counted(raw, on_bytes)
             if key is None:
                 shutil.copyfileobj(src, dst, _COPY)
             else:
-                crypto.encrypt_stream(src, dst, key[1], key[0])
-            dst.flush()
-            os.fsync(dst.fileno())
-        size = tmp.stat().st_size
-        sha = file_sha256(tmp)
+                crypto.encrypt_stream(src, cast(BinaryIO, dst), key[1], key[0])  # it only calls write()
+            raw.flush()
+            os.fsync(raw.fileno())
+        size, sha = dst.n, dst.h.hexdigest()
+        if tmp.stat().st_size != size:
+            raise ArchiveError(f"{dest.name}: {tmp.stat().st_size} bytes written, {size} expected")
         os.replace(tmp, dest)
     except BaseException:
         tmp.unlink(missing_ok=True)

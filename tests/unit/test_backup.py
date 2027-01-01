@@ -652,3 +652,42 @@ def test_a_cryptography_that_doesnt_load_says_so_not_install_it(monkeypatch):
     monkeypatch.setitem(sys.modules, "cryptography.hazmat.primitives.ciphers.aead", None)  # import fails
     with pytest.raises(crypto.CryptoError, match="didn't load"):
         crypto._aesgcm(b"\0" * 32)
+
+
+def test_a_backup_says_how_many_bytes_it_has_read_and_saved(pc1, folder):
+    """A Claude Code session can hold gigabytes: the window shows how far its copy is, not a count stuck at 0."""
+    s = pc1.claude("/p/a")
+    side = pc1.home / ".claude" / "file-history" / s
+    side.mkdir(parents=True, exist_ok=True)  # the fake home made it with a snapshot
+    (side / "big.bin").write_bytes(os.urandom(3 << 20))  # three 1 MiB blocks: three reports at least
+    calls: list[tuple[str, int, int]] = []
+    res = engine.run_backup(cfg_for(folder), sources=[pc1.src], on_bytes=lambda *a: calls.append(a))
+    assert res.backed_up == 1
+    read = [c for c in calls if c[0] == "read"]
+    save = [c for c in calls if c[0] == "save"]
+    assert len(read) >= 3 and save
+    assert calls.index(save[0]) > calls.index(read[-1])  # read first, then saved
+    for part in (read, save):
+        done = [c[1] for c in part]
+        assert done == sorted(done) and all(c[1] <= c[2] for c in part)
+    assert read[-1][1] >= 3 << 20
+    (e,) = entries(folder)
+    v = e["versions"][0]
+    assert save[-1][1] == save[-1][2] == v["size"]
+    stored = layout.machine_dir(folder, e["machine_id"]) / v["file"]
+    assert archive.file_sha256(stored) == v["sha256"]  # hashed while written, not read back from the cloud
+
+
+def test_backing_up_picked_sessions_takes_just_those_a_scripted_one_too(pc1, folder):
+    a = pc1.claude("/p/a")
+    pc1.codex("/p/b")
+    scripted = sid()
+    pc1.fake.transcript(scripted, "/p/c", NOW, entrypoint="sdk-cli")  # claude -p: left out of full backups
+    env = pc1.src.env.env_id
+    only = {engine.entry_key(env, "claude", a), engine.entry_key(env, "claude", scripted)}
+    res = engine.run_backup(cfg_for(folder), sources=[pc1.src], only=only)
+    assert res.backed_up == 2
+    assert {e["session_id"] for e in entries(folder)} == {a, scripted}
+    assert not engine.last_result()  # not the last full backup: automatic backups still wait for that one
+    again = engine.run_backup(cfg_for(folder), sources=[pc1.src], only=only)
+    assert (again.backed_up, again.unchanged) == (0, 2)

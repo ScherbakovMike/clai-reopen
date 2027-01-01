@@ -61,6 +61,7 @@ class ScoreInput:
     events: list[HookEvent] = field(default_factory=list)
     prev_snapshot: dict | None = None  # {"taken_at", "epoch", "sessions": {sid: {...}}}
     reopened: dict[str, int] = field(default_factory=dict)  # sid -> ms
+    seen_live: dict[str, int] = field(default_factory=dict)  # sid -> ms: a reopened session seen running then
     dismissed: dict[str, int] = field(default_factory=dict)
     lookback_ms: int = 12 * 3600 * 1000
     tool: str = "claude"
@@ -85,6 +86,30 @@ class ScoreResult:
     # sessions with registry / snapshot evidence, which only ever holds interactive sessions; hook
     # events and transcripts carry no session kind, so those candidates still need their file checked
     vetted: set[str] = field(default_factory=set)
+    # reopened by this app and still starting, not running yet (reopen_holds)
+    reopened_sids: set[str] = field(default_factory=set)
+
+
+# A reopened CLI can take this long to show up as running (Windows Terminal, a WSL distro starting). Until
+# then it stays "Reopened", so a second click doesn't open it twice.
+REOPEN_GRACE_MS = 60_000
+REOPEN_SLACK_MS = 60_000  # the reopen is recorded once the terminal is asked to open: the CLI starts about then
+
+
+def reopen_holds(reopened_at: int, epoch_ms: int, now_ms: int, ended_at: int = 0, seen_live_at: int = 0) -> bool:
+    """Whether a session this app reopened, and that isn't running now, still counts as "Reopened". It does
+    only while its CLI may still be starting: for REOPEN_GRACE_MS after the reopen, and not once it is known
+    to have run since and stopped: seen running after the reopen (seen_live_at; Claude Code leaves nothing
+    behind when its terminal closes), or a run of it that started since seen to have ended (ended_at: a dead
+    registry entry's or lock's start, an end event). After that it was closed (its terminal too), and it can
+    be reopened again."""
+    if reopened_at <= 0 or reopened_at < epoch_ms:
+        return False
+    if seen_live_at >= reopened_at:
+        return False
+    if ended_at and ended_at >= max(epoch_ms, reopened_at - REOPEN_SLACK_MS):
+        return False
+    return now_ms - reopened_at < REOPEN_GRACE_MS
 
 
 def _snapshot_interactive(s: dict) -> bool:
@@ -122,6 +147,17 @@ def score(inp: ScoreInput) -> ScoreResult:
     prev_sessions = ({sid: s for sid, s in raw_sessions.items() if isinstance(s, dict) and _snapshot_interactive(s)}
                      if isinstance(raw_sessions, dict) else {})
     last_ev = last_event_per_session(inp.events)
+    # the newest sign that a run of a session ended: a dead registry entry / lock (when it started), an end event
+    ended: dict[str, int] = {}
+    for e in inp.registry:
+        if e.session_id not in live:
+            ended[e.session_id] = max(ended.get(e.session_id, 0), e.started_at)
+    for sid, ev in last_ev.items():
+        if ev.event != "SessionStart":
+            ended[sid] = max(ended.get(sid, 0), ev.at_ms)
+    reopened_sids = {sid for sid, at in inp.reopened.items()
+                     if sid not in live and reopen_holds(as_int(at), b, inp.now_ms, ended.get(sid, 0),
+                                                         as_int(inp.seen_live.get(sid)))}
     end = inp.prev_epoch_end_ms if inp.prev_epoch_end_ms is not None else previous_epoch_end(inp)
     lookback_from = end - inp.lookback_ms
     # start of the previous epoch, recorded with our snapshot; evidence from before it is about an older restart
@@ -236,7 +272,7 @@ def score(inp: ScoreInput) -> ScoreResult:
         last_active = max(tf.mtime_ms, reg.updated_at if reg else 0, as_int(snap_d.get("updatedAt")))
         if sid in live:
             state = ST_RUNNING
-        elif as_int(inp.reopened.get(sid)) >= b:
+        elif sid in reopened_sids:
             state = ST_REOPENED
         elif closed:
             state = ST_CLOSED
@@ -260,4 +296,4 @@ def score(inp: ScoreInput) -> ScoreResult:
             tool=inp.tool,
         )
     return ScoreResult(candidates=out, live_sids=live, prev_epoch_end_ms=end, registry_by_sid=reg_by_sid,
-                       vetted=vetted)
+                       vetted=vetted, reopened_sids=reopened_sids)

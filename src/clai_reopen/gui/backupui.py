@@ -9,6 +9,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
 from collections.abc import Callable
 from pathlib import Path
@@ -27,6 +28,13 @@ log = logging.getLogger(__name__)
 # i18n: how often automatic backups run (Settings > Backup)
 INTERVALS = [(1, N_("Every hour")), (6, N_("Every 6 hours")), (24, N_("Daily")), (168, N_("Weekly"))]
 APP_TITLE = "clai-reopen"
+
+
+BIG_SESSION = 32 * 1024 * 1024  # bytes: a session this size shows how far its copy is
+
+
+def fit_chars(text: str, n: int) -> str:
+    return text if len(text) <= n else text[:n - 1].rstrip() + "…"
 
 
 def fmt_size(n: int) -> str:
@@ -166,8 +174,9 @@ class BackupRunner:
         self.q: queue.Queue = queue.Queue()
         self.running = False
         self.stop = threading.Event()
+        self.only: set[str] | None = None  # entry keys of picked sessions; None: everything that changed
 
-    def start(self, password: str | None = None):
+    def start(self, password: str | None = None, only: set[str] | None = None):
         from clai_reopen.backup import engine
 
         if self.running:
@@ -178,7 +187,9 @@ class BackupRunner:
             self.done(None, _("Choose a backup folder first (Settings > Backup)."))
             return
         self.running = True
-        first = not engine.last_result().get("finished_ms")
+        self.only = only
+        # the first full backup is counted and asked about (it can be gigabytes); picked sessions are not
+        first = only is None and not engine.last_result().get("finished_ms")
         self.progress(_("Counting the sessions…") if first else _("Backing up…"))
         threading.Thread(target=self._work, args=(cfg, password, first), name="clai-reopen-backup",
                          daemon=True).start()
@@ -202,10 +213,34 @@ class BackupRunner:
     def _run(self, cfg: dict, password: str | None):
         from clai_reopen.backup import engine
 
-        def progress(done: int, total: int, title: str):
-            self.q.put(("progress", _("Backing up {done} of {total}…").format(done=done, total=total)))
+        now = {"n": 0, "of": 0, "title": "", "at": 0.0}
 
-        res = engine.run_backup(cfg, password, progress=progress, should_stop=self.stop.is_set)
+        def progress(done: int, total: int, title: str):
+            if done >= total:  # the end: the list of backups is being saved
+                return
+            now.update(n=done + 1, of=total, title=title)  # the one being backed up, counted from 1
+            self.q.put(("progress", _("Backing up {done} of {total}…").format(done=done + 1, total=total)))
+
+        def on_bytes(phase: str, done: int, of: int):
+            # a big session (Claude Code's can be gigabytes) takes minutes: say how far it is, 5 times a second
+            t = time.monotonic()
+            if of < BIG_SESSION or (t - now["at"] < 0.2 and done < of):
+                return
+            now["at"] = t
+            title = fit_chars(now["title"], 40)
+            text = (_("Copying {title}: {done} of {size}…") if phase == "read" else
+                    _("Saving {title} to the backup folder: {done} of {size}…")).format(
+                title=title, done=fmt_size(done), size=fmt_size(of))
+            if now["of"] > 1:
+                text = f"{now['n']}/{now['of']} · {text}"
+            self.q.put(("progress", text))
+
+        started = time.monotonic()
+        res = engine.run_backup(cfg, password, progress=progress, on_bytes=on_bytes, should_stop=self.stop.is_set,
+                                only=self.only)
+        log.info("backup (%s): %d backed up, %d unchanged, %d skipped, %d failed, %s read, in %.1f s",
+                 f"{len(self.only)} picked" if self.only is not None else "all", res.backed_up, res.unchanged,
+                 res.skipped, len(res.failed), fmt_size(res.bytes_source), time.monotonic() - started)
         self.q.put(("done", (res, "")))
 
     def _poll(self):
@@ -510,6 +545,11 @@ class BackupPanel:
                 "wsl": self.c_wsl.value if self.c_wsl is not None else self.s.wsl,
                 "scripted": self.c_scripted.value, "keep_older": keep, "encrypt": self.c_encrypt.value}
 
+    @property
+    def auto(self) -> bool:
+        """Automatic backups are switched on here (saved or not)."""
+        return bool(self._values()["auto"])
+
     def check(self) -> list[str]:
         """What stops these settings from being saved."""
         v = self._values()
@@ -553,9 +593,6 @@ class BackupPanel:
         cfg = config.load()
         cfg.setdefault("backup", {}).update(v)
         config.save(cfg)
-        if v["auto"] and not cfg.get("agent_resident", True):
-            problems.append(_("Automatic backups run only while clai-reopen keeps watching in the background: turn "
-                              "that on in General."))
         return problems
 
     def _with_current(self, change, message: str) -> str | None:

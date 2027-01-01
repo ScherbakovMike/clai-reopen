@@ -56,6 +56,10 @@ class Tool:
     def fork_args(self, session_id: str) -> list[str]:
         raise ValueError(f"{self.label} can't fork a session")
 
+    def new_session_args(self, prompt: str) -> list[str]:
+        """Start a new interactive session that begins with this prompt (claude "..." / codex "...")."""
+        return [prompt]
+
     def snapshot_key(self, env_id: str) -> str:
         return f"{env_id}|{self.name}"
 

@@ -50,7 +50,6 @@
     "Select all": "Marcar todas",
     "select|None": "Ninguna",
     "Reopen": "Reabrir",
-    "Fork": "Bifurcar",
     "Don't offer again": "No volver a ofrecer",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen se abrirá ahora al iniciar sesión (puedes desactivarlo en Configuración).",
     "What's new": "Novedades",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "Volver a buscar sesiones (F5)",
     "Before restart": "Antes del reinicio",
     "All sessions": "Todas",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Inicia una sesión nueva que continúa la conversación de la sesión seleccionada. La original no cambia. Solo Claude Code y Codex.",
     "Hide the selected sessions from this list": "Ocultar de esta lista las sesiones seleccionadas",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "Así, tras cada reinicio, te ofrecerá reabrir las sesiones que estaban abiertas. Solo para tu cuenta: no requiere permisos de administrador.",
     "Install": "Instalar",
@@ -115,7 +113,6 @@
       "{n} sesión no se volverá a ofrecer.",
       "{n} sesiones no se volverán a ofrecer."
     ],
-    "Fork this session": "Bifurcar esta sesión",
     "Settings": "Configuración",
     "Start clai-reopen when you sign in?": "¿Abrir clai-reopen al iniciar sesión?",
     "clai-reopen {version} is available": "clai-reopen {version} está disponible",
@@ -173,7 +170,6 @@
       "{n} sesión en {places} no se abrió: no se pudo comprobar ese entorno en este momento, así que puede que la sesión ya esté en curso allí. Sigue seleccionada; prueba de nuevo con Reabrir en un momento.",
       "{n} sesiones en {places} no se abrieron: no se pudo comprobar ese entorno en este momento, así que puede que las sesiones ya estén en curso allí. Siguen seleccionadas; prueba de nuevo con Reabrir en un momento."
     ],
-    "skipped {n}: {tool} can't fork": "omitidas ({tool} no puede bifurcar): {n}",
     "Resume command copied.": "Comando para reanudar copiado.",
     "Folder path copied.": "Ruta de la carpeta copiada.",
     "Session ID copied.": "ID de sesión copiado.",
@@ -217,7 +213,6 @@
       "Se bifurcaron {n} sesiones"
     ],
     "Hiding the sessions failed.": "No se pudieron ocultar las sesiones.",
-    "Fork this session ({tool} can't fork)": "Bifurcar esta sesión ({tool} no puede)",
     "Update to {version}…": "Actualizar a {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code elimina las sesiones tras {duration}",
     "{n} session": [
@@ -283,7 +278,6 @@
     "Report a problem": "Informar de un problema",
     "Language": "Idioma",
     "Theme": "Tema",
-    "The theme applies the next time the window opens.": "El tema se aplica la próxima vez que se abra la ventana.",
     "Also list sessions active up to": "Mostrar también sesiones activas hasta",
     "hours before the restart": "horas antes del reinicio",
     "Open sessions in": "Abrir sesiones en",
@@ -545,6 +539,8 @@
     "The backup folder can't be reached: {folder}": "No se puede acceder a la carpeta de las copias de seguridad: {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Sin la contraseña nadie podrá abrir estas copias de seguridad, ni siquiera tú. Anótala en un lugar seguro.",
     "Backing up {done} of {total}…": "Haciendo la copia de seguridad: {done} de {total}…",
+    "Copying {title}: {done} of {size}…": "Copiando «{title}»: {done} de {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "Guardando «{title}» en la carpeta de copias de seguridad: {done} de {size}…",
     "Backup failed: {error}": "La copia de seguridad falló: {error}",
     "The password wasn't set: {error}": "No se estableció la contraseña: {error}",
     "Only in backup": "Solo en la copia",
@@ -624,6 +620,24 @@
     "Enter the current password to turn the protection off:": "Escribe la contraseña actual para desactivar la protección:",
     "The password wasn't changed.": "No se cambió la contraseña.",
     "The password protection stays on.": "La protección con contraseña sigue activada.",
-    "Nothing was restored.": "No se restauró nada."
+    "Nothing was restored.": "No se restauró nada.",
+    "{tool} fork: {title}": "Bifurcación en {tool}: {title}",
+    "Fork in": "Bifurcar en",
+    "Back up": "Hacer copia",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "Inicia una sesión nueva con la conversación de la sesión seleccionada, en la CLI que elijas. La original no cambia.",
+    "Copy the selected sessions to the backup folder now": "Copiar ahora las sesiones seleccionadas a la carpeta de copias de seguridad",
+    "Back up this session": "Hacer copia de esta sesión",
+    "skipped {n}: {tool} isn't installed where they are": "omitidas ({tool} no está instalado donde están): {n}",
+    "{tool} (its own fork)": "{tool} (su propia bifurcación)",
+    "{n} session was backed up already": [
+      "{n} sesión ya estaba copiada",
+      "{n} sesiones ya estaban copiadas"
+    ],
+    "Backed up: {when}": "Copia hecha: {when}",
+    "Changed since its last backup ({when})": "Cambió desde su última copia ({when})",
+    "Not backed up": "Sin copia de seguridad",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "Las sesiones de {tool} no se incluyen en las copias de seguridad (Configuración > Copia de seguridad)",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "Las sesiones dentro de WSL no se incluyen en las copias de seguridad (Configuración > Copia de seguridad)",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "Acabas de reabrir esta sesión. Si su terminal todavía se está abriendo, se abrirá una segunda copia. ¿Abrirla de nuevo?"
   }
 }

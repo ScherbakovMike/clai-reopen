@@ -20,11 +20,19 @@ from tkinter import messagebox
 from clai_reopen import __version__, config, i18n
 from clai_reopen import tools as tools_mod
 from clai_reopen import tray as tray_mod
+from clai_reopen.convert.fork import fork_and_launch
 from clai_reopen.detect.recheck import recheck_before_launch
 from clai_reopen.gui import x11
-from clai_reopen.gui.backupview import BACKUPS, STATUS_BACKUP, BackupsView, backup_status_key
+from clai_reopen.gui.backupview import (
+    BACKUPS,
+    BK_CURRENT,
+    BK_STALE,
+    STATUS_BACKUP,
+    BackupsView,
+    backup_status_key,
+)
 from clai_reopen.gui.sessionlist import Group, Row, SessionList, project_name
-from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons, refresh_fonts
+from clai_reopen.gui.theme import Theme, apply_window_chrome, build_theme, load_icons, refresh_fonts, retheme
 from clai_reopen.gui.widgets import (
     LinkLabel,
     RoundButton,
@@ -233,6 +241,7 @@ class App(BackupsView):
         self.cfg = config.load()
         i18n.set_language(i18n.resolve(self.cfg.get("language")))  # before any text is made
         self.t: Theme = build_theme(root, theme or self.cfg.get("theme", "auto"))
+        self._theme_setting = self.cfg.get("theme", "auto")  # a change in Settings applies at once
         self.scanner = scanner or (self._demo_scan if demo else self._real_scan)
         self.scans: list[EnvScan] = []
         self.q: queue.Queue = queue.Queue()
@@ -251,8 +260,11 @@ class App(BackupsView):
         self.busy = False  # a launch or dismiss is running on a worker thread
         self.closed = False
         self.revealed = not autostart  # autostart keeps the window hidden until there is something to show
-        # what this window did, by key: re-applied to a rescan that read the store before the action
-        self._acted: dict[tuple[str, str], str] = {}
+        # what this window did, by key: (state, when). Re-applied to a scan that started before the action
+        # (it read the store before that), never to a later one: that one knows better (a session reopened,
+        # then closed, is offered again)
+        self._acted: dict[tuple[str, str], tuple[str, int]] = {}
+        self._scan_started = 0  # ms, the scan now running or the last one
         self._popup: tk.Menu | None = None
         self._menu_vars: list[tk.BooleanVar] = []
         # new versions (update.py): what was found, and the steps of installing it (replaceable in tests)
@@ -316,9 +328,7 @@ class App(BackupsView):
             self._minimized_job = self.root.after(MINIMIZED_CHECK_MS, self._check_minimized)
         if self.cfg.get("tray", True):
             self.start_tray()
-        self.refresh()
-        if self.view == BACKUPS:
-            self.load_backups()
+        self.refresh()  # the backups too: the icons next to each session's status
         self._schedule_update_check(UPDATE_FIRST_MS)
         self._watch_job = self.root.after(20_000, self.watch_backups)
 
@@ -368,14 +378,19 @@ class App(BackupsView):
         self.open_btn = RoundButton(inner, t, _("Reopen"), self.open_selected, kind="primary", icon_name="terminal",
                                     bg=c["chrome"], height=40)
         self.open_btn.pack(side="right")
-        # an auxiliary action next to Reopen: a plain (grey) button, not the accent one
-        # i18n: the button: start a new session from a session's conversation (Claude Code's "fork session")
-        self.fork_btn = RoundButton(inner, t, _("Fork"), self.fork_selected, icon_name="branch", bg=c["chrome"],
-                                    height=40, font=f["button2"],
-                                    tooltip=_("Start a new session that continues from the selected session's "
-                                              "conversation. The original stays as it is. Claude Code and Codex "
-                                              "only."))
+        # auxiliary actions next to Reopen: plain (grey) buttons, not the accent one
+        # i18n: a button with a menu of the CLIs (Claude Code, Codex, Antigravity): start a new session from the
+        # selected session's conversation in the CLI picked
+        self.fork_btn = RoundButton(inner, t, _("Fork in"), self.fork_menu, icon_name="branch", dropdown=True,
+                                    bg=c["chrome"], height=40, font=f["button2"],
+                                    tooltip=_("Start a new session from the selected session's conversation, in the "
+                                              "CLI you pick. The original stays as it is."))
         self.fork_btn.pack(side="right", padx=(0, px(10)))
+        # i18n: the button: copy the selected sessions to the backup folder now
+        self.backup_sel_btn = RoundButton(inner, t, _("Back up"), self.back_up_selected, icon_name="upload",
+                                          bg=c["chrome"], height=40, font=f["button2"],
+                                          tooltip=_("Copy the selected sessions to the backup folder now"))
+        self.backup_sel_btn.pack(side="right", padx=(0, px(10)))
         self.dismiss_btn = RoundButton(inner, t, _("Don't offer again"), self.dismiss, bg=c["chrome"], height=40,
                                        font=f["button2"], tooltip=_("Hide the selected sessions from this list"))
         self.dismiss_btn.pack(side="right", padx=(0, px(10)))
@@ -793,12 +808,14 @@ class App(BackupsView):
                 self.search.configure(width=px(320))
             if self.view == BACKUPS:
                 self.fork_btn.pack_forget()
+                self.backup_sel_btn.pack_forget()
                 self.dismiss_btn.pack_forget()
                 self.backup_btn.pack(side="right", padx=(0, px(10)), before=self.status)
                 self.open_btn.icon_name = "download"
             else:
                 self.backup_btn.pack_forget()
                 self.fork_btn.pack(side="right", padx=(0, px(10)), before=self.status)
+                self.backup_sel_btn.pack(side="right", padx=(0, px(10)), before=self.status)
                 self.dismiss_btn.pack(side="right", padx=(0, px(10)), before=self.status)
                 self.open_btn.icon_name = "terminal"
             self.open_btn.redraw()
@@ -813,6 +830,23 @@ class App(BackupsView):
             self._update_footer()
             self._update_header()
         self._layout_filters(w)
+        self._fit_footer(w)
+
+    def _fit_footer(self, w: int | None = None):
+        """Back up and Fork in show just their icons (their names in the tooltips) when the footer row has no
+        room for every name: in a narrow window, and in languages with long words, it doesn't."""
+        if self.view == BACKUPS or not hasattr(self, "fork_btn"):
+            return
+        px = self.t.px
+        if w is None:
+            w = self.root.winfo_width() if self.root.winfo_ismapped() else px(1120)
+        room = w - 2 * px(18 if getattr(self, "compact", False) else 28)
+        need = self.sel_label.winfo_reqwidth() + px(16)
+        need += sum(x.winfo_reqwidth() + px(14) for x in (self.sel_all, self.sel_none) if x.winfo_manager())
+        need += sum(b.natural_width() + px(10) for b in (self.dismiss_btn, self.backup_sel_btn, self.fork_btn,
+                                                         self.open_btn))
+        for b in (self.backup_sel_btn, self.fork_btn):
+            b.set_slim(need > room)
 
     # -- filter toolbar ---------------------------------------------------------------------------
     def _pool(self, view: int) -> list[Candidate]:
@@ -989,11 +1023,11 @@ class App(BackupsView):
         return demo_scans()
 
     def refresh(self):
-        if self.view == BACKUPS:
-            self.load_backups()
+        self.load_backups()  # the Backups view, and each session's backup icon in the others
         if self.scanning or self.closed:
             return
         self.scanning = True
+        self._scan_started = now_ms()
         self.rescan_btn.configure_button(enabled=False)
         self.sub.configure(text=_("Looking for sessions…"))
         threading.Thread(target=self._scan_thread, daemon=True).start()
@@ -1041,6 +1075,8 @@ class App(BackupsView):
         elif kind == "opened":
             self._set_busy(False)
             self._on_opened(*payload)
+        elif kind == "seen_running":
+            self._on_seen_running(payload)
         elif kind == "forked":
             self._set_busy(False)
             self._on_forked(*payload)
@@ -1285,8 +1321,9 @@ class App(BackupsView):
         if not self._acted:
             return
         for c in self._all_candidates():
-            st = self._acted.get(c.key)
-            if st and c.state in SELECTABLE:  # a session running by now stays "running"
+            st, at = self._acted.get(c.key, ("", 0))
+            # demo scans read no store: what was done here is all they could know
+            if st and (at >= self._scan_started or self.demo) and c.state in SELECTABLE:  # running stays running
                 c.state = st
 
     def reveal(self):
@@ -1484,9 +1521,20 @@ class App(BackupsView):
         except ValueError:
             pass
         badge = (c.env.label, c.env.kind) if view == 1 else None
+        backup, backup_tip = "", ""
+        mark = self.backup_mark(c) if view != BACKUPS else None
+        if mark is not None:
+            backup, at, why = mark
+            if backup == BK_CURRENT:
+                backup_tip = _("Backed up: {when}").format(when=when_ago(at))
+            elif backup == BK_STALE:
+                backup_tip = _("Changed since its last backup ({when})").format(when=when_ago(at))
+            else:
+                backup_tip = _("Not backed up") + (f"\n{why}" if why else "")
+            reasons.append(backup_tip.split("\n")[0])
         return Row(cand=c, pill_kind=kind, pill_text=long_label, pill_short=short_label, when=when,
                    selectable=selectable, why="  ·  ".join(reasons), env_badge=badge,
-                   agent=tool.label, tile=self.t.agent_tile(c.tool))
+                   agent=tool.label, tile=self.t.agent_tile(c.tool), backup=backup, backup_tip=backup_tip)
 
     def _items_before(self, cmds: dict) -> tuple[list, int, int]:
         items: list = []
@@ -1706,10 +1754,12 @@ class App(BackupsView):
             label = ngettext("Reopen {n} session", "Reopen {n} sessions", n).format(n=n)
         can_act = n > 0 and not self.busy  # one launch / dismiss at a time
         self.open_btn.configure_button(text=label, enabled=can_act)
-        self.fork_btn.configure_button(enabled=can_act and any(tools_mod.get(c.tool).can_fork
-                                                               for c in self.list.selected()))
+        self.fork_btn.configure_button(enabled=can_act and bool(self._fork_targets(self.list.selected())))
+        running = self.backup_runner is not None and self.backup_runner.running
+        self.backup_sel_btn.configure_button(enabled=can_act and not running)
         self.dismiss_btn.configure_button(text=_("Don't offer") if self.compact else _("Don't offer again"),
                                           enabled=can_act)
+        self._fit_footer()
 
     # -- actions ----------------------------------------------------------------------------------
     # Launching and dismissing run on worker threads (a launcher can block: osascript, a locked store);
@@ -1720,8 +1770,9 @@ class App(BackupsView):
             self.status.configure(text=text, fg=self.t.c["muted"])
         self._update_footer()
 
-    def _open(self, cands: list[Candidate]):
-        cands = [c for c in cands if c.state in SELECTABLE]
+    def _open(self, cands: list[Candidate], again: bool = False):
+        """again: the user asked to open a session reopened already once more (open_one)."""
+        cands = [c for c in cands if c.state in SELECTABLE or (again and c.state == ST_REOPENED)]
         if not cands or self.busy:
             return
         n = len(cands)
@@ -1733,10 +1784,12 @@ class App(BackupsView):
         self._set_busy(True, ngettext("Opening {n} session…", "Opening {n} sessions…", n).format(n=n))
         epochs = {s.env.env_id: s.epoch_ms for s in self.scans}
         # not a daemon: closing the window mid-launch must not cut off recording what was reopened
-        threading.Thread(target=self._open_thread, args=(cands, self._commands(), epochs),
+        threading.Thread(target=self._open_thread,
+                         args=(cands, self._commands(), epochs, {c.key for c in cands} if again else set()),
                          name="clai-reopen-open").start()
 
-    def _open_thread(self, cands: list[Candidate], cmds: dict, epochs: dict[str, int]):
+    def _open_thread(self, cands: list[Candidate], cmds: dict, epochs: dict[str, int],
+                     again: set[tuple[str, str]] | None = None):
         try:
             skipped: dict[tuple[str, str], str] = {}
             if self.demo:
@@ -1746,7 +1799,7 @@ class App(BackupsView):
                 from clai_reopen.launch import open_sessions
 
                 try:
-                    skipped = recheck_before_launch(cands, epochs)
+                    skipped = recheck_before_launch(cands, epochs, again or ())
                 except Exception:
                     log.exception("re-check before launch failed; going by the scan")
                 todo = [c for c in cands if c.key not in skipped]
@@ -1776,7 +1829,9 @@ class App(BackupsView):
             elif c.key in running:
                 c.state = ST_RUNNING
         for k in ok | elsewhere:
-            self._acted[k] = ST_REOPENED
+            self._acted[k] = (ST_REOPENED, now_ms())
+        if ok and not self.demo:
+            self._watch_reopened([c for c in todo if c.key in ok])
         for checked in self.checked_by_view.values():
             checked -= ok | running | elsewhere
         self.list.update_rows(ok | elsewhere, "reopened", _("Reopened"), _("Reopened"))
@@ -1812,6 +1867,47 @@ class App(BackupsView):
         if errors:
             messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
 
+    def _watch_reopened(self, cands: list[Candidate]):
+        """For the minute after a reopen, note each session once its CLI is running: closed after that,
+        terminal and all, it is offered again at the next Rescan (Claude Code leaves no other trace)."""
+        from clai_reopen.detect.recheck import watch_reopened
+        from clai_reopen.detect.scoring import REOPEN_GRACE_MS
+        from clai_reopen.detect.store import Store
+        from clai_reopen.sources import discover
+
+        cfg, store = config.load(), Store()  # made here: the thread keeps to this window's settings and state
+
+        def run():
+            try:
+                watch_reopened(cands, now_ms() + REOPEN_GRACE_MS, on_seen=lambda keys: self.q.put(("seen_running", keys)),
+                               stop=lambda: self.closed, store=store,
+                               find=lambda: discover(cfg, store, boot_stopped=False))
+            except Exception:
+                log.exception("watching reopened sessions failed")
+
+        threading.Thread(target=run, name="clai-reopen-watch", daemon=True).start()
+
+    def _on_seen_running(self, keys: set[tuple[str, str]]):
+        shown = set()
+        for c in self._all_candidates():
+            if c.key in keys and c.state == ST_REOPENED:
+                c.state = ST_RUNNING
+                shown.add(c.key)
+        if shown:
+            self.list.update_rows(shown, "running", _("Running now"), _("Running"))
+
+    def _reopened_at(self, c: Candidate) -> int:
+        """When this session was last reopened, by this window or another clai-reopen (ms; 0: not known)."""
+        at = self._acted.get(c.key, ("", 0))[1] if self._acted.get(c.key, ("",))[0] == ST_REOPENED else 0
+        if not self.demo:
+            from clai_reopen.detect.store import Store
+
+            try:
+                at = max(at, int(Store().load().get("reopened", {}).get(c.env.env_id, {}).get(c.session_id, 0) or 0))
+            except (OSError, ValueError, TypeError):
+                pass
+        return at
+
     def open_selected(self):
         if self.view == BACKUPS:
             self.restore_selected()
@@ -1822,15 +1918,84 @@ class App(BackupsView):
         if self.view == BACKUPS:  # double-click in Backups restores
             self._restore([c])
             return
+        if c.state == ST_REOPENED:
+            self._open_again(c)
+            return
         self._open([c])
 
-    # Forking starts a new session from each one's conversation and leaves the original as it is, so any
-    # session can be forked, a running one too; only CLIs that can fork (Claude Code, Codex) take part.
-    def _fork(self, cands: list[Candidate]):
+    def _open_again(self, c: Candidate):
+        """A session reopened already, opened once more on request: its terminal may have been closed since.
+        While its CLI may still be starting that would be a second copy, so it asks first."""
+        from clai_reopen.detect.scoring import REOPEN_GRACE_MS
+
+        if self.busy:
+            return
+        if now_ms() - self._reopened_at(c) < REOPEN_GRACE_MS and not messagebox.askyesno(
+                APP_TITLE, _("You reopened this session a moment ago. If its terminal is still opening, this "
+                             "opens a second copy. Open it again?"), parent=self.root):
+            return
+        self._open([c], again=True)
+
+    # Fork in: a new session from each one's conversation, in the CLI picked; the original stays as it is (so
+    # a running session can be forked too). The same CLI forks it itself (Claude Code, Codex); Claude Code and
+    # Codex get a new session written in their own format; Antigravity reads the conversation from a file.
+    def _env_tools(self, env_id: str) -> set[str]:
+        for s in self.scans:
+            if s.env.env_id == env_id:
+                return set(s.tools)
+        return set()
+
+    def _fork_targets(self, cands: list[Candidate]) -> list[str]:
+        """The CLIs at least one of these sessions can be forked into: installed in its environment."""
+        from clai_reopen.convert.fork import TARGETS
+
+        have = {t for c in cands for t in self._env_tools(c.env.env_id)}
+        return [t for t in TARGETS if t in have]
+
+    def _fork_entries(self, cands: list[Candidate]) -> list[tuple[str, str]]:
+        """(label, target) for the Fork in menus."""
+        out = []
+        for target in self._fork_targets(cands):
+            tool = tools_mod.get(target)
+            if tool.can_fork and all(x.tool == target for x in cands):
+                # i18n: a Fork in menu item for the session's own CLI, e.g. "Claude Code (its own fork)"
+                out.append((_("{tool} (its own fork)").format(tool=tool.label), target))
+            else:
+                out.append((tool.label, target))
+        return out
+
+    def _fork_submenu(self, parent: tk.Menu, cands: list[Candidate]) -> tk.Menu:
+        if getattr(self, "_fork_sub", None) is not None:
+            self._fork_sub.destroy()  # one at a time: a new one per popup would never be freed
+        sub = self._fork_sub = tk.Menu(parent, tearoff=0, font=self.t.fonts["body"])
+        for label, target in self._fork_entries(cands):
+            sub.add_command(label=label, command=lambda t=target: self.fork_in(cands, t))
+        return sub
+
+    def fork_menu(self):
+        """The Fork in button: the CLIs in a menu above it (the footer is at the bottom of the window)."""
+        if self.view == BACKUPS or self.busy:
+            return
+        cands = self.list.selected()
+        entries = self._fork_entries(cands)
+        if not entries:
+            return
+        m = self._popup_menu()
+        for label, target in entries:
+            m.add_command(label=label, command=lambda t=target: self.fork_in(cands, t))
+        m.update_idletasks()
+        x = self.fork_btn.winfo_rootx()
+        y = self.fork_btn.winfo_rooty() - m.winfo_reqheight() - self.t.px(4)
+        try:
+            m.tk_popup(x, max(0, y))
+        finally:
+            m.grab_release()
+
+    def fork_in(self, cands: list[Candidate], target: str):
         if not cands or self.busy:
             return
-        can = [c for c in cands if tools_mod.get(c.tool).can_fork]
-        cant = [c for c in cands if not tools_mod.get(c.tool).can_fork]
+        can = [c for c in cands if target in self._env_tools(c.env.env_id)]
+        cant = len(cands) - len(can)
         if not can:
             return
         n = len(can)
@@ -1840,24 +2005,26 @@ class App(BackupsView):
                 parent=self.root):
             return
         self._set_busy(True, ngettext("Forking {n} session…", "Forking {n} sessions…", n).format(n=n))
-        skipped = join_and(sorted({tools_mod.get(c.tool).label for c in cant}))
-        threading.Thread(target=self._fork_thread, args=(can, len(cant), skipped, self._commands()),
+        note = ""
+        if cant:
+            # i18n: part of the line after Fork in; {tool}: the CLI picked, e.g. "Codex"
+            note = _("skipped {n}: {tool} isn't installed where they are").format(
+                n=cant, tool=tools_mod.get(target).label)
+        threading.Thread(target=self._fork_thread, args=(can, target, note, self._commands()),
                          name="clai-reopen-fork").start()
 
-    def _fork_thread(self, cands: list[Candidate], cant: int, skipped: str, cmds: dict):
+    def _fork_thread(self, cands: list[Candidate], target: str, note: str, cmds: dict):
         try:
             if self.demo:
-                results = [f"demo: would fork {c.session_id[:8]}" for c in cands]
+                results = [f"demo: would fork {c.session_id[:8]} in {target}" for c in cands]
             else:
-                from clai_reopen.launch import open_sessions
-
-                results = open_sessions(cands, config.load(), cmds, fork=True)
-            self.q.put(("forked", (cands, cant, skipped, results)))
+                results = fork_and_launch(cands, target, cmds)
+            self.q.put(("forked", (cands, note, results)))
         except Exception as exc:
             log.exception("fork failed")
             self.q.put(("action_failed", (_("Forking failed."), _("Could not fork the sessions:") + f"\n{exc}")))
 
-    def _on_forked(self, cands: list[Candidate], cant: int, skipped: str, results: list[str]):
+    def _on_forked(self, cands: list[Candidate], note: str, results: list[str]):
         from clai_reopen.launch import failed_ids
 
         errors = [r for r in results if r.startswith("ERROR")]
@@ -1873,20 +2040,11 @@ class App(BackupsView):
                           ngettext("Forked {n} session", "Forked {n} sessions", len(ok))).format(n=len(ok)))
         if failed:
             parts.append(_("{n} failed").format(n=len(failed)))
-        if cant:
-            # i18n: part of the line after forking; {tool}: the CLIs that can't fork, e.g. "Antigravity"
-            parts.append(_("skipped {n}: {tool} can't fork").format(n=cant, tool=skipped))
+        if note:
+            parts.append(note)
         self.flash(" · ".join(parts), error=bool(failed) or not ok)
         if errors:
             messagebox.showwarning(APP_TITLE, "\n".join(errors), parent=self.root)
-
-    def fork_selected(self):
-        if self.view == BACKUPS:
-            return
-        self._fork(self.list.selected())
-
-    def fork_one(self, c: Candidate):
-        self._fork([c])
 
     def dismiss(self, cands: list[Candidate] | None = None):
         cands = cands if cands is not None else self.list.selected()
@@ -1915,7 +2073,7 @@ class App(BackupsView):
             if c.key in keys and c.state in SELECTABLE:
                 c.state = ST_DISMISSED
         for k in keys:
-            self._acted[k] = ST_DISMISSED
+            self._acted[k] = (ST_DISMISSED, now_ms())
         for checked in self.checked_by_view.values():
             checked -= keys
         # "All sessions" can still reopen a hidden session (as a re-render would allow too)
@@ -1956,13 +2114,16 @@ class App(BackupsView):
             self._backup_context_menu(c, e)
             return
         m = self._popup_menu()
-        can_open = c.state in SELECTABLE and not self.busy
+        can_open = (c.state in SELECTABLE or c.state == ST_REOPENED) and not self.busy  # reopened: closed since?
         m.add_command(label=_("Reopen this session"), command=lambda: self.open_one(c),
                       state="normal" if can_open else "disabled")
-        tool = tools_mod.get(c.tool)
-        m.add_command(label=_("Fork this session") if tool.can_fork else
-                      _("Fork this session ({tool} can't fork)").format(tool=tool.label),
-                      command=lambda: self.fork_one(c), state="normal" if tool.can_fork and not self.busy else "disabled")
+        sub = self._fork_submenu(m, [c])
+        # i18n: a menu item opening a submenu of the CLIs (Claude Code, Codex, Antigravity)
+        m.add_cascade(label=_("Fork in"), menu=sub, state="normal" if sub.index("end") is not None and not self.busy
+                      else "disabled")
+        running = self.backup_runner is not None and self.backup_runner.running
+        m.add_command(label=_("Back up this session"), command=lambda: self.back_up_selected([c]),
+                      state="disabled" if self.busy or running else "normal")
         m.add_separator()
         cmd = copy_command(c, self._commands().get((c.env.env_id, c.tool), c.tool))
         m.add_command(label=_("Copy resume command"), command=lambda: self._copy(cmd, _("Resume command copied.")))
@@ -2009,7 +2170,14 @@ class App(BackupsView):
             pass
         self.cfg = config.load()
         before = i18n.current()
-        if i18n.set_language(i18n.resolve(self.cfg.get("language"))) != before:
+        redo = i18n.set_language(i18n.resolve(self.cfg.get("language"))) != before
+        setting = self.cfg.get("theme", "auto")
+        if setting != self._theme_setting:  # only a change: a --theme given on the command line stays otherwise
+            self._theme_setting = setting
+            if retheme(self.t, setting):
+                apply_window_chrome(self.root, self.t)
+                redo = True
+        if redo:
             self.rebuild()
         if self.cfg.get("tray", True):
             self.start_tray()

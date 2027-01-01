@@ -144,6 +144,19 @@ def build_theme(root: tk.Misc, preference: str = "auto") -> Theme:
                  scale=scale, fonts=make_fonts(root, scale))
 
 
+def retheme(theme: Theme, preference: str) -> bool:
+    """Switch theme to preference ("light", "dark" or "auto") in place, so everything holding it follows once
+    it is drawn again. True when the colours changed."""
+    name = preference if preference in ("light", "dark") else ("dark" if os_prefers_dark() else "light")
+    if name == theme.name:
+        return False
+    theme.name = name
+    theme.c.clear()
+    theme.c.update(DARK if name == "dark" else LIGHT)
+    theme.pills, theme.envs = PILLS[name], ENV_BADGES[name]
+    return True
+
+
 def refresh_fonts(root: tk.Misc, theme: Theme) -> None:
     """Switch the theme's fonts to the current language's (see CJK_FAMILIES). The Font objects are changed in
     place, so every widget drawn with them follows."""

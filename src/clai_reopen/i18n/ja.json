@@ -50,7 +50,6 @@
     "Select all": "すべて選択",
     "select|None": "選択解除",
     "Reopen": "再度開く",
-    "Fork": "フォーク",
     "Don't offer again": "今後は提案しない",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen はサインイン時に起動するようになりました（[設定] でオフにできます）。",
     "What's new": "更新内容",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "セッションを再検索 (F5)",
     "Before restart": "再起動前",
     "All sessions": "すべてのセッション",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "選択したセッションの会話を引き継いだ新しいセッションを開始します。元のセッションはそのまま残ります。Claude Code と Codex のみ。",
     "Hide the selected sessions from this list": "選択したセッションをこの一覧から非表示にします",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "再起動のたびに、開いていたセッションを再度開くよう提案します。お使いのアカウントだけの設定で、管理者権限は不要です。",
     "Install": "インストール",
@@ -111,7 +109,6 @@
     "{n} session won't be offered again.": [
       "{n} 件のセッションは今後提案されません。"
     ],
-    "Fork this session": "このセッションをフォーク",
     "Settings": "設定",
     "Start clai-reopen when you sign in?": "サインイン時に clai-reopen を起動しますか？",
     "clai-reopen {version} is available": "clai-reopen {version} が利用可能です",
@@ -160,7 +157,6 @@
     "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
       "{places} の {n} 件のセッションは開きませんでした。この環境を今は確認できず、セッションが既にそこで実行中の可能性があるためです。選択はそのまま残ります。しばらくしてからもう一度 [再度開く] をお試しください。"
     ],
-    "skipped {n}: {tool} can't fork": "{n} 件をスキップ: {tool} はフォークできません",
     "Resume command copied.": "再開コマンドをコピーしました。",
     "Folder path copied.": "フォルダーのパスをコピーしました。",
     "Session ID copied.": "セッション ID をコピーしました。",
@@ -197,7 +193,6 @@
       "{n} 件のセッションをフォークしました"
     ],
     "Hiding the sessions failed.": "セッションを非表示にできませんでした。",
-    "Fork this session ({tool} can't fork)": "このセッションをフォーク ({tool} は非対応)",
     "Update to {version}…": "{version} に更新…",
     "Claude Code deletes sessions after {duration}": "Claude Code は {duration}が経過したセッションを削除します",
     "{n} session": [
@@ -260,7 +255,6 @@
     "Report a problem": "問題を報告",
     "Language": "言語",
     "Theme": "テーマ",
-    "The theme applies the next time the window opens.": "テーマは次にウィンドウを開いたときに適用されます。",
     "Also list sessions active up to": "再起動の",
     "hours before the restart": "時間前までに使われていたセッションも表示",
     "Open sessions in": "セッションを開くターミナル",
@@ -509,6 +503,8 @@
     "The backup folder can't be reached: {folder}": "バックアップ先のフォルダーにアクセスできません: {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "パスワードがないと、あなた自身を含め誰もこのバックアップを開けません。安全な場所に控えておいてください。",
     "Backing up {done} of {total}…": "バックアップ中… {done}/{total}",
+    "Copying {title}: {done} of {size}…": "{title} をコピー中: {done} / {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "{title} をバックアップ先のフォルダーに保存中: {done} / {size}…",
     "Backup failed: {error}": "バックアップに失敗しました: {error}",
     "The password wasn't set: {error}": "パスワードを設定できませんでした: {error}",
     "Only in backup": "バックアップのみ",
@@ -578,6 +574,23 @@
     "Enter the current password to turn the protection off:": "保護をオフにするには現在のパスワードを入力してください:",
     "The password wasn't changed.": "パスワードは変更されていません。",
     "The password protection stays on.": "パスワード保護はオンのままです。",
-    "Nothing was restored.": "何も復元されませんでした。"
+    "Nothing was restored.": "何も復元されませんでした。",
+    "{tool} fork: {title}": "{tool} フォーク: {title}",
+    "Fork in": "フォーク先",
+    "Back up": "バックアップ",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "選択したセッションの会話から、選んだ CLI で新しいセッションを開始します。元のセッションはそのまま残ります。",
+    "Copy the selected sessions to the backup folder now": "選択したセッションを今すぐバックアップ先のフォルダーにコピーします",
+    "Back up this session": "このセッションをバックアップ",
+    "skipped {n}: {tool} isn't installed where they are": "{n} 件をスキップ: その環境に {tool} がインストールされていません",
+    "{tool} (its own fork)": "{tool}（標準のフォーク）",
+    "{n} session was backed up already": [
+      "{n} 件のセッションはバックアップ済みです"
+    ],
+    "Backed up: {when}": "バックアップ済み: {when}",
+    "Changed since its last backup ({when})": "前回のバックアップ以降に変更あり ({when})",
+    "Not backed up": "バックアップなし",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "{tool} のセッションはバックアップの対象外です ([設定] > [バックアップ])",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "WSL 内のセッションはバックアップの対象外です ([設定] > [バックアップ])",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "このセッションはたった今再開したところです。ターミナルがまだ起動中の場合、2 つ目のコピーが開きます。もう一度開きますか？"
   }
 }

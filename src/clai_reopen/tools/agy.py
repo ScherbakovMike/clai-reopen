@@ -131,6 +131,9 @@ class AntigravityTool(Tool):
         self._history: dict[str, list[dict]] = {}
         self._sig: dict[str, tuple] = {}  # env_id -> _signature() of what _rows/_history were read from
 
+    def new_session_args(self, prompt: str) -> list[str]:
+        return ["-i", prompt]  # --prompt-interactive: run it, then stay in the session
+
     def data_dir(self, env: Env) -> Path:
         return env.home / ".gemini" / "antigravity-cli"
 

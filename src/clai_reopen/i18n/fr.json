@@ -50,7 +50,6 @@
     "Select all": "Tout cocher",
     "select|None": "Aucune",
     "Reopen": "Rouvrir",
-    "Fork": "Bifurquer",
     "Don't offer again": "Ne plus proposer",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen se lancera désormais à la connexion (désactivable dans les Paramètres).",
     "What's new": "Nouveautés",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "Rechercher à nouveau les sessions (F5)",
     "Before restart": "Avant redémarrage",
     "All sessions": "Toutes les sessions",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Démarre une nouvelle session qui reprend la conversation de la session sélectionnée. L'originale reste telle quelle. Claude Code et Codex uniquement.",
     "Hide the selected sessions from this list": "Retirer de cette liste les sessions sélectionnées",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "Après chaque redémarrage, il proposera de rouvrir les sessions qui étaient ouvertes. Pour votre compte uniquement : aucun droit d'administrateur requis.",
     "Install": "Installer",
@@ -115,7 +113,6 @@
       "{n} session ne sera plus proposée.",
       "{n} sessions ne seront plus proposées."
     ],
-    "Fork this session": "Bifurquer cette session",
     "Settings": "Paramètres",
     "Start clai-reopen when you sign in?": "Lancer clai-reopen à la connexion ?",
     "clai-reopen {version} is available": "clai-reopen {version} est disponible",
@@ -173,7 +170,6 @@
       "{n} session sous {places} n'a pas été ouverte : cet environnement n'a pas pu être vérifié pour le moment, la session y est donc peut-être déjà en cours. Elle reste sélectionnée ; cliquez à nouveau sur Rouvrir dans un instant.",
       "{n} sessions sous {places} n'ont pas été ouvertes : cet environnement n'a pas pu être vérifié pour le moment, les sessions y sont donc peut-être déjà en cours. Elles restent sélectionnées ; cliquez à nouveau sur Rouvrir dans un instant."
     ],
-    "skipped {n}: {tool} can't fork": "ignorées car {tool} ne peut pas bifurquer : {n}",
     "Resume command copied.": "Commande de reprise copiée.",
     "Folder path copied.": "Chemin du dossier copié.",
     "Session ID copied.": "ID de session copié.",
@@ -217,7 +213,6 @@
       "{n} sessions bifurquées"
     ],
     "Hiding the sessions failed.": "Impossible de masquer les sessions.",
-    "Fork this session ({tool} can't fork)": "Bifurquer cette session ({tool} ne le permet pas)",
     "Update to {version}…": "Mettre à jour vers {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code supprime les sessions après {duration}",
     "{n} session": [
@@ -283,7 +278,6 @@
     "Report a problem": "Signaler un problème",
     "Language": "Langue",
     "Theme": "Thème",
-    "The theme applies the next time the window opens.": "Le thème s'applique à la prochaine ouverture de la fenêtre.",
     "Also list sessions active up to": "Lister aussi les sessions actives jusqu'à",
     "hours before the restart": "heures avant le redémarrage",
     "Open sessions in": "Ouvrir les sessions dans",
@@ -545,6 +539,8 @@
     "The backup folder can't be reached: {folder}": "Le dossier de sauvegarde est inaccessible : {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Sans le mot de passe, personne ne peut ouvrir ces sauvegardes, pas même vous. Notez-le en lieu sûr.",
     "Backing up {done} of {total}…": "Sauvegarde : {done} sur {total}…",
+    "Copying {title}: {done} of {size}…": "Copie de « {title} » : {done} sur {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "Enregistrement de « {title} » dans le dossier de sauvegarde : {done} sur {size}…",
     "Backup failed: {error}": "Échec de la sauvegarde : {error}",
     "The password wasn't set: {error}": "Le mot de passe n'a pas été défini : {error}",
     "Only in backup": "Uniquement en sauvegarde",
@@ -624,6 +620,24 @@
     "Enter the current password to turn the protection off:": "Saisissez le mot de passe actuel pour désactiver la protection :",
     "The password wasn't changed.": "Le mot de passe n'a pas été changé.",
     "The password protection stays on.": "La protection par mot de passe reste activée.",
-    "Nothing was restored.": "Rien n'a été restauré."
+    "Nothing was restored.": "Rien n'a été restauré.",
+    "{tool} fork: {title}": "Bifurcation dans {tool} : {title}",
+    "Fork in": "Bifurquer vers",
+    "Back up": "Sauvegarder",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "Démarre une nouvelle session à partir de la conversation de la session sélectionnée, dans la CLI de votre choix. L'originale reste telle quelle.",
+    "Copy the selected sessions to the backup folder now": "Copier maintenant les sessions sélectionnées dans le dossier de sauvegarde",
+    "Back up this session": "Sauvegarder cette session",
+    "skipped {n}: {tool} isn't installed where they are": "ignorées car {tool} n'est pas installé à leur emplacement : {n}",
+    "{tool} (its own fork)": "{tool} (sa propre bifurcation)",
+    "{n} session was backed up already": [
+      "{n} session était déjà sauvegardée",
+      "{n} sessions étaient déjà sauvegardées"
+    ],
+    "Backed up: {when}": "Sauvegardée : {when}",
+    "Changed since its last backup ({when})": "Modifiée depuis sa dernière sauvegarde ({when})",
+    "Not backed up": "Non sauvegardée",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "Les sessions {tool} ne sont pas incluses dans les sauvegardes (Paramètres > Sauvegarde)",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "Les sessions dans WSL ne sont pas incluses dans les sauvegardes (Paramètres > Sauvegarde)",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "Vous venez de rouvrir cette session. Si son terminal est encore en train de s’ouvrir, une deuxième copie va s’ouvrir. La rouvrir quand même ?"
   }
 }

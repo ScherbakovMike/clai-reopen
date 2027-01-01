@@ -65,7 +65,7 @@ went down and reopens all of them for you.
   automatically, optionally with a password. The **Backups** tab restores them, from this computer or
   any other that backs up to the same folder. Sign-in files are never copied.
   [How it works](docs/backup.md).
-- **Each CLI's session settings in one place.** Settings has a tab for Claude Code, Codex and
+- **Each CLI's session settings in one place.** Settings has a page for Claude Code, Codex and
   Antigravity, for Windows and each WSL distro: how long sessions are kept, when a long conversation is
   compacted (Claude Code also when it sits idle), and a cleanup of old Antigravity conversations.
 - **Updates itself.** It checks GitHub at start and every 6 hours, and offers a new version in the window
@@ -180,9 +180,15 @@ check the ones you want back and click **Reopen**.
 
 In the window:
 - Double-click a row to reopen just that session.
-- **Fork**, next to Reopen, starts a new session that continues from a session's conversation and leaves
-  the original as it is (Claude Code's `--fork-session`, `codex fork`; Antigravity has no fork). Right-click
-  a row to fork just that one, even a session that is running now.
+- **Fork in ▾**, next to Reopen, starts a new session from a session's conversation in the CLI you pick,
+  and leaves the original as it is. In its own CLI that's the CLI's fork (Claude Code's `--fork-session`,
+  `codex fork`). Into Claude Code or Codex, clai-reopen writes the conversation as a new session of that
+  CLI, which resumes it like any other. Antigravity starts with the conversation in a file it reads first.
+  Tool calls come across as short notes; the model's hidden reasoning stays behind. Right-click a row to
+  fork just that one, even a session that is running now.
+- **Back up** copies the checked sessions to your [backup folder](docs/backup.md) right away. Once a
+  folder is set, a cloud next to each session's status shows its backup: green with a check if it is up
+  to date, amber with an arrow if the session changed since, grey and struck through if there is none.
 - Right-click a row to copy its resume command, folder or id, or to stop offering it.
 - **All sessions** browses everything from the last 30 days, in every environment.
 - Keyboard: `Ctrl+Enter` reopens the checked sessions, `Ctrl+F` searches, `Ctrl+1` / `Ctrl+2` switch
@@ -276,7 +282,7 @@ sessions into three tiers:
 | C | *recently active* | Used within 12 hours before the restart (configurable) |
 
 Tiers A and B are pre-selected. Sessions shown as *running now* are still open somewhere and can't be
-selected, so you never get a second copy. Sessions that are running now, that you already reopened or dismissed,
+selected, so you never get a second copy. Sessions that are running now, that you just reopened or dismissed,
 or that you closed yourself are not offered. The full story, including WSL and the optional tracking
 hook, is in **[How it works](docs/how-it-works.md)**. Every setting is described in
 **[Configuration](docs/configuration.md)**.
@@ -408,7 +414,7 @@ leaves it alone. `clai-reopen retention` shows the same from a terminal.
 <details>
 <summary><b>Which of the CLIs' own settings can it change?</b></summary>
 
-Only session settings, each in its own tab of Settings, for one environment at a time. Nothing is
+Only session settings, each on its own page of Settings, for one environment at a time. Nothing is
 written until you click **Save**, and each file is backed up next to itself first.
 
 | Tab | Setting | Where it's stored |

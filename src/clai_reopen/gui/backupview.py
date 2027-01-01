@@ -28,6 +28,20 @@ STATUS_BACKUP = [("only", N_("Only in backup")), ("here", N_("Also on this PC"))
 _STATUS_KEY = {B_ONLY: "only", B_HERE: "here", B_NEWER: "newer"}
 
 
+# a session on this PC compared with its newest backup (the icon next to its status in the other views)
+BK_CURRENT, BK_STALE, BK_NONE = "current", "stale", "none"
+
+
+def backed_ms(e: dict) -> int:
+    """A catalog entry's session time when it was backed up, as a scan measures it (Candidate.last_active_ms)."""
+    if e.get("source_ms"):
+        return int(e["source_ms"])
+    main = ((e.get("versions") or [{}])[0].get("main") or {})
+    if e.get("tool") != "agy" and main.get("mtime_ms"):  # backups made before source_ms was written
+        return int(main["mtime_ms"])
+    return int(e.get("last_active_ms") or 0)
+
+
 def backup_status_key(c: Candidate) -> str:
     return _STATUS_KEY.get(c.state, "only")
 
@@ -85,6 +99,10 @@ class BackupsView:
         self._restoring = False
         self._open_after_scan: set[tuple[str, str]] = set()
         self.backup_runner: BackupRunner | None = None
+        # (tool, session id) -> [(env id, session time backed up, backup time)]; None: nothing to tell (no
+        # folder, it can't be read, or this PC's list is locked by a password not entered yet)
+        self.backup_marks: dict[tuple[str, str], list[tuple[str, int, int]]] | None = None
+        self.backup_settings = None
         self._failure_told = False  # one notice per run of failed automatic backups
         self._watch_job = None
 
@@ -110,6 +128,9 @@ class BackupsView:
                 self.tray.notify(title, error)  # type: ignore[attr-defined]
             else:
                 self.flash(f"{title}: {error}", error=True)  # type: ignore[attr-defined]
+        # automatic backups run in the background agent too: the icons catch up while the window shows
+        if self.backup_marks is not None and self.root.winfo_viewable():  # type: ignore[attr-defined]
+            self.load_backups()
         self._watch_job = self.root.after(every_ms, self.watch_backups)  # type: ignore[attr-defined]
 
     # -- reading the folder ---------------------------------------------------------------------
@@ -161,8 +182,46 @@ class BackupsView:
                               last_active_ms=int(e.get("last_active_ms") or 0), tool=str(e.get("tool") or "claude"))
                 self._backup_cands.append(c)
                 self.backup_entries[c.key] = e
+        self.backup_marks = self._marks(machines, error)
         self._show_locked_bar()
         self.render(keep_scroll=True)  # type: ignore[attr-defined]  # the other views: the count on the switch
+
+    def _marks(self, machines: list, error: str):
+        from clai_reopen.backup import engine
+
+        self.backup_settings = engine.Settings.of(config.load())
+        if error or (self.backup_settings.folder is None and not self.demo):  # type: ignore[attr-defined]
+            return None
+        if any(m.locked and m.this_pc for m in machines):
+            return None
+        marks: dict[tuple[str, str], list[tuple[str, int, int]]] = {}
+        for m in machines:
+            for e in m.entries:
+                vs = e.get("versions") or []
+                if vs:
+                    key = (str(e.get("tool") or ""), str(e.get("session_id") or "").lower())
+                    marks.setdefault(key, []).append((str(e.get("env_id") or ""), backed_ms(e),
+                                                      int(vs[0].get("at_ms") or 0)))
+        return marks
+
+    def backup_mark(self, c: Candidate) -> tuple[str, int, str] | None:
+        """(BK_*, when the newest backup was made, why there is none) for a session on this PC; None: nothing to
+        show. Its own environment's backup counts first (the same id can be in two, after a restore)."""
+        marks = self.backup_marks
+        if marks is None:
+            return None
+        got = marks.get((c.tool, c.session_id.lower()))
+        if not got:
+            s, why = self.backup_settings, ""
+            if s is not None and c.tool not in s.tools:
+                why = _("{tool} sessions aren't included in the backups (Settings > Backup)").format(
+                    tool=tools_mod.get(c.tool).label)
+            elif s is not None and c.env.kind == "wsl" and not s.wsl:
+                why = _("Sessions inside WSL aren't included in the backups (Settings > Backup)")
+            return BK_NONE, 0, why
+        _env, source, at = next((g for g in got if g[0] == c.env.env_id), None) or max(got, key=lambda g: g[2])
+        # 2 s: file times on some file systems (and through WSL) are rounded
+        return (BK_STALE if c.last_active_ms > source + 2000 else BK_CURRENT), at, ""
 
     def _show_locked_bar(self):
         bar = getattr(self, "backup_bar", None)
@@ -285,8 +344,35 @@ class BackupsView:
         self.backup_runner.start()
         self._update_footer()  # type: ignore[attr-defined]
 
+    def back_up_selected(self, cands: list[Candidate] | None = None):
+        """Back up: just these sessions, now (any CLI or environment, a scripted session too)."""
+        from clai_reopen.backup import engine
+
+        cands = self.list.selected() if cands is None else cands  # type: ignore[attr-defined]
+        if not cands or self.busy or self.view == BACKUPS:  # type: ignore[attr-defined]
+            return
+        if self.demo:  # type: ignore[attr-defined]
+            self.flash(_("Demo mode: nothing is backed up."))  # type: ignore[attr-defined]
+            return
+        if engine.Settings.of(config.load()).folder is None:
+            self.flash(_("Choose a backup folder first (Settings > Backup)."), error=True)  # type: ignore
+            self.open_settings(page="backup")  # type: ignore[attr-defined]
+            return
+        if self.backup_runner is None:
+            self.backup_runner = BackupRunner(self.root, self.t, self._backup_progress,  # type: ignore
+                                              self._backup_done)
+        if self.backup_runner.running:
+            return
+        self.backup_runner.start(only={engine.entry_key(c.env.env_id, c.tool, c.session_id) for c in cands})
+        self._update_footer()  # type: ignore[attr-defined]
+
     def _backup_progress(self, text: str):
-        self.status.configure(text=text, fg=self.t.c["muted"])  # type: ignore[attr-defined]
+        # a big session's copy shows here for minutes: an earlier result line's timer mustn't blank it
+        if self.status_job:  # type: ignore[attr-defined]
+            self.root.after_cancel(self.status_job)  # type: ignore[attr-defined]
+            self.status_job = None
+        self._status_full = text
+        self.status.configure(text=self._fit_status(text), fg=self.t.c["muted"])  # type: ignore[attr-defined]
 
     def _backup_done(self, res, error: str):
         self._update_footer()  # type: ignore[attr-defined]
@@ -297,6 +383,10 @@ class BackupsView:
         else:
             parts = [ngettext("Backed up {n} session", "Backed up {n} sessions", res.backed_up).format(
                 n=res.backed_up)]
+            if res.unchanged and not res.backed_up:
+                # picked sessions that haven't changed since their last backup
+                parts = [ngettext("{n} session was backed up already", "{n} sessions were backed up already",
+                                  res.unchanged).format(n=res.unchanged)]
             if res.failed:
                 parts.append(_("{n} failed").format(n=len(res.failed)))
             self.flash(" · ".join(parts), error=bool(res.failed))  # type: ignore[attr-defined]
@@ -378,6 +468,14 @@ class BackupsView:
         if bad:
             parts.append(_("{n} not restored").format(n=len(bad)))
         self.flash(" · ".join(parts) or _("Nothing was restored."), error=not ok)  # type: ignore[attr-defined]
+        self.load_backups()
+        # asked once this handler has returned: worker results (the list reloaded above, so it says Also on
+        # this PC) only come through between handlers, and these questions wait for an answer
+        self.root.after(1, self._after_restore_questions, ok, bad)  # type: ignore[attr-defined]
+
+    def _after_restore_questions(self, ok: list, bad: list):
+        if self.closed:  # type: ignore[attr-defined]
+            return
         if bad:
             lines = [f"{r.planned.entry.get('title') or r.planned.session_id[:8]}: {_(r.message)}" for r in bad]
             messagebox.showwarning(APP_TITLE, _("Not restored:") + "\n\n" + "\n".join(lines[:15]),
@@ -386,8 +484,7 @@ class BackupsView:
                                                           "Open the {n} restored sessions now?", len(ok)).format(
                 n=len(ok)), parent=self.root):  # type: ignore[attr-defined]
             self._open_after_scan = {(r.planned.tool, r.session_id.lower()) for r in ok}
-        self.load_backups()
-        self.refresh()  # type: ignore[attr-defined]
+        self.refresh()  # type: ignore[attr-defined]  # after the answer: opening them waits for this rescan
 
     def _open_restored(self):
         """After the rescan that follows a restore: open what was asked for."""

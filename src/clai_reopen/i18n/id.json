@@ -50,7 +50,6 @@
     "Select all": "Pilih semua",
     "select|None": "Tidak ada",
     "Reopen": "Buka ulang",
-    "Fork": "Cabangkan",
     "Don't offer again": "Jangan tawarkan lagi",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen kini dijalankan saat Anda masuk (matikan di Pengaturan).",
     "What's new": "Apa yang baru",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "Cari sesi lagi (F5)",
     "Before restart": "Sebelum mulai ulang",
     "All sessions": "Semua sesi",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Mulai sesi baru yang melanjutkan percakapan sesi yang dipilih. Sesi aslinya tetap seperti semula. Hanya Claude Code dan Codex.",
     "Hide the selected sessions from this list": "Sembunyikan sesi yang dipilih dari daftar ini",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "Lalu setiap kali komputer dimulai ulang, clai-reopen menawarkan untuk membuka ulang sesi yang sebelumnya terbuka. Hanya untuk akun Anda: tidak perlu hak admin.",
     "Install": "Instal",
@@ -111,7 +109,6 @@
     "{n} session won't be offered again.": [
       "{n} sesi tidak akan ditawarkan lagi."
     ],
-    "Fork this session": "Cabangkan sesi ini",
     "Settings": "Pengaturan",
     "Start clai-reopen when you sign in?": "Jalankan clai-reopen saat Anda masuk?",
     "clai-reopen {version} is available": "clai-reopen {version} tersedia",
@@ -160,7 +157,6 @@
     "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
       "{n} sesi di {places} tidak dibuka: lingkungan tersebut tidak dapat diperiksa saat ini, jadi sesi mungkin sudah berjalan di sana. Sesi tetap dipilih; tunggu sebentar, lalu klik Buka ulang lagi."
     ],
-    "skipped {n}: {tool} can't fork": "{n} dilewati karena {tool} tidak bisa mencabangkan",
     "Resume command copied.": "Perintah untuk melanjutkan disalin.",
     "Folder path copied.": "Jalur folder disalin.",
     "Session ID copied.": "ID sesi disalin.",
@@ -197,7 +193,6 @@
       "{n} sesi dicabangkan"
     ],
     "Hiding the sessions failed.": "Gagal menyembunyikan sesi.",
-    "Fork this session ({tool} can't fork)": "Cabangkan sesi ini ({tool} tidak mendukung)",
     "Update to {version}…": "Perbarui ke {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code menghapus sesi setelah {duration}",
     "{n} session": [
@@ -260,7 +255,6 @@
     "Report a problem": "Laporkan masalah",
     "Language": "Bahasa",
     "Theme": "Tema",
-    "The theme applies the next time the window opens.": "Tema diterapkan saat jendela dibuka berikutnya.",
     "Also list sessions active up to": "Tampilkan juga sesi yang aktif hingga",
     "hours before the restart": "jam sebelum mulai ulang",
     "Open sessions in": "Buka sesi di",
@@ -509,6 +503,8 @@
     "The backup folder can't be reached: {folder}": "Folder cadangan tidak dapat diakses: {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Tanpa kata sandi, tidak ada yang dapat membuka cadangan ini, termasuk Anda. Catat kata sandi di tempat yang aman.",
     "Backing up {done} of {total}…": "Mencadangkan {done} dari {total}…",
+    "Copying {title}: {done} of {size}…": "Menyalin {title}: {done} dari {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "Menyimpan {title} ke folder cadangan: {done} dari {size}…",
     "Backup failed: {error}": "Pencadangan gagal: {error}",
     "The password wasn't set: {error}": "Kata sandi gagal diatur: {error}",
     "Only in backup": "Hanya di cadangan",
@@ -578,6 +574,23 @@
     "Enter the current password to turn the protection off:": "Masukkan kata sandi saat ini untuk mematikan perlindungan:",
     "The password wasn't changed.": "Kata sandi tidak diubah.",
     "The password protection stays on.": "Perlindungan kata sandi tetap aktif.",
-    "Nothing was restored.": "Tidak ada yang dipulihkan."
+    "Nothing was restored.": "Tidak ada yang dipulihkan.",
+    "{tool} fork: {title}": "Cabang {tool}: {title}",
+    "Fork in": "Cabangkan ke",
+    "Back up": "Cadangkan",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "Mulai sesi baru dari percakapan sesi yang dipilih, di CLI pilihan Anda. Sesi aslinya tetap seperti semula.",
+    "Copy the selected sessions to the backup folder now": "Salin sesi yang dipilih ke folder cadangan sekarang",
+    "Back up this session": "Cadangkan sesi ini",
+    "skipped {n}: {tool} isn't installed where they are": "{n} dilewati karena {tool} tidak terpasang di tempatnya",
+    "{tool} (its own fork)": "{tool} (cabang bawaan)",
+    "{n} session was backed up already": [
+      "{n} sesi sudah dicadangkan sebelumnya"
+    ],
+    "Backed up: {when}": "Dicadangkan: {when}",
+    "Changed since its last backup ({when})": "Berubah sejak pencadangan terakhir ({when})",
+    "Not backed up": "Belum dicadangkan",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "Sesi {tool} tidak termasuk dalam cadangan (Pengaturan > Cadangan)",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "Sesi di dalam WSL tidak termasuk dalam cadangan (Pengaturan > Cadangan)",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "Anda baru saja membuka ulang sesi ini. Jika terminalnya masih sedang dibuka, ini akan membuka salinan kedua. Buka lagi?"
   }
 }

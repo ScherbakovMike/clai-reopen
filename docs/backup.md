@@ -23,6 +23,22 @@ Why bother:
    clai-reopen keeps watching in the background (Settings → General), and only sessions that changed
    since the last backup are copied again.
 
+To back up just some sessions, check them in **Before restart** or **All sessions** and click **Back up**
+next to Reopen, or right-click one and pick **Back up this session**. That copies them now, from any CLI
+or environment, even ones the settings leave out.
+
+Each session in those two tabs has a cloud next to its status:
+
+| Icon | Means |
+|---|---|
+| green cloud with a check | backed up, and not used since |
+| amber cloud with an arrow | used since its last backup: the next backup copies it again |
+| grey cloud, struck through | not backed up (point at it to see why, if the settings leave it out) |
+
+Point at the cloud to see when the last backup was made. The icons come from the backup folder's
+catalog, so they show backups made on other computers too. They catch up within 5 minutes of a
+background backup. With a password that isn't remembered, they appear once you enter it in **Backups**.
+
 **From a terminal:**
 
 ```sh

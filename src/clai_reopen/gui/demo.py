@@ -134,6 +134,7 @@ def demo_backups() -> tuple[list, dict, str]:
                  320_000),
            entry("mac", "macOS", "mac", "claude", "b7c8d9e0-f1a2-4b3c-8d4e-5f6a7b8c9d0e",
                  "Explain the auth middleware", "/Users/sam/src/api-server", "main", 6 * DAY, 6 * DAY, 780_000)]
+    pc[1]["source_ms"] = now - 70 * MIN  # the Codex session has been used since its backup
     for e in pc:
         e["machine_id"] = "sam-pc-1a2b3c4d"
     for e in mac:

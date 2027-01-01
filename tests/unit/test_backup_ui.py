@@ -5,8 +5,11 @@ Every environment is a fake one: nothing of this PC's own sessions is read."""
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
+import uuid
+from pathlib import Path
 
 import pytest
 from conftest import FakeClaudeHome, FakeSource, sid
@@ -14,7 +17,7 @@ from test_backup import NOW, Fx, cfg_for
 
 from clai_reopen import agent, config
 from clai_reopen.backup import crypto, engine
-from clai_reopen.model import now_ms
+from clai_reopen.model import Candidate, Env, now_ms
 
 tk = pytest.importorskip("tkinter")
 
@@ -70,10 +73,11 @@ def test_demo_backups_view_groups_by_computer_and_compares_with_this_pc(root):
     groups = [it.label for it in app.list.items if not hasattr(it, "cand")]
     assert groups[0].startswith("This PC") and any("MacBook" in g for g in groups)
     assert app.seg.labels[2].endswith("7")
-    # the footer: Restore and Back up now; no Fork, no Don't offer again
+    # the footer: Restore and Back up now; no Fork in, Back up (selected) or Don't offer again
     assert app.open_btn.text == "Restore" and not app.open_btn.enabled
     assert app.backup_btn.winfo_manager() == "pack"
     assert app.fork_btn.winfo_manager() == "" and app.dismiss_btn.winfo_manager() == ""
+    assert app.backup_sel_btn.winfo_manager() == ""
     app.list._toggle(next(i for i, it in enumerate(app.list.items) if hasattr(it, "cand")))
     root.update()
     assert app.open_btn.text == "Restore 1 session" and app.open_btn.enabled
@@ -81,6 +85,7 @@ def test_demo_backups_view_groups_by_computer_and_compares_with_this_pc(root):
     app.set_view(0)
     root.update()
     assert app.fork_btn.winfo_manager() == "pack" and app.backup_btn.winfo_manager() == ""
+    assert app.backup_sel_btn.winfo_manager() == "pack"
     assert app.open_btn.text.startswith("Reopen")
     app.close()
 
@@ -124,11 +129,38 @@ def test_restore_from_the_view_puts_the_session_back(root, pc1, folder, monkeypa
     (c,) = app._backup_cands
     assert c.state == B_ONLY and c.session_id == s
     app._restore([c])
-    _wait(root, lambda: not app._restoring, "the restore")
+    _wait(root, lambda: asked, "the question after the restore")
     assert transcript.read_bytes() == original
-    assert asked and "Open the restored session now?" in asked[-1]
+    assert "Open the restored session now?" in asked[-1]
     _wait(root, lambda: not app.backups_loading and app._backup_cands and app._backup_cands[0].state == B_HERE,
           "the view to see the restored session")
+    app.close()
+
+
+def test_after_a_restore_the_list_is_current_while_it_asks_and_the_rescan_follows_the_answer(root, pc1, folder,
+                                                                                            monkeypatch):
+    s = pc1.claude(str(pc1.home / "proj"))
+    _use(folder, monkeypatch, [pc1.src])
+    engine.run_backup(config.load(), sources=[pc1.src])
+    next(pc1.fake.claude.glob(f"projects/*/{s}.jsonl")).unlink()
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=BACKUPS)
+    _wait(root, lambda: app.backups is not None and app._backup_cands, "the backups")
+    order, seen = [], []
+
+    def ask(*a, **k):  # the question is open: the row must already say Also on this PC
+        _wait(root, lambda: not app.backups_loading and app._backup_cands[0].state == B_HERE,
+              "the list while the question is open")
+        seen.append(app._backup_cands[0].state)
+        order.append("ask")
+        return True
+
+    monkeypatch.setattr(backupview.messagebox, "askyesno", ask)
+    monkeypatch.setattr(app, "refresh", lambda: order.append("rescan"))
+    app._restore(list(app._backup_cands))
+    _wait(root, lambda: "rescan" in order, "the rescan after the answer")
+    assert seen == [B_HERE]
+    assert order == ["ask", "rescan"]  # opening waits for this rescan, so it must come after the answer
+    assert app._open_after_scan == {("claude", s.lower())}
     app.close()
 
 
@@ -418,3 +450,135 @@ def layout_dir(folder):
     from clai_reopen.backup import layout
 
     return layout.machine_dir(folder, engine.machine_id())
+
+
+def test_back_up_in_the_footer_backs_up_the_picked_sessions(root, pc1, folder, monkeypatch):
+    a = pc1.claude(str(pc1.home / "proj"))
+    pc1.claude(str(pc1.home / "other"), title="Other")
+    _use(folder, monkeypatch, [pc1.src])
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=1)
+    cand = Candidate(env=pc1.src.env, session_id=a, state="ended", tool="claude")
+    app.back_up_selected([cand])
+    _wait(root, lambda: app.backup_runner is not None and not app.backup_runner.running, "the backup")
+    assert app.status.cget("text") == "Backed up 1 session"
+    assert [e["session_id"] for m in engine.list_backups(folder) for e in m.entries] == [a]
+    app.back_up_selected([cand])
+    _wait(root, lambda: not app.backup_runner.running, "the second backup")
+    assert app.status.cget("text") == "1 session was backed up already"
+    app.close()
+
+
+def test_backing_up_a_big_session_shows_how_far_its_copy_is(root, pc1, folder, monkeypatch):
+    from clai_reopen.gui import backupui
+
+    a = pc1.claude(str(pc1.home / "proj"))
+    _use(folder, monkeypatch, [pc1.src])
+    monkeypatch.setattr(backupui, "BIG_SESSION", 0)  # every session is a big one here
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=1)
+    shown: list[str] = []
+    real = app._backup_progress
+    monkeypatch.setattr(app, "_backup_progress", lambda text: (shown.append(text), real(text)))
+    app.back_up_selected([Candidate(env=pc1.src.env, session_id=a, state="ended", tool="claude")])
+    _wait(root, lambda: app.backup_runner is not None and not app.backup_runner.running, "the backup")
+    assert "Backing up 1 of 1…" in shown and "Backing up 0 of 1…" not in shown  # the one being backed up
+    assert any(re.fullmatch(r"Copying .+: \d+ KB of \d+ KB…", t) for t in shown), shown
+    assert re.fullmatch(r"Saving .+ to the backup folder: \d+ KB of \d+ KB…", shown[-1]), shown
+    assert app.status.cget("text") == "Backed up 1 session"
+    app.close()
+
+
+def test_back_up_without_a_folder_opens_the_backup_settings(root, monkeypatch):
+    monkeypatch.setattr(engine, "local_sources", lambda cfg, **k: [])
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=1)
+    opened = []
+    monkeypatch.setattr(app, "open_settings", lambda page=None: opened.append(page))
+    env = Env(env_id="win:x", kind="windows", label="Windows", claude_dir=Path("c"), home=Path("h"))
+    app.back_up_selected([Candidate(env=env, session_id=str(uuid.uuid4()), state="ended")])
+    assert opened == ["backup"] and "Choose a backup folder first" in app.status.cget("text")
+    app.close()
+
+
+# -- each session's backup icon in the other views --------------------------------------------------------
+def test_each_session_shows_whether_its_backup_is_up_to_date(root, pc1, folder, monkeypatch):
+    from types import SimpleNamespace
+
+    from clai_reopen.gui.backupview import BK_CURRENT, BK_NONE, BK_STALE
+
+    a = pc1.claude(str(pc1.home / "proj"), mtime=NOW - 60_000)
+    b = pc1.claude(str(pc1.home / "other"), title="Other")
+    _use(folder, monkeypatch, [pc1.src], tools=["claude", "agy"])
+    env = pc1.src.env
+    engine.run_backup(config.load(), sources=[pc1.src], only={engine.entry_key(env.env_id, "claude", a)})
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=1)
+    _wait(root, lambda: app.backup_marks is not None, "the backups")
+
+    def cand(sid, tool="claude", ms=NOW - 60_000, e=env):
+        return Candidate(env=e, session_id=sid, state="ended", tool=tool, last_active_ms=ms)
+
+    assert app.backup_mark(cand(a))[0] == BK_CURRENT  # the same time as the one backed up
+    assert app.backup_mark(cand(a.upper()))[0] == BK_CURRENT
+    assert app.backup_mark(cand(a, ms=NOW))[0] == BK_STALE  # used since
+    assert app.backup_mark(cand(b))[:1] == (BK_NONE,)
+    state, _at, why = app.backup_mark(cand(sid(), tool="codex"))
+    assert state == BK_NONE and why.startswith("Codex sessions aren't included")
+    row = app._row(cand(a), SimpleNamespace(prev_epoch_end_ms=0), 1, {})
+    assert row.backup == BK_CURRENT and row.backup_tip.startswith("Backed up: ")
+    assert row.backup_tip.split("\n")[0] in row.why  # the focused row's line tells it too, for the keyboard
+    stale = app._row(cand(a, ms=NOW), SimpleNamespace(prev_epoch_end_ms=0), 1, {})
+    assert stale.backup_tip.startswith("Changed since its last backup (")
+    none = app._row(cand(sid(), tool="codex"), SimpleNamespace(prev_epoch_end_ms=0), 1, {})
+    assert none.backup_tip.startswith("Not backed up\nCodex sessions aren't included")
+    app.close()
+
+
+def test_no_folder_or_a_locked_list_shows_no_backup_icons(root, pc1, folder, monkeypatch):
+    """Without a folder there is nothing to tell; with this PC's list locked by a password not entered yet,
+    'not backed up' would be wrong: no icons until the password is entered."""
+    monkeypatch.setattr(engine, "local_sources", lambda cfg, **k: [])
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=1)
+    _wait(root, lambda: app.backups is not None, "reading no folder")
+    assert app.backup_marks is None
+    assert app.backup_mark(Candidate(env=pc1.src.env, session_id=sid(), state="ended")) is None
+    app.close()
+
+
+@needs_crypto
+def test_a_locked_list_shows_no_backup_icons(root, pc1, folder, monkeypatch):
+    a = pc1.claude(str(pc1.home / "proj"))
+    _use(folder, monkeypatch, [pc1.src], encrypt=True, remember=False)
+    engine.run_backup(config.load(), "pw-12345678", sources=[pc1.src])
+    app = app_mod.App(root, theme="light", scanner=lambda p: [], view=1)
+    _wait(root, lambda: app.backups is not None, "the backups")
+    assert app.backups[0].locked and app.backup_marks is None
+    assert app.backup_mark(Candidate(env=pc1.src.env, session_id=a, state="ended")) is None
+    app.close()
+
+
+def test_the_demo_rows_show_all_three_backup_icons_with_a_tooltip(root, monkeypatch):
+    from clai_reopen.gui.backupview import BK_CURRENT, BK_NONE, BK_STALE
+
+    app = app_mod.App(root, demo=True, theme="light", view=1)
+    _wait(root, lambda: app.backup_marks is not None and not app.scanning, "the demo")
+    rows = {r.cand.title: r for r in app.list.rows()}
+    assert rows["Fix flaky retry logic in payment webhooks"].backup == BK_CURRENT
+    assert rows["Add cursor pagination to the invoices API"].backup == BK_STALE
+    assert rows["Write the onboarding guide for new hires"].backup == BK_NONE
+    # hovering the icon shows its tooltip
+    app.root.geometry(f"{int(1120 * app.t.scale)}x{int(780 * app.t.scale)}")
+    for _ in range(10):
+        root.update()
+    i, meta = next((i, m) for i, m in app.list.row_meta.items() if m.get("backup_box"))
+    x0, y0, x1, y1 = meta["backup_box"]
+    shown = []
+    monkeypatch.setattr(app.list.tooltip, "show", lambda text, x, y: shown.append(text))
+    cv = app.list.canvas
+    ev = type("E", (), {"x": int((x0 + x1) / 2 - cv.canvasx(0)), "y": int((y0 + y1) / 2 - cv.canvasy(0)),
+                        "x_root": 0, "y_root": 0})()
+    app.list._motion(ev)
+    _wait(root, lambda: bool(shown), "the tooltip")
+    assert shown[0] == app.list.items[i].backup_tip
+    # no icons in the Backups view itself
+    app.set_view(BACKUPS)
+    root.update()
+    assert all(not r.backup for r in app.list.rows())
+    app.close()

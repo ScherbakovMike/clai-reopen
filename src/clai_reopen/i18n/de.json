@@ -50,7 +50,6 @@
     "Select all": "Alle auswählen",
     "select|None": "Keine",
     "Reopen": "Öffnen",
-    "Fork": "Abzweigen",
     "Don't offer again": "Nicht mehr anbieten",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen startet jetzt bei der Anmeldung (abschalten lässt es sich in den Einstellungen).",
     "What's new": "Neuerungen",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "Erneut nach Sitzungen suchen (F5)",
     "Before restart": "Vor Neustart",
     "All sessions": "Alle Sitzungen",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Startet eine neue Sitzung, die das Gespräch der ausgewählten Sitzung fortsetzt. Die ursprüngliche bleibt unverändert. Nur Claude Code und Codex.",
     "Hide the selected sessions from this list": "Ausgewählte Sitzungen aus dieser Liste ausblenden",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "Dann bietet es nach jedem Neustart an, die zuvor offenen Sitzungen wieder zu öffnen. Nur für Ihr Konto: keine Administratorrechte nötig.",
     "Install": "Installieren",
@@ -115,7 +113,6 @@
       "{n} Sitzung wird nicht mehr angeboten.",
       "{n} Sitzungen werden nicht mehr angeboten."
     ],
-    "Fork this session": "Diese Sitzung abzweigen",
     "Settings": "Einstellungen",
     "Start clai-reopen when you sign in?": "clai-reopen bei der Anmeldung starten?",
     "clai-reopen {version} is available": "clai-reopen {version} ist verfügbar",
@@ -173,7 +170,6 @@
       "{n} Sitzung in {places} wurde nicht geöffnet: Diese Umgebung ließ sich gerade nicht prüfen, die Sitzung läuft dort also womöglich schon. Sie bleibt ausgewählt; klicken Sie gleich noch einmal auf „Öffnen“.",
       "{n} Sitzungen in {places} wurden nicht geöffnet: Diese Umgebung ließ sich gerade nicht prüfen, die Sitzungen laufen dort also womöglich schon. Sie bleiben ausgewählt; klicken Sie gleich noch einmal auf „Öffnen“."
     ],
-    "skipped {n}: {tool} can't fork": "{n} übersprungen: {tool} kann nicht abzweigen",
     "Resume command copied.": "Befehl zum Fortsetzen kopiert.",
     "Folder path copied.": "Ordnerpfad kopiert.",
     "Session ID copied.": "Sitzungs-ID kopiert.",
@@ -217,7 +213,6 @@
       "{n} Sitzungen abgezweigt"
     ],
     "Hiding the sessions failed.": "Ausblenden der Sitzungen fehlgeschlagen.",
-    "Fork this session ({tool} can't fork)": "Diese Sitzung abzweigen ({tool} kann das nicht)",
     "Update to {version}…": "Auf {version} aktualisieren…",
     "Claude Code deletes sessions after {duration}": "Claude Code löscht Sitzungen, die älter als {duration} sind",
     "{n} session": [
@@ -283,7 +278,6 @@
     "Report a problem": "Problem melden",
     "Language": "Sprache",
     "Theme": "Design",
-    "The theme applies the next time the window opens.": "Das Design wird beim nächsten Öffnen des Fensters übernommen.",
     "Also list sessions active up to": "Auch Sitzungen anzeigen, die bis zu",
     "hours before the restart": "Stunden vor dem Neustart aktiv waren",
     "Open sessions in": "Sitzungen öffnen in",
@@ -545,6 +539,8 @@
     "The backup folder can't be reached: {folder}": "Der Sicherungsordner ist nicht erreichbar: {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Ohne das Passwort kann niemand diese Sicherungen öffnen, auch Sie nicht. Notieren Sie es an einem sicheren Ort.",
     "Backing up {done} of {total}…": "Wird gesichert: {done} von {total}…",
+    "Copying {title}: {done} of {size}…": "„{title}“ wird kopiert: {done} von {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "„{title}“ wird im Sicherungsordner gespeichert: {done} von {size}…",
     "Backup failed: {error}": "Sicherung fehlgeschlagen: {error}",
     "The password wasn't set: {error}": "Das Passwort wurde nicht festgelegt: {error}",
     "Only in backup": "Nur in der Sicherung",
@@ -624,6 +620,24 @@
     "Enter the current password to turn the protection off:": "Geben Sie das aktuelle Passwort ein, um den Schutz auszuschalten:",
     "The password wasn't changed.": "Das Passwort wurde nicht geändert.",
     "The password protection stays on.": "Der Passwortschutz bleibt eingeschaltet.",
-    "Nothing was restored.": "Nichts wurde wiederhergestellt."
+    "Nothing was restored.": "Nichts wurde wiederhergestellt.",
+    "{tool} fork: {title}": "Abzweigung in {tool}: {title}",
+    "Fork in": "Abzweigen in",
+    "Back up": "Sichern",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "Startet eine neue Sitzung mit dem Gespräch der ausgewählten Sitzung, in der CLI Ihrer Wahl. Die ursprüngliche bleibt unverändert.",
+    "Copy the selected sessions to the backup folder now": "Die ausgewählten Sitzungen jetzt in den Sicherungsordner kopieren",
+    "Back up this session": "Diese Sitzung sichern",
+    "skipped {n}: {tool} isn't installed where they are": "{n} übersprungen: {tool} ist dort nicht installiert",
+    "{tool} (its own fork)": "{tool} (eigene Abzweigung)",
+    "{n} session was backed up already": [
+      "{n} Sitzung war schon gesichert",
+      "{n} Sitzungen waren schon gesichert"
+    ],
+    "Backed up: {when}": "Gesichert: {when}",
+    "Changed since its last backup ({when})": "Seit der letzten Sicherung geändert ({when})",
+    "Not backed up": "Nicht gesichert",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "{tool}-Sitzungen sind nicht in den Sicherungen enthalten (Einstellungen > Sicherung)",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "Sitzungen in WSL sind nicht in den Sicherungen enthalten (Einstellungen > Sicherung)",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "Sie haben diese Sitzung gerade erst wieder geöffnet. Falls ihr Terminal noch startet, öffnet das eine zweite Kopie. Erneut öffnen?"
   }
 }

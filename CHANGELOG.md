@@ -15,6 +15,8 @@ All notable changes to clai-reopen are listed here. The format follows
   - Only sessions that changed are copied again. The newest copy and 3 older ones are kept.
   - Automatic backups every hour, 6 hours, day or week, while clai-reopen watches in the background.
     The first backup says how much it will copy and asks first.
+  - A big session shows how far its copy has got, in gigabytes: some Claude Code sessions are
+    larger than 1 GB.
   - Optional password: AES-256-GCM, the list of sessions included. Windows, macOS and Linux keep the key
     in DPAPI, the Keychain or the Secret Service when you let them.
   - On Windows, WSL distros that are running are backed up too; a stopped one is never started for it.
@@ -28,6 +30,35 @@ All notable changes to clai-reopen are listed here. The format follows
   `clai-reopen restore ID… [--map OLD=NEW] [--to-env …] [--as-copy]`. `clai-reopen gui --view backups`.
 - An `encryption` extra for pip installs (`pipx install "clai-reopen[encryption]"`). The installers and
   standalone downloads include it.
+- **Back up** next to Reopen, and **Back up this session** in the right-click menu: the checked sessions
+  go to the backup folder now, whatever the backup settings include.
+- A cloud next to each session's status shows its backup: up to date, changed since the last backup, or
+  none. Point at it for when the last backup was made, or why a session isn't backed up.
+
+### Changed
+
+- **Fork** is now **Fork in ▾**, with a menu of the CLIs, and the right-click menu has **Fork in ▸**.
+  Any session can continue in any CLI that's installed where it is:
+  - in its own CLI, the CLI forks it, as before;
+  - into Claude Code or Codex, the conversation is written as a new session of that CLI, titled
+    "From Codex: …" and so on, which it resumes like any other;
+  - into Antigravity, which can't take another CLI's session, it starts with the conversation in a
+    file it reads first.
+
+  Tool calls come across as short notes, and the model's hidden reasoning stays behind. Antigravity
+  sessions can now be forked too, into any of the three.
+- In a narrow window, or in a language with long words, Back up and Fork in show just their icons.
+- Settings lists its pages down the left side, each with an icon, instead of in a row of tabs along
+  the top. Up and Down move between them.
+- A theme picked in Settings applies when you click Save. It used to wait until the window was opened
+  again.
+
+### Fixed
+
+- A session you reopened and then closed, terminal and all, can be reopened again. It used to stay
+  "Reopened" until the next restart, and Reopen skipped it. Now Rescan offers it again once it's closed.
+  A "Reopened" session also keeps Reopen in its right-click menu; in the first minute, while its terminal
+  may still be opening, it asks before opening a second copy.
 
 ## [0.6.4] - 2026-12-13
 

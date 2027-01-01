@@ -24,7 +24,7 @@ from clai_reopen import (
 )
 from clai_reopen.gui.theme import Theme, title_bar
 from clai_reopen.gui.toolpages import AgyPanel, ClaudePanel, CodexPanel
-from clai_reopen.gui.widgets import CheckRow, LinkLabel, RoundButton, Segmented
+from clai_reopen.gui.widgets import CheckRow, LinkLabel, RoundButton, Segmented, SideNav
 from clai_reopen.i18n import N_, _
 from clai_reopen.model import EnvScan
 
@@ -129,20 +129,26 @@ class SettingsDialog(tk.Toplevel):
         RoundButton(fi, theme, _("Cancel"), self.destroy, bg=c["chrome"], height=38, font=f["button2"]).pack(
             side="right", padx=(0, px(10)))
 
-        # the tabs stay put; the pages below them scroll if the screen is too short (many WSL distros)
-        top = tk.Frame(self, bg=c["window"])
-        top.pack(fill="x", padx=px(28), pady=(px(20), px(6)))
-        tk.Label(top, text=_("Settings"), font=f["h1_compact"], fg=c["text"], bg=c["window"]).pack(anchor="w")
-        self.tabs = Segmented(top, theme, [_(name) for name, _build in self.PAGES], self.show_page)
-        self.tabs.pack(anchor="w", pady=(px(14), 0))
-        holder = tk.Frame(self, bg=c["window"])
-        holder.pack(fill="both", expand=True)
+        # the pages listed down the left side stay put; the page on the right scrolls if the screen is too short
+        # (many WSL distros)
+        row = tk.Frame(self, bg=c["window"])
+        row.pack(fill="both", expand=True)
+        side = tk.Frame(row, bg=c["chrome"])
+        side.pack(side="left", fill="y")
+        tk.Label(side, text=_("Settings"), font=f["h1_compact"], fg=c["text"], bg=c["chrome"]).pack(
+            anchor="w", padx=px(22), pady=(px(20), px(14)))
+        self.tabs = SideNav(side, theme, [(_(name), self.PAGE_ICONS.get(build, "gear")) for name, build in self.PAGES],
+                            self.show_page, bg=c["chrome"], min_width=px(168))
+        self.tabs.pack(anchor="n", padx=px(10), pady=(0, px(16)))
+        tk.Frame(row, bg=c["border"], width=1).pack(side="left", fill="y")
+        holder = tk.Frame(row, bg=c["window"])
+        holder.pack(side="left", fill="both", expand=True)
         self.canvas = tk.Canvas(holder, bg=c["window"], highlightthickness=0, bd=0)
         self.canvas.pack(side="left", fill="both", expand=True)
         inner = tk.Frame(self.canvas, bg=c["window"])
         self.canvas.create_window(0, 0, window=inner, anchor="nw")
         body = tk.Frame(inner, bg=c["window"])
-        body.pack(fill="both", expand=True, padx=px(28), pady=(px(8), px(20)))
+        body.pack(fill="both", expand=True, padx=px(28), pady=(px(24), px(20)))
         # every page in the same cell: the dialog keeps the size of the largest, so switching doesn't jump
         self.panels: list = []  # the per-tool tabs (gui.toolpages)
         self.pages: list[tk.Frame] = []
@@ -173,6 +179,9 @@ class SettingsDialog(tk.Toplevel):
     PAGES = [(N_("General"), "_page_general"), (N_("Reopening"), "_page_reopening"), (N_("Backup"), "_page_backup"),
              ("Claude Code", "_page_claude"), ("Codex", "_page_codex"), ("Antigravity", "_page_agy"),
              (N_("About"), "_page_about")]
+    PAGE_ICONS = {"_page_general": "gear", "_page_reopening": "refresh", "_page_backup": "cloud",
+                  "_page_claude": "tile:claude", "_page_codex": "tile:codex", "_page_agy": "tile:agy",
+                  "_page_about": "info"}
 
     def page_index(self, build: str) -> int:
         """The index of a page by its builder's name without "_page_" ("backup")."""
@@ -218,8 +227,6 @@ class SettingsDialog(tk.Toplevel):
         self.theme_seg = Segmented(grid, theme, [_(lbl) for _key, lbl in THEMES], lambda i: None)
         self.theme_seg.set(index=self.theme_values.index(cur_theme) if cur_theme in self.theme_values else 0)
         self.theme_seg.grid(row=1, column=1, sticky="w", pady=(px(12), 0))
-        tk.Label(page, text=_("The theme applies the next time the window opens."), font=f["small"], fg=c["muted"],
-                 bg=c["window"]).pack(anchor="w", pady=(px(4), 0))
 
     def _language_menu(self):
         """The languages, each in its own name, under the button."""
@@ -443,6 +450,8 @@ class SettingsDialog(tk.Toplevel):
             self.show_page(self.page_index("backup"))
             messagebox.showerror("clai-reopen", "\n\n".join(blocking), parent=self)
             return
+        # automatic backups that nothing runs: said once, when this Save makes it so
+        idle_before = self.backup_panel.s.auto and not self.cfg.get("agent_resident", True)
         self.cfg["lookback_hours"] = lookback
         self.cfg["agent_resident"] = self.c_resident.value
         self.cfg["tray"] = self.c_tray.value
@@ -484,6 +493,10 @@ class SettingsDialog(tk.Toplevel):
         if problems:
             messagebox.showerror("clai-reopen", _("Some settings were not changed:") + "\n\n" + "\n\n".join(problems),
                                  parent=self)
+        if self.backup_panel.auto and not self.c_resident.value and not idle_before:
+            notice = "\n\n".join(filter(None, [notice, _(
+                "Automatic backups run only while clai-reopen keeps watching in the background: turn that on in "
+                "General.")]))
         if notice:
             messagebox.showinfo("clai-reopen", notice, parent=self)
         self.destroy()

@@ -168,6 +168,10 @@ class Store:
     def mark_reopened(self, keys: list[tuple[str, str]], now_ms: int) -> None:
         self.mark("reopened", keys, now_ms)
 
+    def mark_seen_live(self, keys: list[tuple[str, str]], now_ms: int) -> None:
+        """Reopened sessions seen running: once one isn't any more, it was closed (scoring.reopen_holds)."""
+        self.mark("seen_live", keys, now_ms)
+
     def mark_dismissed(self, keys: list[tuple[str, str]], now_ms: int) -> None:
         self.mark("dismissed", keys, now_ms)
 

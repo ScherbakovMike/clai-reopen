@@ -50,7 +50,6 @@
     "Select all": "全选",
     "select|None": "全不选",
     "Reopen": "重新打开",
-    "Fork": "分叉",
     "Don't offer again": "不再提示",
     "clai-reopen now starts when you sign in (Settings turns it off).": "clai-reopen 现在会在你登录时启动（可在设置中关闭）。",
     "What's new": "更新内容",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "重新查找会话（F5）",
     "Before restart": "重启前",
     "All sessions": "全部会话",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "基于所选会话的对话开始一个新会话，原会话保持不变。仅适用于 Claude Code 和 Codex。",
     "Hide the selected sessions from this list": "从此列表中隐藏所选会话",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "这样每次重启后，它都会提议重新打开之前打开的会话。仅对你的账户生效，无需管理员权限。",
     "Install": "安装",
@@ -111,7 +109,6 @@
     "{n} session won't be offered again.": [
       "将不再提示这 {n} 个会话。"
     ],
-    "Fork this session": "分叉此会话",
     "Settings": "设置",
     "Start clai-reopen when you sign in?": "登录时启动 clai-reopen？",
     "clai-reopen {version} is available": "clai-reopen {version} 已发布",
@@ -160,7 +157,6 @@
     "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
       "{places} 中有 {n} 个会话未打开：目前无法检查相应环境，会话可能已在那里运行。会话仍保持选中状态，请稍后再点击“重新打开”。"
     ],
-    "skipped {n}: {tool} can't fork": "跳过 {n} 个：{tool} 不支持分叉",
     "Resume command copied.": "已复制恢复命令。",
     "Folder path copied.": "已复制文件夹路径。",
     "Session ID copied.": "已复制会话 ID。",
@@ -197,7 +193,6 @@
       "已分叉 {n} 个会话"
     ],
     "Hiding the sessions failed.": "隐藏会话失败。",
-    "Fork this session ({tool} can't fork)": "分叉此会话（{tool} 不支持）",
     "Update to {version}…": "更新到 {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code 会在 {duration}后删除会话",
     "{n} session": [
@@ -260,7 +255,6 @@
     "Report a problem": "报告问题",
     "Language": "语言",
     "Theme": "主题",
-    "The theme applies the next time the window opens.": "主题将在下次打开窗口时生效。",
     "Also list sessions active up to": "同时列出重启前",
     "hours before the restart": "小时内活跃的会话",
     "Open sessions in": "用以下终端打开会话",
@@ -509,6 +503,8 @@
     "The backup folder can't be reached: {folder}": "无法访问备份文件夹：{folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "没有密码，任何人（包括你自己）都无法打开这些备份。请把密码记在安全的地方。",
     "Backing up {done} of {total}…": "正在备份… {done}/{total}",
+    "Copying {title}: {done} of {size}…": "正在复制 {title}：{done} / {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "正在将 {title} 保存到备份文件夹：{done} / {size}…",
     "Backup failed: {error}": "备份失败：{error}",
     "The password wasn't set: {error}": "未能设置密码：{error}",
     "Only in backup": "仅在备份中",
@@ -578,6 +574,23 @@
     "Enter the current password to turn the protection off:": "请输入当前密码以关闭密码保护：",
     "The password wasn't changed.": "密码未更改。",
     "The password protection stays on.": "密码保护仍处于开启状态。",
-    "Nothing was restored.": "未恢复任何内容。"
+    "Nothing was restored.": "未恢复任何内容。",
+    "{tool} fork: {title}": "{tool} 分叉：{title}",
+    "Fork in": "分叉到",
+    "Back up": "备份",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "基于所选会话的对话，在你选择的 CLI 中开始一个新会话，原会话保持不变。",
+    "Copy the selected sessions to the backup folder now": "立即将所选会话复制到备份文件夹",
+    "Back up this session": "备份此会话",
+    "skipped {n}: {tool} isn't installed where they are": "跳过 {n} 个：所在环境未安装 {tool}",
+    "{tool} (its own fork)": "{tool}（自带分叉）",
+    "{n} session was backed up already": [
+      "{n} 个会话已备份过"
+    ],
+    "Backed up: {when}": "已备份：{when}",
+    "Changed since its last backup ({when})": "上次备份后有更改（{when}）",
+    "Not backed up": "未备份",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "{tool} 会话不在备份范围内（设置 > 备份）",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "WSL 中的会话不在备份范围内（设置 > 备份）",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "你刚刚重新打开了这个会话。如果它的终端仍在打开，这会打开第二个副本。要再次打开吗？"
   }
 }

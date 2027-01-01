@@ -142,6 +142,7 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
         errors.append(_("could not tell when this environment last started: only recent sessions are listed"))
     lookback_ms = int(float(cfg.get("lookback_hours", 12)) * 3600 * 1000)
     reopened = store_data.get("reopened", {}).get(env.env_id, {})
+    seen_live = store_data.get("seen_live", {}).get(env.env_id, {})
     dismissed = store_data.get("dismissed", {}).get(env.env_id, {})
 
     inputs: dict[str, ScoreInput] = {}
@@ -150,7 +151,8 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
         prev = Store.previous_epoch_snapshot(store_data, tool.snapshot_key(env.env_id), epoch) if trusted else None
         inputs[name] = ScoreInput(
             env=env, now_ms=now, epoch_ms=epoch, registry=td.entries, alive=alive, transcripts=td.transcripts,
-            events=td.events, prev_snapshot=prev, reopened=reopened, dismissed=dismissed, lookback_ms=lookback_ms,
+            events=td.events, prev_snapshot=prev, reopened=reopened, seen_live=seen_live, dismissed=dismissed,
+            lookback_ms=lookback_ms,
             tool=name, tool_label=tool.live_label(), mtime_is_activity=tool.mtime_is_activity)
     # one restart point for the whole environment, whichever CLI was used last
     end = max((previous_epoch_end(i) for i in inputs.values()), default=epoch)
@@ -163,6 +165,12 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
     for name, inp in inputs.items():
         tool = tools_mod.get(name)
         res = score(inp)
+        running_again = sorted(res.live_sids & set(reopened))
+        if running_again and not src.was_stopped:  # reopened and running: once it isn't, it was closed
+            try:
+                store.mark_seen_live([(env.env_id, s) for s in running_again], now)
+            except OSError as exc:
+                log.warning("seen-running marks not saved: %s", exc)
         if trusted and not src.was_stopped:  # our own snapshot of what is live right now
             try:
                 store.record_snapshot(tool.snapshot_key(env.env_id), epoch, live_snapshot(inp.registry, alive), now)
@@ -205,7 +213,7 @@ def scan_source(src: Source, cfg: dict, store: Store, store_data: dict, want_all
                         continue
                     if tf.session_id in res.live_sids:
                         state = ST_RUNNING
-                    elif reopened.get(tf.session_id, 0) >= epoch:
+                    elif tf.session_id in res.reopened_sids:  # reopened, its CLI still starting
                         state = ST_REOPENED
                     else:
                         state = ST_CLOSED

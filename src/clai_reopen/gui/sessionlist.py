@@ -40,6 +40,8 @@ class Row:
     env_badge: tuple[str, str] | None = None  # (label, env kind) in the "All sessions" view
     agent: str = ""  # "Claude Code" | "Codex" | "Antigravity"
     tile: tuple[str, str] | None = None  # (monogram, colour)
+    backup: str = ""  # "current" | "stale" | "none": an icon left of the status; "": none drawn
+    backup_tip: str = ""
 
     @property
     def key(self) -> tuple[str, str]:
@@ -83,6 +85,7 @@ class SessionList(tk.Frame):
         self.compact = False
         self._redraw_job = None
         self.tooltip = Tooltip(self.canvas, theme, lambda: None, bind=False)  # shown per row by _motion
+        self._tip_target: tuple[int | None, bool] = (None, False)  # (row, over its backup icon)
         self._tip_job = None
         self._wheel_acc = 0
 
@@ -180,6 +183,10 @@ class SessionList(tk.Frame):
         y = px(4)
         self.geom = []
         self.row_meta = {}
+        # the backup icons stand in one column, left of the widest status pill
+        pf = self.t.fonts["pill"]
+        self._pill_col = max((pf.measure(it.pill_short if self.compact else it.pill_text) + px(10) * 2 + px(7 + 6)
+                              for it in self.items if isinstance(it, Row) and it.backup), default=0)
         for i, it in enumerate(self.items):
             if isinstance(it, Group):
                 h = px(40)
@@ -277,9 +284,18 @@ class SessionList(tk.Frame):
         cv.create_oval(dx, top + ph / 2 - px(3.5), dx + px(7), top + ph / 2 + px(3.5), fill=dot, outline=dot)
         cv.create_text(dx + px(13), top + ph / 2, text=pill_text, anchor="w", font=pf, fill=fgc)
         right_w = pw
+        backup_box = None
+        if r.backup:  # the backup: up to date, changed since, or none
+            isz = px(18)
+            col = max(pw, getattr(self, "_pill_col", 0))
+            bx, by = right - col - px(8) - isz, top + (ph - isz) / 2
+            color = {"current": c["success"], "stale": c["warning"]}.get(r.backup, c["faint"])
+            icon(cv, f"cloud_{r.backup}", bx, by, isz, color, width=px(1.6))
+            backup_box = (bx - px(4), by - px(4), bx + isz + px(4), by + isz + px(4))
+            right_w = col + px(8) + isz
         if not compact:
             cv.create_text(right, top + ph + px(8), text=r.when, anchor="ne", font=f["small"], fill=c["muted"])
-            right_w = max(pw, f["small"].measure(r.when))
+            right_w = max(right_w, f["small"].measure(r.when))
         mid_w = max(px(60), right - right_w - px(16) - mid_x)
 
         # title (+ environment badge in the "All sessions" view)
@@ -347,7 +363,7 @@ class SessionList(tk.Frame):
             icon(cv, "info", mid_x, wy + px(1), px(14), c["muted"], width=px(1.5))
             cv.create_text(mid_x + px(20), wy, text=fit_text(r.why, f["small"], mid_w - px(20)), anchor="nw",
                            font=f["small"], fill=c["muted"])
-        self.row_meta[i] = {"mid_x": mid_x, "truncated": truncated}
+        self.row_meta[i] = {"mid_x": mid_x, "truncated": truncated, "backup_box": backup_box}
 
     # -- hit testing & events ---------------------------------------------------------------------
     def _hit(self, y_screen: int) -> int | None:
@@ -391,7 +407,7 @@ class SessionList(tk.Frame):
     def _double(self, e):
         self._cancel_tip()
         hit = self._row_at(e.y)
-        if hit is not None and hit[1].selectable:
+        if hit is not None and (hit[1].selectable or hit[1].pill_kind == "reopened"):  # reopened: closed since?
             i, r = hit
             if e.x >= self.row_meta.get(i, {}).get("mid_x", 0) - self.t.px(6):
                 self.on_activate(r.cand)
@@ -436,16 +452,24 @@ class SessionList(tk.Frame):
     def _motion(self, e):
         hit = self._row_at(e.y)
         i = hit[0] if hit else None
-        if i == self.hover_index:
+        box = self.row_meta.get(i, {}).get("backup_box") if i is not None else None
+        on_icon = bool(box) and box[0] <= self.canvas.canvasx(e.x) <= box[2] and \
+            box[1] <= self.canvas.canvasy(e.y) <= box[3]
+        if (i, on_icon) == self._tip_target:
             return
-        prev, self.hover_index = self.hover_index, i
-        self._repaint_bg(prev)
-        self._repaint_bg(i)
+        self._tip_target = (i, on_icon)
+        if i != self.hover_index:
+            prev, self.hover_index = self.hover_index, i
+            self._repaint_bg(prev)
+            self._repaint_bg(i)
         self._cancel_tip()
-        if hit is not None and self.row_meta.get(hit[0], {}).get("truncated"):
+        x, y = e.x_root + self.t.px(12), e.y_root + self.t.px(16)
+        if hit is not None and on_icon and hit[1].backup_tip:
+            text = hit[1].backup_tip
+            self._tip_job = self.after(300, lambda: self.tooltip.show(text, x, y))
+        elif hit is not None and self.row_meta.get(hit[0], {}).get("truncated"):
             cand = hit[1].cand
             text = f"{cand.title}\n{cand.cwd}"
-            x, y = e.x_root + self.t.px(12), e.y_root + self.t.px(16)
             self._tip_job = self.after(700, lambda: self.tooltip.show(text, x, y))
 
     def _leave(self, _e):
@@ -453,6 +477,7 @@ class SessionList(tk.Frame):
         self._motion_clear()
 
     def _motion_clear(self):
+        self._tip_target = (None, False)
         self._cancel_tip()
         prev, self.hover_index = self.hover_index, None
         self._repaint_bg(prev)
@@ -517,6 +542,6 @@ class SessionList(tk.Frame):
 
     def _activate_focused(self):
         for it in self.items:
-            if isinstance(it, Row) and it.key == self.focused and it.selectable:
+            if isinstance(it, Row) and it.key == self.focused and (it.selectable or it.pill_kind == "reopened"):
                 self.on_activate(it.cand)
                 return

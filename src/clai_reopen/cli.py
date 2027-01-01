@@ -9,6 +9,7 @@ import logging
 import logging.handlers
 import os
 import sys
+import time
 from pathlib import Path
 
 from clai_reopen import AUTHOR, AUTHOR_WEBSITE, REPO_URL, __version__, config, paths
@@ -369,9 +370,21 @@ def cmd_backup(args) -> int:
     folder = Path(args.folder).expanduser() if args.folder else None
     tty = sys.stdout is not None and sys.stdout.isatty()
 
+    now = {"head": "", "at": 0.0}
+
     def progress(done: int, total: int, title: str) -> None:
         if tty and total:
-            print(f"\r{done}/{total} {title[:50]:<50}", end="", flush=True)
+            now["head"] = f"{min(done + 1, total)}/{total} {title[:50]:<50}"
+            print(f"\r{now['head']}{' ' * 34}", end="", flush=True)
+
+    def on_bytes(phase: str, done: int, of: int) -> None:
+        # a session of gigabytes takes minutes: its line says how far it is
+        t = time.monotonic()
+        if not tty or of < (32 << 20) or (t - now["at"] < 0.25 and done < of):
+            return
+        now["at"] = t
+        what = "copying" if phase == "read" else "saving"
+        print(f"\r{now['head']} {what} {_size(done)} of {_size(of)}  ", end="", flush=True)
 
     password = os.environ.get(PASSWORD_ENV) or None
     res = None
@@ -379,7 +392,7 @@ def cmd_backup(args) -> int:
         try:
             res = engine.run_backup(cfg, password, folder=folder, env_filter=args.env, dry_run=args.dry_run,
                                     tools=tuple(args.tool.split(",")) if args.tool else None,
-                                    boot_stopped=not args.no_boot, progress=progress)
+                                    boot_stopped=not args.no_boot, progress=progress, on_bytes=on_bytes)
             break
         except engine.NeedPassword as exc:
             if tty:

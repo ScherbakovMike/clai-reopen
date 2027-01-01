@@ -50,7 +50,6 @@
     "Select all": "모두 선택",
     "select|None": "선택 해제",
     "Reopen": "다시 열기",
-    "Fork": "포크",
     "Don't offer again": "다시 제안 안 함",
     "clai-reopen now starts when you sign in (Settings turns it off).": "이제 로그인하면 clai-reopen이 시작됩니다(설정에서 끌 수 있음).",
     "What's new": "새로운 기능",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "세션 다시 찾기(F5)",
     "Before restart": "재시작 전",
     "All sessions": "모든 세션",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "선택한 세션의 대화를 이어받는 새 세션을 시작합니다. 원래 세션은 그대로 유지됩니다. Claude Code와 Codex만 지원합니다.",
     "Hide the selected sessions from this list": "선택한 세션을 이 목록에서 숨깁니다",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "그러면 재시작할 때마다 열려 있던 세션을 다시 열도록 제안합니다. 현재 계정에만 적용되며 관리자 권한은 필요 없습니다.",
     "Install": "설치",
@@ -111,7 +109,6 @@
     "{n} session won't be offered again.": [
       "세션 {n}개를 더 이상 제안하지 않습니다."
     ],
-    "Fork this session": "이 세션 포크",
     "Settings": "설정",
     "Start clai-reopen when you sign in?": "로그인할 때 clai-reopen을 시작할까요?",
     "clai-reopen {version} is available": "clai-reopen {version} 버전을 사용할 수 있습니다",
@@ -160,7 +157,6 @@
     "{n} session in {places} was not opened: that environment could not be checked just now, so the session may already be running there. It stays selected; try Reopen again in a moment.": [
       "{places}의 세션 {n}개를 열지 않았습니다. 지금은 해당 환경을 확인할 수 없어 세션이 이미 그곳에서 실행 중일 수 있습니다. 선택된 상태로 남아 있으니 잠시 후 다시 열기를 한 번 더 시도하세요."
     ],
-    "skipped {n}: {tool} can't fork": "{n}개 건너뜀: {tool}은(는) 포크할 수 없음",
     "Resume command copied.": "재개 명령을 복사했습니다.",
     "Folder path copied.": "폴더 경로를 복사했습니다.",
     "Session ID copied.": "세션 ID를 복사했습니다.",
@@ -197,7 +193,6 @@
       "세션 {n}개 포크됨"
     ],
     "Hiding the sessions failed.": "세션을 숨기지 못했습니다.",
-    "Fork this session ({tool} can't fork)": "이 세션 포크 ({tool}은(는) 지원 안 함)",
     "Update to {version}…": "{version} 버전으로 업데이트…",
     "Claude Code deletes sessions after {duration}": "Claude Code는 {duration}이 지난 세션을 삭제합니다",
     "{n} session": [
@@ -260,7 +255,6 @@
     "Report a problem": "문제 보고",
     "Language": "언어",
     "Theme": "테마",
-    "The theme applies the next time the window opens.": "테마는 다음에 창을 열 때 적용됩니다.",
     "Also list sessions active up to": "재시작 전 최대",
     "hours before the restart": "시간 이내에 활동한 세션도 표시",
     "Open sessions in": "세션을 열 터미널",
@@ -509,6 +503,8 @@
     "The backup folder can't be reached: {folder}": "백업 폴더에 접근할 수 없습니다: {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "비밀번호가 없으면 본인을 포함해 누구도 이 백업을 열 수 없습니다. 안전한 곳에 적어 두세요.",
     "Backing up {done} of {total}…": "백업 중… {done}/{total}",
+    "Copying {title}: {done} of {size}…": "{title} 복사 중: {done} / {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "{title} 백업 폴더에 저장 중: {done} / {size}…",
     "Backup failed: {error}": "백업하지 못했습니다: {error}",
     "The password wasn't set: {error}": "비밀번호를 설정하지 못했습니다: {error}",
     "Only in backup": "백업에만 있음",
@@ -578,6 +574,23 @@
     "Enter the current password to turn the protection off:": "보호를 끄려면 현재 비밀번호를 입력하세요:",
     "The password wasn't changed.": "비밀번호가 변경되지 않았습니다.",
     "The password protection stays on.": "비밀번호 보호가 계속 켜져 있습니다.",
-    "Nothing was restored.": "복원된 항목이 없습니다."
+    "Nothing was restored.": "복원된 항목이 없습니다.",
+    "{tool} fork: {title}": "{tool} 포크: {title}",
+    "Fork in": "포크 대상",
+    "Back up": "백업",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "선택한 세션의 대화로 원하는 CLI에서 새 세션을 시작합니다. 원래 세션은 그대로 유지됩니다.",
+    "Copy the selected sessions to the backup folder now": "선택한 세션을 지금 백업 폴더에 복사합니다",
+    "Back up this session": "이 세션 백업",
+    "skipped {n}: {tool} isn't installed where they are": "{n}개 건너뜀: 해당 환경에 {tool}이(가) 설치되어 있지 않음",
+    "{tool} (its own fork)": "{tool} (자체 포크)",
+    "{n} session was backed up already": [
+      "세션 {n}개는 이미 백업됨"
+    ],
+    "Backed up: {when}": "백업됨: {when}",
+    "Changed since its last backup ({when})": "마지막 백업 이후 변경됨 ({when})",
+    "Not backed up": "백업 없음",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "{tool} 세션은 백업에 포함되지 않습니다(설정 > 백업)",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "WSL 내부 세션은 백업에 포함되지 않습니다(설정 > 백업)",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "방금 이 세션을 다시 열었습니다. 터미널이 아직 열리는 중이라면 두 번째 사본이 열립니다. 다시 열까요?"
   }
 }

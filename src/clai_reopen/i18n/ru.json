@@ -50,7 +50,6 @@
     "Select all": "Выбрать все",
     "select|None": "Снять все",
     "Reopen": "Открыть",
-    "Fork": "Форкнуть",
     "Don't offer again": "Больше не предлагать",
     "clai-reopen now starts when you sign in (Settings turns it off).": "Теперь clai-reopen запускается при входе в систему (отключить можно в настройках).",
     "What's new": "Что нового",
@@ -67,7 +66,6 @@
     "Look for sessions again (F5)": "Искать сессии заново (F5)",
     "Before restart": "До перезагрузки",
     "All sessions": "Все сессии",
-    "Start a new session that continues from the selected session's conversation. The original stays as it is. Claude Code and Codex only.": "Начать новую сессию, которая продолжает диалог выбранной. Исходная сессия не меняется. Только для Claude Code и Codex.",
     "Hide the selected sessions from this list": "Скрыть выбранные сессии из этого списка",
     "Then after every restart it offers to reopen the sessions that were open. Just for your account: no admin rights needed.": "Тогда после каждой перезагрузки программа будет предлагать снова открыть сессии, которые были открыты. Только для вашей учётной записи: права администратора не нужны.",
     "Install": "Установить",
@@ -119,7 +117,6 @@
       "{n} сессии больше не будут предлагаться.",
       "{n} сессий больше не будут предлагаться."
     ],
-    "Fork this session": "Форкнуть сессию",
     "Settings": "Настройки",
     "Start clai-reopen when you sign in?": "Запускать clai-reopen при входе в систему?",
     "clai-reopen {version} is available": "Доступна версия clai-reopen {version}",
@@ -186,7 +183,6 @@
       "{n} сессии в {places} не открыты: эту среду сейчас не удалось проверить, поэтому сессии, возможно, уже запущены там. Они остаются выбранными; чуть позже снова нажмите «Открыть».",
       "{n} сессий в {places} не открыто: эту среду сейчас не удалось проверить, поэтому сессии, возможно, уже запущены там. Они остаются выбранными; чуть позже снова нажмите «Открыть»."
     ],
-    "skipped {n}: {tool} can't fork": "пропущено {n}: {tool} не поддерживает форк",
     "Resume command copied.": "Команда возобновления скопирована.",
     "Folder path copied.": "Путь к папке скопирован.",
     "Session ID copied.": "ID сессии скопирован.",
@@ -237,7 +233,6 @@
       "Форкнуто {n} сессий"
     ],
     "Hiding the sessions failed.": "Не удалось скрыть сессии.",
-    "Fork this session ({tool} can't fork)": "Форкнуть сессию ({tool} не поддерживает)",
     "Update to {version}…": "Обновить до {version}…",
     "Claude Code deletes sessions after {duration}": "Claude Code удаляет сессии через {duration}",
     "{n} session": [
@@ -306,7 +301,6 @@
     "Report a problem": "Сообщить о проблеме",
     "Language": "Язык",
     "Theme": "Тема",
-    "The theme applies the next time the window opens.": "Тема применится при следующем открытии окна.",
     "Also list sessions active up to": "Также показывать сессии, активные в течение",
     "hours before the restart": "ч до перезагрузки",
     "Open sessions in": "Терминал для открытия сессий",
@@ -581,6 +575,8 @@
     "The backup folder can't be reached: {folder}": "Папка резервных копий недоступна: {folder}",
     "Without the password nobody can open these backups, you included. Write it down somewhere safe.": "Без пароля никто не сможет открыть эти резервные копии, даже вы. Запишите его и храните в надёжном месте.",
     "Backing up {done} of {total}…": "Копирование: {done} из {total}…",
+    "Copying {title}: {done} of {size}…": "Копирование «{title}»: {done} из {size}…",
+    "Saving {title} to the backup folder: {done} of {size}…": "Сохранение «{title}» в папку для резервных копий: {done} из {size}…",
     "Backup failed: {error}": "Не удалось создать резервную копию: {error}",
     "The password wasn't set: {error}": "Пароль не задан: {error}",
     "Only in backup": "Только в копии",
@@ -670,6 +666,25 @@
     "Enter the current password to turn the protection off:": "Введите текущий пароль, чтобы отключить защиту:",
     "The password wasn't changed.": "Пароль не изменён.",
     "The password protection stays on.": "Защита паролем остаётся включённой.",
-    "Nothing was restored.": "Ничего не восстановлено."
+    "Nothing was restored.": "Ничего не восстановлено.",
+    "{tool} fork: {title}": "Форк в {tool}: {title}",
+    "Fork in": "Форкнуть в",
+    "Back up": "Создать копию",
+    "Start a new session from the selected session's conversation, in the CLI you pick. The original stays as it is.": "Начать новую сессию с диалогом выбранной — в CLI, который вы выберете. Исходная сессия не меняется.",
+    "Copy the selected sessions to the backup folder now": "Сразу скопировать выбранные сессии в папку для резервных копий",
+    "Back up this session": "Создать копию этой сессии",
+    "skipped {n}: {tool} isn't installed where they are": "пропущено {n}: {tool} не установлен там, где они находятся",
+    "{tool} (its own fork)": "{tool} (собственный форк)",
+    "{n} session was backed up already": [
+      "{n} сессия уже скопирована",
+      "{n} сессии уже скопированы",
+      "{n} сессий уже скопировано"
+    ],
+    "Backed up: {when}": "Копия создана: {when}",
+    "Changed since its last backup ({when})": "Изменена после последней копии ({when})",
+    "Not backed up": "Копии нет",
+    "{tool} sessions aren't included in the backups (Settings > Backup)": "Сессии {tool} не входят в резервные копии (Настройки > Резервные копии)",
+    "Sessions inside WSL aren't included in the backups (Settings > Backup)": "Сессии внутри WSL не входят в резервные копии (Настройки > Резервные копии)",
+    "You reopened this session a moment ago. If its terminal is still opening, this opens a second copy. Open it again?": "Вы только что открыли эту сессию снова. Если её терминал ещё открывается, откроется вторая копия. Открыть ещё раз?"
   }
 }

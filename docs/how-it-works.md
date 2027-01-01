@@ -40,7 +40,9 @@ session is then offered like any other.
 Tiers A and B are pre-selected in the window and are what `clai-reopen open` reopens by default.
 Not offered:
 - sessions that are running right now (checked again just before launching);
-- sessions already reopened, by this or another clai-reopen window;
+- sessions just reopened, by this or another clai-reopen window, while their CLI is starting (a minute at
+  most). Once a reopened session is closed again, terminal and all, it is offered again. Its right-click
+  menu keeps Reopen in the meantime, and asks first while the terminal may still be opening;
 - sessions you dismissed;
 - sessions you closed yourself (`/exit`, `/clear`), when the tracking hook is installed.
 
@@ -137,7 +139,7 @@ that project; clai-reopen doesn't look at those.
 
 ## Each CLI's session settings
 
-Settings has a tab per CLI, for one environment at a time (Windows, each WSL distro). Changes are
+Settings has a page per CLI, for one environment at a time (Windows, each WSL distro). Changes are
 written when Settings is saved; values that are the CLI's default are removed instead of written.
 
 - **Claude Code** (`settings.json`): `cleanupPeriodDays`, `autoCompactEnabled`, `autoCompactWindow`
