@@ -6,6 +6,8 @@ All notable changes to clai-reopen are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2027-01-01
+
 ### Added
 
 - Session backups. Settings → **Backup** copies your Claude Code, Codex and Antigravity sessions into a
@@ -306,7 +308,8 @@ The first release.
 
 - Standalone executables for Windows x64, Linux x64, macOS Apple silicon and macOS Intel.
 
-[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.4...HEAD
+[Unreleased]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.4...v0.7.0
 [0.6.4]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.3...v0.6.4
 [0.6.3]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/ScherbakovMike/clai-reopen/compare/v0.6.1...v0.6.2
