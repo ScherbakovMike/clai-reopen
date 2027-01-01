@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shlex
 import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -28,7 +29,9 @@ from clai_reopen.model import Candidate, Env, TranscriptFile
 
 
 def _env(home: Path) -> Env:
-    return Env(env_id="win:test", kind="windows", label="Windows", claude_dir=home / ".claude", home=home,
+    """This computer's own kind: a "windows" env exists only on Windows (its paths join with \\)."""
+    kind = {"win32": "windows", "darwin": "macos"}.get(sys.platform, "linux")
+    return Env(env_id=f"{kind}:test", kind=kind, label=kind.capitalize(), claude_dir=home / ".claude", home=home,
                native_home=str(home))
 
 

@@ -834,7 +834,8 @@ class App(BackupsView):
 
     def _fit_footer(self, w: int | None = None):
         """Back up and Fork in show just their icons (their names in the tooltips) when the footer row has no
-        room for every name: in a narrow window, and in languages with long words, it doesn't."""
+        room for every name, and for the result line while one shows: in a narrow window, and in languages
+        with long words (or wider fonts, as on Linux), it doesn't."""
         if self.view == BACKUPS or not hasattr(self, "fork_btn"):
             return
         px = self.t.px
@@ -845,6 +846,9 @@ class App(BackupsView):
         need += sum(x.winfo_reqwidth() + px(14) for x in (self.sel_all, self.sel_none) if x.winfo_manager())
         need += sum(b.natural_width() + px(10) for b in (self.dismiss_btn, self.backup_sel_btn, self.fork_btn,
                                                          self.open_btn))
+        shown = self.status.cget("text") if hasattr(self, "status") else ""
+        if shown:  # "Opened 3 sessions" must be readable: the two names give way first
+            need += self.t.fonts["body"].measure(getattr(self, "_status_full", "") or shown) + px(16)
         for b in (self.backup_sel_btn, self.fork_btn):
             b.set_slim(need > room)
 
@@ -2086,10 +2090,18 @@ class App(BackupsView):
     def flash(self, text: str, error: bool = False):
         c = self.t.c
         self._status_full = text
-        self.status.configure(text=self._fit_status(text), fg=c["error"] if error else c["success"])
+        self.status.configure(text=text, fg=c["error"] if error else c["success"])
+        self._fit_footer()  # room for it first, then cut what still doesn't fit
+        self.status.configure(text=self._fit_status(text))
         if self.status_job:
             self.root.after_cancel(self.status_job)
-        self.status_job = self.root.after(8000, lambda: self.status.configure(text=""))
+        self.status_job = self.root.after(8000, self._clear_status)
+
+    def _clear_status(self):
+        self.status_job = None
+        self.status.configure(text="")
+        self._status_full = ""
+        self._fit_footer()  # the names come back when there is room for them again
 
     def _fit_status(self, text: str) -> str:
         """The result line cut with … to the room between the selection count and the buttons: in some

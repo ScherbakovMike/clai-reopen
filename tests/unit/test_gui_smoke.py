@@ -180,11 +180,13 @@ def test_a_long_result_line_is_cut_to_its_room(root, tmp_path, monkeypatch):
     app = app_mod.App(root, demo=True, theme="light", view=0)
     _wait(root, app)
     root.deiconify()
-    root.geometry(f"{int(700 * app.t.scale)}x700")
-    for _ in range(5):
-        root.update()
-    app.flash("Opened 3 sessions")
-    assert app.status.cget("text") == "Opened 3 sessions"
+    for width in (700, 600):  # narrow: Back up and Fork in drop their names for it (wider fonts on Linux)
+        root.geometry(f"{int(width * app.t.scale)}x700")
+        for _ in range(5):
+            root.update()
+        app.flash("Opened 3 sessions")
+        assert app.status.cget("text") == "Opened 3 sessions"
+    assert app.fork_btn.slim and app.backup_sel_btn.slim
     long = " · ".join(["Opened 3 sessions", "1 failed", "skipped 2 already running", "skipped 1 already reopened"] * 3)
     app.flash(long)
     root.update()
